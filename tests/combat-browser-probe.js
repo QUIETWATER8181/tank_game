@@ -47,28 +47,51 @@
   check(state && state.position[1] > startZ + 4, `tank did not drive (z=${state?.position[1]})`);
   checks.push('kinematic driving');
 
-  // Aim at the enemy the player can see and fire: the shell must spawn and connect.
-  const screen = window.__steel3d.enemyScreen(0);
-  check(screen && screen.depth < 1, 'first enemy is not on screen');
+  // The gun is hull-mounted and the shell is a real projectile: aim by turning the hull and
+  // by dialling the barrel angle, then let gravity do the rest.
   let box = rect();
-  pointer('pointermove', box.left + box.width * screen.x, box.top + box.height * screen.y);
-  await wait(400);
-  pointer('pointerdown', box.left + box.width * screen.x, box.top + box.height * screen.y);
-  for (let index = 0; index < 26; index++) {
-    await wait(300);
+  const level = battle();
+  check(level.elevation !== undefined && level.range > 20, 'the HUD range is missing (' + level.range + ')');
+  key('keydown', 'KeyE');
+  await wait(320);
+  key('keyup', 'KeyE');
+  await wait(320);
+  const raised = battle();
+  check(raised.elevation > .04, 'E did not raise the barrel (' + raised.elevation + ')');
+  check(raised.range > level.range + 10, 'raising the barrel did not extend the range (' + level.range + ' -> ' + raised.range + ')');
+  check(text('#cuGun').includes('射程'), 'the HUD does not show the gun range');
+  // Bring the barrel back down: a level shot is what hits a close target.
+  for (let index = 0; index < 40; index++) {
+    const current = battle();
+    if (!current || current.elevation <= .02) break;
+    key('keydown', 'KeyQ');
+    await wait(80);
+    key('keyup', 'KeyQ');
+  }
+  // Line the hull up on the enemy, then fire.
+  for (let index = 0; index < 40; index++) {
+    const screen = window.__steel3d.enemyScreen(0);
+    if (!screen) break;
+    if (Math.abs(screen.x - .5) < .02) break;
+    const code = screen.x > .5 ? 'KeyD' : 'KeyA';
+    key('keydown', code);
+    await wait(90);
+    key('keyup', code);
+  }
+  box = rect();
+  pointer('pointerdown', box.left + box.width * .5, box.top + box.height * .5);
+  await wait(120);
+  pointer('pointerup', box.left + box.width * .5, box.top + box.height * .5);
+  for (let index = 0; index < 30; index++) {
+    await wait(200);
     state = battle();
     if (!state || state.hits > 0) break;
-    const aim = window.__steel3d.enemyScreen(0);
-    if (!aim) break;
-    box = rect();
-    pointer('pointermove', box.left + box.width * aim.x, box.top + box.height * aim.y);
   }
-  pointer('pointerup', box.left + box.width * screen.x, box.top + box.height * screen.y);
   state = battle();
   const damaged = Boolean(state && state.enemyHealth.some(health => health < 140));
   check(state && state.shots > 0, 'firing produced no shells');
   check(state.hits > 0 || damaged, 'shells never connected with the enemy');
-  checks.push('aim + ballistics + hit');
+  checks.push('hull aim + barrel elevation + ballistic hit');
 
   // Push past the trigger line: the enemy must return fire.
   key('keydown', 'KeyW');

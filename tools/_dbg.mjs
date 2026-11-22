@@ -1,0 +1,21 @@
+
+import { createApplication, MemoryRepository, createStarterBlueprint } from '../js/mode/index.mjs';
+import { CombatSim } from '../js/three/combat.mjs';
+const app = createApplication(new MemoryRepository());
+await app.saveDraft(createStarterBlueprint());
+await app.manufacture({ blueprintId: 'starter', tankId: 't' });
+const ready = await app.prepareFirstLevel('t');
+const level = structuredClone(ready.level);
+level.playerSpawn = [0,0,0];
+level.map.cover = [];
+level.map.zones = [];
+level.enemies = [{ id:'road-1', templateId:'basic-infantry', modelId:null, position:[0,0,40], behavior:'frontal', triggerZ:999 }];
+const run = { ...ready, level };
+const sim = new CombatSim({ run, random: () => .5 });
+console.log('pitch', sim.player.pitch, 'target', sim.player.pitchTarget, 'elev limits', sim.player.weapon.elevation);
+sim.fixedUpdate(1/60, { fire: true });
+const shot = sim.projectiles.find(p => p.team === 'player');
+console.log('shot vy', shot && shot.velocity.y, 'pitch now', sim.player.pitch, 'aim', sim.playerAim);
+console.log('rangeNow', sim.rangeNow());
+console.log('strike', sim.callStrike(), 'aim', sim.playerAim);
+console.log('strikes', sim.strikes.map(s => [s.x.toFixed(1), s.z.toFixed(1)]));

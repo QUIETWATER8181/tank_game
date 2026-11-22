@@ -6,6 +6,13 @@ import { smokeColumn, smokeTexture } from './level-scene.mjs';
 // tested in Node, and createCombat wires it to the scene, camera, input and HUD.
 // Win/lose is still decided by transitionRun in js/mode/campaign.mjs — the simulation only
 // emits the four events that state machine understands.
+//
+// Aiming model (2026-11-22, third pass):
+// - The gun points where the HULL points. There is no crosshair auto-aim and the turret does
+//   not rotate on its own: you aim by driving (A/D) and by elevating the barrel (Q/E or the
+//   wheel). The mouse only moves the camera.
+// - Every shell is a real projectile: fixed muzzle velocity, gravity 9.8, no exceptions.
+//   Range therefore comes from the launch angle, and the arc is the point of the mechanic.
 
 export const COMBAT = Object.freeze({
   tick: 1 / 60,
@@ -15,15 +22,9 @@ export const COMBAT = Object.freeze({
   maxProjectiles: 48,
   tankHalf: [2, 1.3, 4.4],
   baseHalf: [17, 3, 11],
-  // Barrel elevation limits. Direct-fire guns only ever use the flat band at the bottom
-  // of this range: a normal shell must never look like a lob. Mortars live at the top.
-  minPitch: -.3,
-  maxPitch: 1.45,
-  directPitch: Object.freeze([-.24, .34]),
-  // Aim distance used when the mouse owns the view (pointer lock): the crosshair sits in
-  // the middle of the screen, so the aim point is pushed far down the camera heading
-  // instead of at the patch of dirt right in front of the hull.
-  lockedAimDistance: 90,
+  // Barrel elevation control. Holding Q/E runs the gun at 0.30 rad/s (17 deg/s); one wheel
+  // notch is 0.01 rad (0.57 deg). Per-weapon limits live in PROJECTILES.
+  elevation: Object.freeze({ speed: .3, step: .01, min: -.06, max: 1.2 }),
   arenaX: 17.4,
   arenaZ: [-2, 178],
   pickup: Object.freeze({ heal: .28, radius: 3.4, life: 26 }),
@@ -31,7 +32,7 @@ export const COMBAT = Object.freeze({
   camera: Object.freeze({
     distance: 13.2, height: 6.1, lookAhead: 14, lookHeight: 2,
     yawLambda: 6.5, positionLambda: 10, targetLambda: 12, entryTime: .6,
-    sensitivity: .0026, pitchRange: [-.42, .5], pitchHeight: 9, shakeDecay: 7
+    sensitivity: .0026, pitchRange: [-.35, .45], pitchHeight: 9, shakeDecay: 7
   })
 });
 
@@ -39,7 +40,9 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (from, to, lambda, dt) => from + (to - from) * (1 - Math.exp(-lambda * dt));
 
-// Low-angle ballistic solution (the flat root). height is target y minus muzzle y.
+// Low-angle ballistic solution: the launch angle that puts a projectile of this speed on a
+// target distance away and height above the muzzle. Used by the enemy AI, which has to
+// range its gun automatically the same way a player does by hand.
 export function solveLaunchPitch(distance, speed, gravity = 9.8, height = 0) {
   const d = Math.max(0, Number(distance) || 0);
   const v2 = speed * speed;
@@ -48,46 +51,26 @@ export function solveLaunchPitch(distance, speed, gravity = 9.8, height = 0) {
   if (discriminant < 0) return Math.PI / 4; // out of range: best effort, caller clamps
   return Math.atan2(v2 - Math.sqrt(discriminant), gravity * d);
 }
-// High-angle solution (the steep root). Mortars always use this one, so the shell goes up
-// and comes down no matter how close the target is.
-export function solveHighPitch(distance, speed, gravity = 9.8, height = 0) {
-  const d = Math.max(0, Number(distance) || 0);
-  const v2 = speed * speed;
-  if (d < 1e-4) return Math.PI / 2;
-  const discriminant = v2 * v2 - gravity * (gravity * d * d + 2 * height * v2);
-  if (discriminant < 0) return Math.PI / 2 - .02; // out of range: steepest shot, falls short
-  return Math.atan2(v2 + Math.sqrt(discriminant), gravity * d);
+// Where a shot from height at pitch hits flat ground, and how long it takes. This is the
+// number the HUD shows as range and the number the barrage uses as its target.
+export function groundRange(speed, pitch, height, gravity = 9.8) {
+  const vy = Math.sin(pitch) * speed, vx = Math.cos(pitch) * speed;
+  const vertical = Math.max(0, height);
+  const time = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * gravity * vertical))) / gravity;
+  return { time: Math.max(0, time), distance: Math.max(0, vx * time) };
 }
-// Chase-camera heading: a damped follow, not a rigid lock. The camera trails the hull by a
-// few degrees while turning (which reads as weight) and re-centres as soon as the turn
-// stops. Keeping this pure makes the camera feel testable in Node.
+// Chase-camera heading: a damped follow, not a rigid lock, so a hull turn reads as weight
+// instead of a snap. Keeping this pure makes the camera feel testable in Node.
 export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambda } = {}) {
   const error = wrap(target - current);
   return wrap(current + error * (1 - Math.exp(-lambda * Math.max(0, dt))));
 }
-// A mortar is indirect fire by construction: the barrel stays at a fixed high elevation and
-// the round is ranged by the charge, exactly like the real thing. That guarantees a visible
-// lob at every distance, and it keeps the flight time sane (a fixed-speed steep shot at a
-// close target would hang in the air for nine seconds).
-export const MORTAR_ELEVATION = 1.01; // 57.9 degrees, measured from horizontal
-export function solveMortarShot(distance, height, maxSpeed = 48, gravity = 9.8, elevation = MORTAR_ELEVATION) {
-  const d = Math.max(1, Number(distance) || 0);
-  const drop = -Number(height) || 0; // how far the muzzle sits above the target
-  const cos = Math.cos(elevation), tan = Math.tan(elevation);
-  const denominator = 2 * cos * cos * (d * tan + drop);
-  const speed = Math.sqrt((gravity * d * d) / Math.max(denominator, 1e-4));
-  if (!Number.isFinite(speed) || speed > maxSpeed) return { speed: maxSpeed, pitch: elevation, outOfRange: true };
-  return { speed: Math.max(4, speed), pitch: elevation, outOfRange: false };
-}
-// One entry point for every weapon: how fast and at what angle this shot leaves the barrel.
-// Straight weapons point exactly at the aim point (a straight line, no drop, any range);
-// mortars stay at the fixed lob elevation; everything else keeps the low arc.
+// Enemies aim themselves: solve the angle that lands on the player, then let the sim apply
+// the same gravity every shell gets.
 export function solveShot(weapon, origin, point) {
   const distance = Math.hypot(point.x - origin.x, point.z - origin.z);
   const height = point.y - origin.y;
-  if (weapon.arc === 'high') return solveMortarShot(distance, height, weapon.launchSpeed, weapon.gravity);
-  if (weapon.straight) return { speed: weapon.launchSpeed, pitch: clamp(Math.atan2(height, Math.max(distance, .001)), COMBAT.directPitch[0], COMBAT.directPitch[1]) };
-  return { speed: weapon.launchSpeed, pitch: clamp(solveLaunchPitch(distance, weapon.launchSpeed, weapon.gravity, height), COMBAT.minPitch, 1) };
+  return { speed: weapon.launchSpeed, pitch: clamp(solveLaunchPitch(distance, weapon.launchSpeed, weapon.gravity, height), -.2, 1.2) };
 }
 // Distance from a point to an axis-aligned footprint in the XZ plane.
 function footprintDistance(x, z, box) {
@@ -122,19 +105,18 @@ function muzzleOf(unit, pitch = 0) {
 }
 function weaponFrom(stats) {
   return {
-    kind: stats.kind, launchSpeed: stats.launchSpeed, gravity: stats.gravity,
+    kind: stats.kind, launchSpeed: stats.launchSpeed,
+    gravity: Number.isFinite(stats.gravity) ? stats.gravity : 9.8,
     blastRadius: stats.blastRadius, lifetime: stats.lifetime,
-    straight: Boolean(stats.straight),
-    arc: stats.arc || (stats.straight ? 'flat' : 'low')
+    elevation: Array.isArray(stats.elevation) ? stats.elevation : [COMBAT.elevation.min, .32]
   };
 }
-// March a shot forward until it hits something. The reticle uses this to draw the impact
-// marker where the shell will actually land.
-export function traceShot(hitTest, { origin, angle, pitch, speed: charge, weapon, team, maxTime = 12 }) {
-  const speed = Number.isFinite(charge) ? charge : weapon.launchSpeed;
+// March a shot forward until it hits something. The reticle ring and the trajectory preview
+// both read this, so what the player sees is the real path the shell will take.
+export function traceShot(hitTest, { origin, angle, pitch, speed, weapon, team, maxTime = 12 }) {
   const horizontal = Math.cos(pitch) * speed;
   let vx = Math.sin(angle) * horizontal, vy = Math.sin(pitch) * speed, vz = Math.cos(angle) * horizontal;
-  const gravity = weapon.straight ? 0 : weapon.gravity;
+  const gravity = weapon.gravity;
   const step = .04;
   let x = origin.x, y = origin.y, z = origin.z;
   for (let time = 0; time < maxTime; time += step) {
@@ -204,9 +186,11 @@ export class CombatSim {
       };
     });
     this.zones = run.level.map?.zones || [];
-    // Aim straight down the hull on the first frame. Aiming at the hull itself used to make
-    // atan2(0, 0) spin the turret about 80 degrees before the first shot.
-    this.playerAim = { x: this.player.position.x, y: COMBAT.aimPlaneY, z: this.player.position.z + 120 };
+    // Where the barrel is pointing right now. The HUD range, the impact ring and the barrage
+    // all read this, so they can never disagree with the gun.
+    this.playerAim = { x: this.player.position.x, y: 0, z: this.player.position.z + 40, kind: 'ground' };
+    this.preview = null;
+    this.refreshAim();
   }
   get aliveEnemies() { return this.enemies.filter(enemy => enemy.alive).length; }
   get totalEnemies() { return this.enemies.length; }
@@ -216,6 +200,57 @@ export class CombatSim {
       if (Math.abs(x - zx) <= w / 2 && Math.abs(z - zz) <= d / 2) return zone.speedFactor ?? 1;
     }
     return 1;
+  }
+  // Distance from the muzzle to where the current shell lands on flat ground: the range
+  // number in the HUD.
+  rangeNow() {
+    const player = this.player;
+    const muzzle = muzzleOf(player, player.pitch);
+    return groundRange(player.weapon.launchSpeed, player.pitch, muzzle.y, player.weapon.gravity).distance;
+  }
+  refreshAim() {
+    const player = this.player;
+    if (!player.alive) { this.preview = null; return null; }
+    const muzzle = muzzleOf(player, player.pitch);
+    const result = traceShot(point => this.hitTest(point), {
+      origin: muzzle, angle: player.yaw + player.turretYaw, pitch: player.pitch,
+      speed: player.weapon.launchSpeed, weapon: player.weapon, team: player.team
+    });
+    this.preview = result;
+    this.playerAim = { x: result.x, y: result.y, z: result.z, kind: result.kind };
+    return result;
+  }
+  // Sampled points along the current shell path, for the dotted trajectory preview.
+  samplePath(count = 26) {
+    const player = this.player;
+    const weapon = player.weapon;
+    const origin = muzzleOf(player, player.pitch);
+    const speed = weapon.launchSpeed;
+    const angle = player.yaw + player.turretYaw;
+    const horizontal = Math.cos(player.pitch) * speed;
+    let vx = Math.sin(angle) * horizontal;
+    let vy = Math.sin(player.pitch) * speed;
+    let vz = Math.cos(angle) * horizontal;
+    const { time } = groundRange(speed, player.pitch, origin.y, weapon.gravity);
+    const span = Math.min(6, Math.max(.25, time));
+    const step = span / count;
+    const points = [{ x: origin.x, y: origin.y, z: origin.z }];
+    let x = origin.x, y = origin.y, z = origin.z;
+    for (let index = 0; index < count; index++) {
+      vy -= weapon.gravity * step;
+      x += vx * step; y += vy * step; z += vz * step;
+      points.push({ x, y: Math.max(0, y), z });
+      if (y <= COMBAT.groundY) break;
+    }
+    return points;
+  }
+  // One wheel notch = one fixed elevation step. Called straight from the event handler so a
+  // fast wheel is not multiplied by the fixed-step catch-up loop.
+  nudgeElevation(step) {
+    const player = this.player;
+    if (!player.alive) return;
+    const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
+    player.pitchTarget = clamp(player.pitchTarget + step, limits[0], limits[1]);
   }
   moveUnit(unit, dx, dz) {
     let x = clamp(unit.position.x + dx, -COMBAT.arenaX, COMBAT.arenaX);
@@ -254,39 +289,25 @@ export class CombatSim {
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
     const limit = player.turnSpeed * factor * dt;
-    // The hull is turned by A/D and by nothing else. The camera heading is not an input:
-    // mouse-look only moves the view (and therefore the aim), so turning the view never
-    // drags the tank around underneath the crosshair.
+    // The hull is turned by A/D and by nothing else. The camera heading is not an input: the
+    // mouse only moves the view, so turning the view never drags the tank around.
     const turn = steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
     player.yaw = wrap(player.yaw + clamp(turn, -limit, limit));
     this.moveUnit(player, Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt);
-    if (input.aim) this.playerAim = { x: input.aim.x, y: input.aim.y, z: input.aim.z, kind: input.aim.kind };
-    const aim = this.playerAim;
-    const aimPoint = { x: aim.x, y: Number.isFinite(aim.y) ? aim.y : COMBAT.aimPlaneY, z: aim.z };
-    const desired = Math.atan2(aimPoint.x - player.position.x, aimPoint.z - player.position.z);
-    if (player.turretSpeed) {
-      const delta = wrap(desired - player.yaw - player.turretYaw);
-      const step = player.turretSpeed * dt;
-      player.turretYaw = wrap(player.turretYaw + clamp(delta, -step, step));
-    } else {
-      const delta = wrap(desired - player.yaw);
-      player.yaw = wrap(player.yaw + clamp(delta, -player.turnSpeed * dt, player.turnSpeed * dt));
-    }
-    // Aim exactly where the crosshair is. A straight shell then flies down that line;
-    // a mortar lobs on a fixed elevation with the charge solved for that distance.
-    const solution = solveShot(player.weapon, muzzleOf(player, player.pitch), aimPoint);
-    player.pitchTarget = solution.pitch;
-    player.charge = solution.speed;
-    player.outOfRange = Boolean(solution.outOfRange);
-    player.pitch = damp(player.pitch, player.pitchTarget, 14, dt);
+    // Barrel elevation is the whole aiming mechanic: the shell is a projectile, so range is
+    // bought with angle. Holding Q/E runs the gun; the wheel gives a single notch.
+    const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
+    const rate = clamp(input.elevate || 0, -1, 1) * COMBAT.elevation.speed * dt;
+    if (rate) player.pitchTarget = clamp(player.pitchTarget + rate, limits[0], limits[1]);
+    player.pitch = damp(player.pitch, clamp(player.pitchTarget, limits[0], limits[1]), 9, dt);
     player.reload = Math.max(0, player.reload - dt);
     if (input.fire && player.reload <= 0) {
-      // Snap the barrel to the aim so the tracer leaves along the visible gun line.
-      player.pitch = player.pitchTarget;
-      this.spawnProjectile(player, muzzleOf(player, player.pitchTarget), player.yaw + player.turretYaw, player.pitchTarget, player.charge);
+      // Fire along the barrel as it is actually drawn, not along a solved aim line.
+      this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw, player.pitch);
       player.reload = 1 / Math.max(player.fireRate, .2);
       this.shots++;
     }
+    this.refreshAim();
   }
   updateEnemies(dt) {
     for (const enemy of this.enemies) {
@@ -311,25 +332,22 @@ export class CombatSim {
         const targetPoint = { x: this.player.position.x, y: COMBAT.aimPlaneY, z: this.player.position.z };
         const solution = solveShot(enemy.weapon, muzzle, targetPoint);
         // Enemies aim at the hull centre with a little human error; without it a stationary
-        // player is hit by every single shell and the four-enemy level is unwinnable. A
-        // straight shot needs a wider lateral spread than a lobbed one.
+        // player is hit by every single shell and the four-enemy level is unwinnable.
         const jitter = () => this.random() - .5;
-        const spread = enemy.weapon.straight ? .42 : .14;
-        this.spawnProjectile(enemy, muzzle, enemy.yaw + jitter() * spread, clamp(solution.pitch + jitter() * (enemy.weapon.straight ? .02 : .05), COMBAT.minPitch, COMBAT.maxPitch), solution.speed);
+        this.spawnProjectile(enemy, muzzle, enemy.yaw + jitter() * .28, clamp(solution.pitch + jitter() * .03, -.2, 1.2));
         enemy.reload = 1 / Math.max(enemy.fireRate, .2) + .35 + this.random() * .5;
       }
     }
   }
-  spawnProjectile(owner, origin, angle, pitch, speedOverride) {
+  spawnProjectile(owner, origin, angle, pitch) {
     const weapon = owner.weapon;
-    const speed = Number.isFinite(speedOverride) ? speedOverride : weapon.launchSpeed;
+    const speed = weapon.launchSpeed;
     const horizontal = Math.cos(pitch) * speed;
-    const straight = Boolean(weapon.straight);
     this.projectiles.push({
       owner: owner.id, team: owner.team,
       position: { x: origin.x, y: origin.y, z: origin.z },
       velocity: { x: Math.sin(angle) * horizontal, y: Math.sin(pitch) * speed, z: Math.cos(angle) * horizontal },
-      gravity: straight ? 0 : weapon.gravity, straight, arc: weapon.arc, speed,
+      gravity: weapon.gravity, speed,
       life: weapon.lifetime,
       damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind
     });
@@ -361,7 +379,7 @@ export class CombatSim {
     const alive = [];
     for (const shot of this.projectiles) {
       shot.life -= dt;
-      if (!shot.straight) shot.velocity.y -= shot.gravity * dt;
+      shot.velocity.y -= shot.gravity * dt;
       const speed = Math.hypot(shot.velocity.x, shot.velocity.y, shot.velocity.z);
       const steps = Math.max(1, Math.min(12, Math.ceil((speed * dt) / .35)));
       const step = dt / steps;
@@ -447,7 +465,7 @@ export class CombatSim {
       this.pickups.push({ id: 'pickup-' + unit.id, x: unit.position.x, z: unit.position.z, amount: COMBAT.pickup.heal, life: COMBAT.pickup.life });
     }
   }
-  // Off-map artillery: five shells walk across the aim point a moment after the call.
+  // Off-map artillery: five shells walk across wherever the gun is currently pointing.
   callStrike() {
     if (!this.active || !this.player.alive || this.strikeCooldown > 0) return false;
     const aim = this.playerAim;
@@ -491,15 +509,9 @@ export class CombatSim {
     }
     this.pickups = remaining;
   }
-  // Where would the current aim land? The reticle uses this so the marker is honest.
+  // Where would the current shot land? The ring and the trajectory preview read this.
   previewShot() {
-    const player = this.player;
-    if (!player.alive) return null;
-    const muzzle = muzzleOf(player, player.pitchTarget);
-    return traceShot(point => this.hitTest(point), {
-      origin: muzzle, angle: player.yaw + player.turretYaw, pitch: player.pitchTarget,
-      speed: player.charge, weapon: player.weapon, team: player.team
-    });
+    return this.preview || this.refreshAim();
   }
   checkOutcome() {
     if (!this.active) return;
@@ -533,7 +545,25 @@ export class CombatSim {
 
 // ---------------------------------------------------------------- presentation layer
 const RUN_EVENTS = new Set(['enemy-destroyed', 'base-destroyed', 'player-destroyed', 'combat-end']);
+const PATH_CAPACITY = 64;
 const $ = selector => document.querySelector(selector);
+// A soft round dot for the trajectory preview points.
+function dotTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 32;
+  const context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(16, 16, 2, 16, 16, 15);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(.55, 'rgba(255,238,196,.85)');
+  gradient.addColorStop(1, 'rgba(255,226,166,0)');
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.arc(16, 16, 15, 0, Math.PI * 2);
+  context.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const sim = new CombatSim({ run });
@@ -562,8 +592,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     effects.add(mesh);
     bursts.push({ mesh, life: 0, duration: .45, radius: 2 });
   }
-  // Impact marker: a ring where the current shot will land. It is what makes "straight
-  // shot, no drop, any range" something the player can actually see.
+  // Impact marker: a ring where the shell will land. With a physical shell this is the only
+  // honest aim aid, so it is always drawn while the battle runs.
   const marker = new THREE.Mesh(
     new THREE.RingGeometry(.55, .95, 28),
     new THREE.MeshBasicMaterial({ color: '#ffe6a8', transparent: true, opacity: .85, side: THREE.DoubleSide, depthWrite: false })
@@ -573,11 +603,23 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   effects.add(marker);
   const strikeRing = new THREE.Mesh(
     new THREE.RingGeometry(2.4, 3, 36),
-    new THREE.MeshBasicMaterial({ color: '#ff9a5a', transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: '#ff9a5a', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false })
   );
   strikeRing.rotation.x = -Math.PI / 2;
   strikeRing.visible = false;
   effects.add(strikeRing);
+  // Dotted trajectory preview: the arc the shell will actually fly, sampled from the sim.
+  // Dots read far better than a 1 px line, especially when the shot is aimed away from the
+  // camera and the arc foreshortens into a near-vertical line.
+  const pathGeometry = new THREE.BufferGeometry();
+  pathGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(PATH_CAPACITY * 3), 3));
+  const pathLine = new THREE.Points(pathGeometry, new THREE.PointsMaterial({
+    map: dotTexture(), color: '#ffe0a0', size: .75, sizeAttenuation: true,
+    transparent: true, opacity: .85, depthWrite: false
+  }));
+  pathLine.frustumCulled = false;
+  pathLine.visible = false;
+  effects.add(pathLine);
   const pickupGroup = new THREE.Group();
   pickupGroup.name = 'pickups';
   scene.group.add(pickupGroup);
@@ -589,10 +631,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
 
   const keys = new Set();
   let fireHeld = false, strikePressed = false, disposed = false, hudTimer = 0, markerTimer = 0, bannerTimer = 0;
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const hitPoint = new THREE.Vector3();
   const cameraTarget = new THREE.Vector3(sim.player.position.x, 1.8, sim.player.position.z);
   const shotDirection = new THREE.Vector3();
   const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -600,98 +638,17 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const ui = {
     root: $('#combatUi'), name: $('#cuName'), health: $('#cuHealth'), healthText: $('#cuHp'),
     reload: $('#cuReload'), objective: $('#cuObjective'), timer: $('#cuTimer'),
-    skill: $('#cuSkill'), hint: $('#cuHint'), feed: $('#cuFeed'), damage: $('#cuDamage'),
-    banner: $('#cuBanner'), map: $('#cuMap'), locked: $('#cuLocked')
+    skill: $('#cuSkill'), gun: $('#cuGun'), hint: $('#cuHint'), feed: $('#cuFeed'),
+    damage: $('#cuDamage'), banner: $('#cuBanner'), map: $('#cuMap'), locked: $('#cuLocked')
   };
-  // Chase camera state. cameraYaw is its own damped heading so a hull turn does not whip
-  // the whole view around, and cameraEntry eases the jump from the workbench view.
+  // Chase camera state. cameraYaw is the hull heading plus the player's look offset, so a
+  // hull turn carries the view with it while the mouse still orbits freely.
   let cameraYaw = sim.player.yaw, cameraEntry = 0, cameraReady = false;
-  let lookPitch = 0, shake = 0, locked = false;
-  let pointerAim = null;
-  const reticle = { x: 0, y: 0 };
+  let lookOffset = 0, lookPitch = 0, shake = 0, locked = false;
   const feedItems = [];
   const damageItems = [];
 
   const isLocked = () => typeof document !== 'undefined' && document.pointerLockElement === host;
-  // Cheap ray-vs-box aim test: the reticle is re-solved whenever the camera moves, and
-  // raycasting five 10k-triangle tank meshes every frame would be wasteful.
-  function enemyUnderRay(ray) {
-    let best = null;
-    for (const enemy of sim.enemies) {
-      if (!enemy.alive) continue;
-      const cos = Math.cos(-enemy.yaw), sin = Math.sin(-enemy.yaw);
-      const ox = ray.origin.x - enemy.position.x, oz = ray.origin.z - enemy.position.z;
-      const origin = { x: ox * cos - oz * sin, y: ray.origin.y, z: ox * sin + oz * cos };
-      const direction = { x: ray.direction.x * cos - ray.direction.z * sin, y: ray.direction.y, z: ray.direction.x * sin + ray.direction.z * cos };
-      let near = 0, far = 400, hit = true;
-      const slabs = [
-        [origin.x, direction.x, -enemy.half[0], enemy.half[0]],
-        [origin.y, direction.y, 0, enemy.half[1] * 2],
-        [origin.z, direction.z, -enemy.half[2], enemy.half[2]]
-      ];
-      for (const [start, axis, min, max] of slabs) {
-        if (Math.abs(axis) < 1e-6) { if (start < min || start > max) { hit = false; break; } continue; }
-        let t1 = (min - start) / axis, t2 = (max - start) / axis;
-        if (t1 > t2) { const swap = t1; t1 = t2; t2 = swap; }
-        near = Math.max(near, t1); far = Math.min(far, t2);
-        if (near > far) { hit = false; break; }
-      }
-      if (hit && far > 0 && (!best || near < best.distance)) best = { enemy, distance: near };
-    }
-    return best;
-  }
-  // Aim at whatever the pointer is actually over: an enemy hull first, then the ground.
-  // Pointing at the sky falls back to a far point along the ray so long shots stay possible.
-  function aimFromPointer(clientX, clientY) {
-    const rect = host.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    raycaster.setFromCamera(pointer, runtime.camera);
-    const found = enemyUnderRay(raycaster.ray);
-    if (found) {
-      const point = raycaster.ray.at(found.distance, hitPoint);
-      return { x: point.x, y: Math.max(point.y, .2), z: point.z, kind: 'unit' };
-    }
-    if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) return { x: hitPoint.x, y: hitPoint.y, z: hitPoint.z, kind: 'ground' };
-    const direction = raycaster.ray.direction;
-    const length = Math.hypot(direction.x, direction.z) || 1;
-    return { x: sim.player.position.x + (direction.x / length) * 120, y: COMBAT.aimPlaneY, z: sim.player.position.z + (direction.z / length) * 120, kind: 'sky' };
-  }
-  // Pointer-lock aim: the reticle is the middle of the screen, so aim far down the camera
-  // heading (or at the enemy the centre ray crosses) instead of at the dirt under the tank.
-  function aimFromCamera() {
-    const rect = host.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    raycaster.setFromCamera(new THREE.Vector2(0, 0), runtime.camera);
-    const found = enemyUnderRay(raycaster.ray);
-    if (found) {
-      const point = raycaster.ray.at(found.distance, hitPoint);
-      return { x: point.x, y: Math.max(point.y, .2), z: point.z, kind: 'unit' };
-    }
-    return {
-      x: sim.player.position.x + Math.sin(cameraYaw) * COMBAT.lockedAimDistance,
-      y: COMBAT.aimPlaneY,
-      z: sim.player.position.z + Math.cos(cameraYaw) * COMBAT.lockedAimDistance,
-      kind: 'camera'
-    };
-  }
-  function placeCrosshair(clientX, clientY) {
-    reticle.x = clientX; reticle.y = clientY;
-    if (!crosshair || locked) return;
-    crosshair.style.left = clientX + 'px';
-    crosshair.style.top = clientY + 'px';
-  }
-  function centerCrosshair() {
-    if (!crosshair) return;
-    const rect = host.getBoundingClientRect();
-    reticle.x = rect.left + rect.width / 2; reticle.y = rect.top + rect.height / 2;
-    crosshair.style.left = reticle.x + 'px'; crosshair.style.top = reticle.y + 'px';
-  }
-  const onPointerMove = event => {
-    if (locked) return;
-    placeCrosshair(event.clientX, event.clientY);
-    pointerAim = aimFromPointer(event.clientX, event.clientY) || pointerAim;
-  };
   const onPointerDown = event => {
     if (event.button !== 0) return;
     if (!locked && host.requestPointerLock) {
@@ -702,36 +659,41 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
         if (request && typeof request.catch === 'function') request.catch(() => {});
       } catch { /* no pointer lock in this context */ }
     }
-    placeCrosshair(event.clientX, event.clientY);
-    pointerAim = aimFromPointer(event.clientX, event.clientY) || pointerAim;
     fireHeld = true;
   };
   const onPointerUp = () => { fireHeld = false; };
   const onMouseMove = event => {
     if (!locked) return;
-    cameraYaw = wrap(cameraYaw + (event.movementX || 0) * COMBAT.camera.sensitivity);
+    // The mouse moves the CAMERA and nothing else. It never touches the hull, the turret or
+    // the barrel, so the shell always leaves along the hull heading.
+    lookOffset = wrap(lookOffset + (event.movementX || 0) * COMBAT.camera.sensitivity);
     lookPitch = clamp(lookPitch - (event.movementY || 0) * COMBAT.camera.sensitivity, COMBAT.camera.pitchRange[0], COMBAT.camera.pitchRange[1]);
+  };
+  const onWheel = event => {
+    if (disposed) return;
+    event.preventDefault();
+    sim.nudgeElevation((event.deltaY < 0 ? 1 : -1) * COMBAT.elevation.step);
   };
   const onLockChange = () => {
     const next = isLocked();
     if (next === locked) return;
     locked = next;
-    if (locked) { centerCrosshair(); pointerAim = aimFromCamera() || pointerAim; feed('鼠标已锁定 · 鼠标只转视角 · A/D 转车体 · Esc 解锁'); }
-    else feed('鼠标已解锁 · 点击画面重新锁定');
+    if (locked) feed('鼠标已锁定 · 鼠标只转相机 · A/D 转车体 · Q/E 抬炮管 · Esc 解锁');
+    else feed('鼠标已解锁 · 点击画面重新锁定相机');
     if (ui.locked) ui.locked.hidden = !locked;
-    if (ui.hint) ui.hint.textContent = locked ? '鼠标转视角 · A/D 转车体 · W/S 驾驶 · F 炮火支援' : '点击画面锁定鼠标 · 鼠标只转视角';
+    if (ui.hint) ui.hint.textContent = locked ? '鼠标转相机 · Q/E 调炮管 · F 炮火支援' : '点击画面锁定鼠标';
   };
   const isEditable = target => target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
   const onKeyDown = event => {
     if (isEditable(event.target)) return;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
     if (event.code === 'Space') { fireHeld = true; event.preventDefault(); }
     if (event.code === 'KeyF') { strikePressed = true; event.preventDefault(); }
   };
   const onKeyUp = event => { keys.delete(event.code); if (event.code === 'Space') fireHeld = false; };
   const onBlur = () => { keys.clear(); fireHeld = false; };
-  host.addEventListener('pointermove', onPointerMove);
   host.addEventListener('pointerdown', onPointerDown);
+  host.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('pointerup', onPointerUp);
   document.addEventListener('mousemove', onMouseMove);
   document.addEventListener('pointerlockchange', onLockChange);
@@ -743,15 +705,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // A preset tween or "复位" during the battle would fight the chase camera every frame.
   runtime.setAutoRotate(false);
   runtime.lockCamera(true);
-  // Start with the reticle on the viewport centre. The aim itself stays straight down the
-  // hull until the chase camera settles, so the turret does not spin on the first frame.
-  centerCrosshair();
   host.style.cursor = 'none';
   if (ui.root) ui.root.hidden = false;
   if (ui.locked) ui.locked.hidden = true;
   if (ui.name && run.tank?.blueprint?.name) ui.name.textContent = run.tank.blueprint.name;
-  if (ui.hint) ui.hint.textContent = '点击画面锁定鼠标 · 鼠标只转视角';
-  if (ui.banner) { ui.banner.hidden = false; ui.banner.textContent = '战斗开始 · 点击画面锁定鼠标'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { if (ui.banner) ui.banner.hidden = true; }, 2800); }
+  if (ui.hint) ui.hint.textContent = '点击画面锁定鼠标';
+  if (ui.banner) { ui.banner.hidden = false; ui.banner.textContent = '战斗开始 · A/D 转车体 · Q/E 调炮管'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { if (ui.banner) ui.banner.hidden = true; }, 2800); }
 
   function feed(text, tone = '') {
     if (!ui.feed) return;
@@ -793,7 +752,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   function hideUnit(id) {
     // The floating name label belongs to the tank: leaving it over a burning wreck reads as
-    // "still alive" at a glance.
+    // still alive at a glance.
     const label = units.labels?.get(id);
     if (label) label.visible = false;
     if (id === 'player') {
@@ -812,7 +771,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   function drainEvents() {
     for (const event of sim.takeEvents()) {
       if (event.type === 'impact') spawnBurst(event.position, Math.max(1.2, event.radius * 2.2), event.kind === 'ground' ? '#d9c08a' : '#ffb457');
-      else if (event.type === 'fired') spawnBurst(event.position, .9, '#ffe7b8');
+      else if (event.type === 'fired') { spawnBurst(event.position, 1.1, '#ffe7b8'); shake = Math.min(1, shake + .18); }
       else if (event.type === 'hit') {
         addDamage('-' + Math.round(event.damage), event.position, event.unit === 'player' ? 'bad' : 'good');
         if (event.unit === 'player') shake = Math.min(1, shake + .5);
@@ -878,14 +837,14 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       if (!shot) { mesh.visible = false; continue; }
       mesh.visible = true;
       mesh.position.set(shot.position.x, shot.position.y, shot.position.z);
-      // Stretch the sphere along its velocity so a fast straight shot reads as a tracer
-      // instead of a dot that teleports between frames.
+      // Stretch the sphere along its velocity so a fast shell reads as a tracer instead of a
+      // dot that teleports between frames.
       shotDirection.set(shot.velocity.x, shot.velocity.y, shot.velocity.z);
       const length = shotDirection.length();
       if (length > 1e-4) {
         shotDirection.multiplyScalar(1 / length);
         mesh.quaternion.setFromUnitVectors(FORWARD, shotDirection);
-        mesh.scale.set(1, 1, shot.straight ? 4.2 : 2.2);
+        mesh.scale.set(1, 1, 2.6);
       }
     }
     for (const burst of bursts) {
@@ -899,27 +858,42 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     for (let index = smokeUpdates.length - 1; index >= 0; index--) smokeUpdates[index](delta);
     syncPickups();
   }
-  function updateMarker(delta) {
+  // Aim feedback: the landing ring plus the sampled arc. Both come from the simulation, so
+  // the player can learn the angle-to-range relationship instead of guessing.
+  function updateAimVisuals(delta) {
     markerTimer += delta;
     if (markerTimer < .05) return;
     markerTimer = 0;
     const preview = sim.previewShot();
-    if (!preview) { marker.visible = false; return; }
-    marker.visible = true;
-    marker.position.set(preview.x, Math.max(preview.y, .06) + .05, preview.z);
-    marker.scale.setScalar(preview.kind === 'unit' || preview.kind === 'base' ? .7 : 1);
-    marker.material.color.set(preview.kind === 'unit' || preview.kind === 'base' ? '#ff8f6a' : '#ffe6a8');
-    // Mortars get a barrage circle so a lobbed shot still has a readable aiming point.
-    strikeRing.visible = !sim.player.weapon.straight;
+    if (preview) {
+      marker.visible = true;
+      marker.position.set(preview.x, Math.max(preview.y, .06) + .05, preview.z);
+      // Keep the ring readable at long range: a fixed-size ring 120 m out is a few pixels.
+      const distance = Math.hypot(preview.x - sim.player.position.x, preview.z - sim.player.position.z);
+      marker.scale.setScalar(clamp(distance * .022, .7, 2.6) * (preview.kind === 'unit' || preview.kind === 'base' ? .75 : 1));
+      marker.material.color.set(preview.kind === 'unit' || preview.kind === 'base' ? '#ff8f6a' : '#ffe6a8');
+    } else marker.visible = false;
+    const points = sim.samplePath(28);
+    const attribute = pathGeometry.attributes.position;
+    const array = attribute.array;
+    const count = Math.min(points.length, PATH_CAPACITY);
+    for (let index = 0; index < count; index++) {
+      array[index * 3] = points[index].x;
+      array[index * 3 + 1] = Math.max(.06, points[index].y) + .05;
+      array[index * 3 + 2] = points[index].z;
+    }
+    attribute.needsUpdate = true;
+    pathGeometry.setDrawRange(0, count);
+    pathLine.visible = count > 1 && sim.player.alive;
+    strikeRing.visible = sim.strikeCooldown <= 0 && sim.player.alive;
     if (strikeRing.visible) strikeRing.position.set(sim.playerAim.x, .08, sim.playerAim.z);
   }
   function updateCamera(delta) {
     const player = sim.player;
     const cam = COMBAT.camera;
     if (!cameraReady) {
-      // Start from wherever the player left the free camera, so entering the battle eases
-      // in instead of snapping to a new angle. If that view is already roughly behind the
-      // hull, take the hull heading: it avoids a pointless 180-degree swing on entry.
+      // Start from wherever the player left the free camera, so entering the battle eases in
+      // instead of snapping to a new angle.
       const dx = runtime.camera.position.x - player.position.x;
       const dz = runtime.camera.position.z - player.position.z;
       const offsetYaw = Math.hypot(dx, dz) > 2 ? wrap(Math.atan2(-dx, -dz)) : player.yaw;
@@ -928,9 +902,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     cameraEntry = Math.min(1, cameraEntry + delta / cam.entryTime);
     const ease = cameraEntry * cameraEntry * (3 - 2 * cameraEntry);
-    // Mouse-look owns the heading while the pointer is locked; otherwise the camera trails
-    // the hull as before. Releasing the lock hands the heading back to the hull smoothly.
-    if (!locked) cameraYaw = followYaw(cameraYaw, player.yaw, delta, { lambda: cam.yawLambda * (.7 + .3 * ease) });
+    if (!locked) lookOffset = damp(lookOffset, 0, 3, delta);
+    // The camera is hull-relative: turning the hull turns the view with it (that is the whole
+    // point of keyboard steering), and the mouse adds a free-look offset on top.
+    const target = wrap(player.yaw + lookOffset);
+    cameraYaw = followYaw(cameraYaw, target, delta, { lambda: locked ? 14 : cam.yawLambda * (.7 + .3 * ease) });
     lookPitch = damp(lookPitch, 0, locked ? 0 : 1.2, delta);
     const height = cam.height + lookPitch * cam.pitchHeight;
     const desired = new THREE.Vector3(
@@ -939,14 +915,14 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       player.position.z - Math.cos(cameraYaw) * cam.distance
     );
     runtime.camera.position.lerp(desired, 1 - Math.exp(-cam.positionLambda * (.12 + .88 * ease) * delta));
-    // Look ahead along the camera's own heading: the tank then stays near the screen
-    // centre even while the chase heading trails the hull through a turn.
-    const target = new THREE.Vector3(
+    // Look ahead along the camera's own heading: the tank then stays near the screen centre
+    // even while the chase heading trails the hull through a turn.
+    const lookAt = new THREE.Vector3(
       player.position.x + Math.sin(cameraYaw) * cam.lookAhead,
       player.position.y + cam.lookHeight + lookPitch * cam.pitchHeight * .8,
       player.position.z + Math.cos(cameraYaw) * cam.lookAhead
     );
-    cameraTarget.lerp(target, 1 - Math.exp(-cam.targetLambda * delta));
+    cameraTarget.lerp(lookAt, 1 - Math.exp(-cam.targetLambda * delta));
     // Impact shake decays quickly so it adds punch without making aiming impossible.
     if (shake > .001) {
       shake = Math.max(0, shake - delta * COMBAT.camera.shakeDecay);
@@ -1034,7 +1010,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       baseHealth: sim.base.health, baseMax: sim.base.maxHealth,
       baseDestroyed: !sim.base.alive,
       elapsed: sim.elapsed, strikeCooldown: sim.strikeCooldown,
-      locked, outcome: sim.outcome
+      elevation: sim.player.pitch, range: sim.rangeNow(), locked, outcome: sim.outcome
     };
   }
   function updateHud() {
@@ -1044,6 +1020,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ui.reload) ui.reload.style.width = String(Math.max(0, Math.min(1, 1 - state.reload / state.reloadMax)) * 100) + '%';
     if (ui.objective) ui.objective.innerHTML = '敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
     if (ui.timer) ui.timer.textContent = String(Math.floor(state.elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(state.elapsed % 60)).padStart(2, '0');
+    if (ui.gun) ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m';
     if (ui.skill) {
       const ready = state.strikeCooldown <= 0;
       ui.skill.classList.toggle('ready', ready);
@@ -1055,12 +1032,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   const system = {
     fixedUpdate(dt) {
-      // With the pointer locked the mouse owns the heading, so the hull follows it while
-      // driving. Without a lock the hull keeps its own keyboard steering.
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0),
-        aim: pointerAim,
+        elevate: (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0),
         fire: fireHeld
       });
       if (strikePressed) { strikePressed = false; if (!sim.callStrike()) feed('炮火支援装填中', 'warn'); }
@@ -1070,11 +1045,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       drainEvents();
       // A run event may have ended the battle and rebuilt the scene from under us.
       if (disposed) return;
-      // The reticle has to be re-solved whenever the view moves: with the mouse owning the
-      // heading the aim point changes every frame even if the pointer itself is still.
-      if (locked) pointerAim = aimFromCamera() || pointerAim;
       syncVisuals(delta);
-      updateMarker(delta);
+      updateAimVisuals(delta);
       updateCamera(delta);
       updateDamageItems(delta);
       for (let index = feedItems.length - 1; index >= 0; index--) {
@@ -1093,8 +1065,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     stopped = true;
     disposed = true;
     detach?.();
-    host.removeEventListener('pointermove', onPointerMove);
     host.removeEventListener('pointerdown', onPointerDown);
+    host.removeEventListener('wheel', onWheel);
     window.removeEventListener('pointerup', onPointerUp);
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('pointerlockchange', onLockChange);
@@ -1103,7 +1075,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     window.removeEventListener('blur', onBlur);
     if (isLocked()) document.exitPointerLock?.();
     host.style.cursor = '';
-    if (crosshair) { crosshair.style.left = ''; crosshair.style.top = ''; crosshair.classList.remove('hit'); }
+    if (crosshair) crosshair.classList.remove('hit');
     for (const item of damageItems) item.element.remove();
     damageItems.length = 0;
     if (ui.root) ui.root.hidden = true;

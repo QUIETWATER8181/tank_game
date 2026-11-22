@@ -1,6 +1,6 @@
 // All gameplay values here are provisional game-design units, not real ballistics.
 // Sizes follow roughly real proportions (1 unit = 1 metre) so the 3D proxy reads as a tank.
-export const RULES_VERSION = 'prototype-4';
+export const RULES_VERSION = 'prototype-5';
 export const SCHEMA_VERSION = 1;
 export const TYPES = Object.freeze({
   infantry: { name: '步坦', speed: 1, attack: 1, rate: 1, health: 1, defense: 1, turn: 1, preferredMass: 22 },
@@ -21,18 +21,19 @@ export const PARTS = Object.freeze({
   rapid: { name: '速射炮', role: 'weapon', size: [.8, .8, 2], mass: 3, damage: 15, rate: 2, projectile: 'shell', cost: 40, types: ['assassin', 'exotic'] },
   bomb: { name: '爆破发射器', role: 'weapon', size: [1.2, .8, 2], mass: 5, damage: 32, rate: .8, projectile: 'bomb', cost: 40, types: ['exotic'] }
 });
-// Two clearly different guns, on purpose:
-// - `straight: true` (cannon / rapid) is a flat direct shot: no gravity at all, so the shell
-//   flies the aim line and hits whatever it meets at any distance. It never lobs.
-// - `arc: 'high'` (mortar) is indirect fire: the barrel stays at a fixed ~58 degrees and the
-//   round is ranged by the charge, so it always lobs. `launchSpeed` is the maximum charge
-//   (48 m/s reaches the far end of the 180 m corridor); the combat layer solves the actual
-//   charge for the distance, see solveMortarShot in js/three/combat.mjs.
-// - `arc: 'low'` (bomb) keeps a shallow arc for a rocket-launcher feel.
+// Every shell is a real projectile: fixed muzzle velocity + gravity, no exceptions. Range
+// comes from the launch angle, which the player controls with Q/E or the wheel, so the
+// numbers below are what makes the arc readable.
+// - shell (cannon / rapid): 58 m/s. 0 deg lands at ~40 m, 5 deg at ~72 m, 10 deg at ~120 m,
+//   15 deg at ~172 m — the whole 180 m corridor sits inside the 0-18 deg band, and the
+//   apex is high enough (5 m at 10 deg) to see the curve.
+// - bomb: 42 m/s, short lob.
+// - mortar: 48 m/s, can go all the way to 63 deg for a proper high arc.
+// `elevation` is [min, max] in radians, measured from horizontal.
 export const PROJECTILES = Object.freeze({
-  shell: { launchSpeed: 110, gravity: 0, blastRadius: .15, lifetime: 4, impactDelay: null, straight: true, arc: 'flat' },
-  bomb: { launchSpeed: 42, gravity: 11, blastRadius: 3, lifetime: 3, impactDelay: null, arc: 'low' },
-  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 5, lifetime: 10, impactDelay: 2.5, arc: 'high' }
+  shell: { launchSpeed: 58, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.06, .32] },
+  bomb: { launchSpeed: 42, gravity: 9.8, blastRadius: 3, lifetime: 6, impactDelay: null, elevation: [-.06, .55] },
+  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 5, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
 });
 export const STAT_DEFINITIONS = Object.freeze({
   maxHealth: '生命值', moveSpeed: '米/秒', fireRate: '次/秒', attack: '伤害/发',
