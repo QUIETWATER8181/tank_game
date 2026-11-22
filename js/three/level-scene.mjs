@@ -299,17 +299,26 @@ function coverTransforms(cover) {
 }
 function addCover(group, level) {
   const buckets = new Map();
+  // Every cover owns a contiguous range of instances inside its kind's InstancedMesh, so the
+  // combat layer can zero exactly one cover when a shell destroys it.
+  const ranges = new Map();
   for (const cover of level.map?.cover || []) {
     if (!Array.isArray(cover.size) || !Array.isArray(cover.position)) continue;
     const list = buckets.get(cover.kind) || [];
+    const start = list.length;
     list.push(...coverTransforms(cover));
+    ranges.set(cover.id, { kind: cover.kind, start, count: list.length - start });
     buckets.set(cover.kind, list);
   }
+  const meshes = new Map();
   for (const [kind, transforms] of buckets) {
     if (!transforms.length) continue;
     const material = new THREE.MeshStandardMaterial({ color: COVER_COLORS[kind] || '#6b6656', roughness: .96, metalness: .05, flatShading: true });
-    instanced(group, new THREE.BoxGeometry(1, 1, 1), material, transforms).name = `cover-${kind}`;
+    const mesh = instanced(group, new THREE.BoxGeometry(1, 1, 1), material, transforms);
+    mesh.name = `cover-${kind}`;
+    meshes.set(kind, mesh);
   }
+  return { ranges, meshes };
 }
 function addZones(group, level) {
   const colors = { mud: '#463b28', rubble: '#7b776b' };
@@ -474,7 +483,8 @@ function rigPlayerTank(player) {
 function addTanks(group, run, focus, updates, smokeMap, { combat = false, playerPose = null } = {}) {
   const level = run.level;
   const templates = level.enemyTemplates || {};
-  const units = { player: null, enemies: new Map() };
+  // Labels are tracked per unit id so the combat layer can take them down with the tank.
+  const units = { player: null, enemies: new Map(), labels: new Map() };
   // After a battle the static scene keeps the tank where it stopped, so the camera does
   // not fly back to the spawn when the result screen rebuilds the level.
   const spawn = playerPose ? { x: playerPose.x, z: playerPose.z } : { x: level.playerSpawn[0], z: level.playerSpawn[2] };
@@ -507,7 +517,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       ring(group, enemy.position, 3, '#6b3a2a', .35);
       updates.push(smokeColumn(group, [enemy.position[0], .4, enemy.position[2]], { count: 20, size: 2.8, map: smokeMap }));
       const label = labelSprite('已摧毁 · ' + (index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`), '#a9846a');
-      if (label) { label.scale.set(4.2, 1.05, 1); label.position.set(enemy.position[0], 4.4, enemy.position[2]); group.add(label); }
+      if (label) { label.scale.set(4.2, 1.05, 1); label.position.set(enemy.position[0], 4.4, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
     } else {
       const tank = buildTankModel(blueprint, { faction: guard ? 'guard' : 'enemy', variant: index % 3, merged: true, whole: true });
       tank.position.set(enemy.position[0], 0, enemy.position[2]);
@@ -518,7 +528,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       ring(group, enemy.position, 3, guard ? '#c24a32' : '#b4543a', .5);
       const roles = ['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'];
       const label = labelSprite(index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`, guard ? '#e0896f' : '#e2a184', roles[index]);
-      if (label) { label.scale.set(4.4, 1.1, 1); label.position.set(enemy.position[0], 5.2, enemy.position[2]); group.add(label); }
+      if (label) { label.scale.set(4.4, 1.1, 1); label.position.set(enemy.position[0], 5.2, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
       // Idle scan: a small, deterministic yaw sway so the static scene is not frozen.
       if (!combat) {
         const baseYaw = tank.rotation.y;
@@ -530,7 +540,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
   focus.set('base', { position: new THREE.Vector3(level.base.position[0], 2.4, level.base.position[2]), radius: 14, label: '敌方基地', view: { distance: 46, height: 22 } });
   focus.set('overview', { position: new THREE.Vector3(0, 6, 82), radius: 105, label: '第一关全景', view: { distance: 215, height: 145, azimuth: -1.0 } });
   const baseLabel = labelSprite('敌方基地', '#e8d08a', '需摧毁');
-  if (baseLabel) { baseLabel.scale.set(5, 1.25, 1); baseLabel.position.set(level.base.position[0] + 9, 10, level.base.position[2]); group.add(baseLabel); }
+  if (baseLabel) { baseLabel.scale.set(5, 1.25, 1); baseLabel.position.set(level.base.position[0] + 9, 10, level.base.position[2]); group.add(baseLabel); units.labels.set('base', baseLabel); }
   return units;
 }
 
@@ -554,7 +564,8 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
   addSky(group);
   addGround(group);
   addProps(group);
-  addCover(group, run.level);
+  const coverInfo = addCover(group, run.level);
+  group.userData.cover = coverInfo;
   addZones(group, run.level);
   const base = addBase(group, run);
   if (!base.destroyed) {
@@ -577,7 +588,9 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
   }
   const units = addTanks(group, run, focus, updates, smokeMap, { combat, playerPose });
   units.base = base.compound;
-  addTriggers(group, run.level);
+  // Trigger-line markers are planning annotations, not battle UI; hide them once the
+  // shooting starts so the viewport is not covered in developer labels.
+  if (!combat) addTriggers(group, run.level);
   updates.push(dustMotes(group));
   if (!showLabels) group.traverse(object => { if (object.isSprite) object.visible = false; });
   group.userData.focus = focus;

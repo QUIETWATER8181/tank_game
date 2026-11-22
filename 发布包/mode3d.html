@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=7">
-  <script defer src="js/mode/core.bundle.js?v=5"></script>
-  <script defer src="js/three/scene.bundle.js?v=7"></script>
+  <link rel="stylesheet" href="css/mode3d.css?v=8">
+  <script defer src="js/mode/core.bundle.js?v=6"></script>
+  <script defer src="js/three/scene.bundle.js?v=8"></script>
 </head>
 <body>
   <div class="page">
@@ -54,6 +54,29 @@
         <span class="tape t1"></span><span class="tape t2"></span>
         <div class="shot">
           <main id="viewport" aria-label="3D 场景"></main>
+          <div class="combat-ui" id="combatUi" hidden aria-hidden="true">
+            <div class="cu-top">
+              <div class="cu-vitals">
+                <span class="cu-name" id="cuName">坦克</span>
+                <span class="cu-hp" id="cuHp">0 / 0</span>
+                <div class="cu-bar hp"><i id="cuHealth"></i></div>
+              </div>
+              <div class="cu-objective" id="cuObjective"></div>
+              <div class="cu-timer" id="cuTimer">00:00</div>
+            </div>
+            <div class="cu-side">
+              <canvas class="cu-map" id="cuMap" width="132" height="216" aria-label="战场小地图"></canvas>
+              <div class="cu-feed" id="cuFeed"></div>
+            </div>
+            <div class="cu-bottom">
+              <div class="cu-reload"><span>装填</span><div class="cu-bar"><i id="cuReload"></i></div></div>
+              <div class="cu-skill" id="cuSkill">炮火支援 <b>F</b></div>
+              <div class="cu-hint" id="cuHint">点击画面锁定鼠标 · 移动鼠标转向</div>
+            </div>
+            <div class="cu-damage" id="cuDamage"></div>
+            <div class="cu-locked" id="cuLocked" hidden>鼠标锁定</div>
+            <div class="cu-banner" id="cuBanner" hidden></div>
+          </div>
         </div>
         <figcaption>
           <div class="cap-line"><span>图 3-2　<span id="sceneCaption">部件结构预览</span></span><span>1 : 24</span></div>

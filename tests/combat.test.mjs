@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApplication, MemoryRepository, createStarterBlueprint, evaluateTank, generateLevel } from '../js/mode/index.mjs';
-import { CombatSim, COMBAT, solveLaunchPitch, followYaw } from '../js/three/combat.mjs';
+import { CombatSim, COMBAT, solveLaunchPitch, solveMortarShot, followYaw, MORTAR_ELEVATION } from '../js/three/combat.mjs';
 
 // A flat, cover-free slice of level 01 so ballistics can be asserted without scenery.
 async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [] } = {}) {
@@ -199,4 +199,129 @@ test('ammo stores inside the base can still be hit before the base box', async (
   assert.equal(hit.cover, ammo);
   const baseHit = sim.hitTest({ position: { x: 0, y: .8, z: sim.base.position.z }, team: 'player' });
   assert.equal(baseHit?.kind, 'base');
+});
+
+// ---------------------------------------------------------------- 2026-11-22 弹道 / 操控
+async function bareRunOfType(type, options = {}) {
+  const app = createApplication(new MemoryRepository());
+  await app.saveDraft(createStarterBlueprint(type, 'starter-' + type));
+  await app.manufacture({ blueprintId: 'starter-' + type, tankId: 't' });
+  const ready = await app.prepareFirstLevel('t');
+  const level = structuredClone(ready.level);
+  level.playerSpawn = options.spawn || [0, 0, 0];
+  level.map.cover = options.cover || [];
+  level.map.zones = options.zones || [];
+  if (options.enemies) level.enemies = options.enemies;
+  return { ...ready, level };
+}
+
+test('a mortar always lobs: fixed high elevation, charge solved for the distance', async () => {
+  const run = await bareRunOfType('artillery', { enemies: [enemyAt('far', [0, 0, 60], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const aim = { x: 0, z: 60 };
+  sim.fixedUpdate(1 / 60, { aim, fire: true });
+  const shot = sim.projectiles.find(projectile => projectile.team === 'player');
+  assert.ok(shot, 'mortar fired nothing');
+  assert.equal(shot.straight, false, 'mortar must never be a straight shot');
+  assert.ok(Math.abs(shot.arc) !== 0 && shot.arc === 'high', 'mortar lost its high-arc flag');
+  assert.ok(shot.velocity.y > 12, 'mortar did not launch upward (' + shot.velocity.y.toFixed(2) + ' m/s)');
+  const elevation = Math.atan2(shot.velocity.y, Math.hypot(shot.velocity.x, shot.velocity.z));
+  assert.ok(Math.abs(elevation - MORTAR_ELEVATION) < .02, 'mortar elevation drifted to ' + elevation.toFixed(3));
+  let apex = shot.position.y;
+  for (let index = 0; index < 300 && sim.projectiles.includes(shot); index++) {
+    sim.fixedUpdate(1 / 60, { aim });
+    apex = Math.max(apex, shot.position.y);
+  }
+  assert.ok(apex > 12, 'mortar arc was too flat (apex ' + apex.toFixed(1) + ' m)');
+  assert.ok(sim.hits >= 1, 'the lobbed round missed a stationary target 60 m away');
+});
+
+test('solveMortarShot ranges the round with the charge instead of the angle', () => {
+  const near = solveMortarShot(40, -4);
+  const far = solveMortarShot(160, -4);
+  assert.ok(near.pitch === far.pitch, 'mortar elevation must not depend on distance');
+  assert.ok(far.speed > near.speed, 'a longer shot needs a bigger charge');
+  assert.ok(far.speed <= 48 + 1e-9, 'charge exceeded the maximum');
+  assert.equal(solveMortarShot(900, -4, 48).outOfRange, true, 'out-of-range shots should say so');
+});
+
+test('a cannon shell keeps its height for the whole flight (no drop, any range)', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const aim = { x: 0, z: 170 };
+  sim.fixedUpdate(1 / 60, { aim, fire: true });
+  const shot = sim.projectiles.find(projectile => projectile.team === 'player');
+  assert.ok(shot, 'cannon fired nothing');
+  assert.equal(shot.gravity, 0, 'straight shell still has gravity');
+  const startY = shot.position.y, startZ = shot.position.z;
+  const vertical = shot.velocity.y;
+  for (let index = 0; index < 90 && sim.projectiles.includes(shot); index++) sim.fixedUpdate(1 / 60, { aim });
+  assert.ok(Math.abs(shot.velocity.y - vertical) < 1e-9, 'vertical speed changed: the shell is arcing');
+  assert.ok(Math.abs(shot.position.y - startY) < 1.6, 'shell dropped ' + (startY - shot.position.y).toFixed(2) + ' m');
+  assert.ok(shot.position.z > startZ + 120, 'shell only covered ' + (shot.position.z - startZ).toFixed(1) + ' m');
+});
+
+test('the first frame aims straight down the hull instead of spinning the turret', async () => {
+  const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  assert.ok(sim.playerAim.z > sim.player.position.z + 100, 'initial aim is not straight ahead');
+  for (let index = 0; index < 30; index++) sim.fixedUpdate(1 / 60, {});
+  assert.ok(Math.abs(sim.player.turretYaw) < 1e-6, 'turret swung ' + sim.player.turretYaw.toFixed(3) + ' rad with no aim input');
+  assert.ok(Math.abs(sim.player.pitch) < .05, 'barrel started at ' + sim.player.pitch.toFixed(3) + ' rad');
+});
+
+test('the mouse heading turns the hull while driving', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.fixedUpdate(1 / 60, { throttle: 1, face: .9 });
+  for (let index = 0; index < 90; index++) sim.fixedUpdate(1 / 60, { throttle: 1, face: .9 });
+  assert.ok(sim.player.yaw > .4, 'hull did not follow the look direction (' + sim.player.yaw.toFixed(2) + ')');
+  assert.ok(sim.player.yaw <= .95, 'hull overshot the look direction');
+  const still = new CombatSim({ run, random: () => .5 });
+  for (let index = 0; index < 90; index++) still.fixedUpdate(1 / 60, { throttle: 0, face: .9 });
+  assert.ok(Math.abs(still.player.yaw) < 1e-6, 'a standing tank should not turn on mouse look alone');
+});
+
+test('sandbags take damage, then stop blocking movement', async () => {
+  const run = await bareRun({ cover: [{ id: 'bag', kind: 'sandbag', position: [0, .45, 20], size: [8, .9, 1.4], solid: true }] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const bag = sim.cover.find(cover => cover.id === 'bag');
+  assert.ok(Number.isFinite(bag.health) && bag.health > 0, 'sandbags should be destructible');
+  sim.damageCover(bag, bag.health + 1);
+  assert.equal(bag.alive, false);
+  assert.ok(sim.takeEvents().some(event => event.type === 'cover-destroyed'));
+  const before = sim.player.position.z;
+  for (let index = 0; index < 240; index++) sim.fixedUpdate(1 / 60, { throttle: 1 });
+  assert.ok(sim.player.position.z > 22, 'a destroyed sandbag still blocked the tank');
+  assert.ok(sim.player.position.z > before);
+});
+
+test('a destroyed enemy drops a repair crate the player can drive over', async () => {
+  const run = await bareRun({ enemies: [enemyAt('road-1', [0, 0, 20])] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.damageUnit(sim.enemies[0], 9999);
+  assert.equal(sim.pickups.length, 1, 'no crate was dropped');
+  sim.player.health = 40;
+  sim.player.position.z = 20;
+  sim.fixedUpdate(1 / 60, {});
+  assert.ok(sim.player.health > 40, 'the crate did not heal the player');
+  assert.equal(sim.pickups.length, 0, 'the crate was not consumed');
+  assert.ok(sim.takeEvents().some(event => event.type === 'pickup'));
+});
+
+test('artillery support hits the aim point once, then goes on cooldown', async () => {
+  const run = await bareRun({ enemies: [enemyAt('road-1', [0, 0, 40], { triggerZ: 999 })] });
+  // A real barrage scatters; a constant random would drop every shell on one point.
+  let seed = .11;
+  const sim = new CombatSim({ run, random: () => { seed = (seed + .37) % 1; return seed; } });
+  sim.playerAim = { x: 0, y: 1.2, z: 40 };
+  assert.equal(sim.callStrike(), true);
+  assert.equal(sim.callStrike(), false, 'the strike was called twice without a cooldown');
+  assert.ok(sim.strikeCooldown > 0);
+  const health = sim.enemies[0].health;
+  for (let index = 0; index < 240; index++) sim.fixedUpdate(1 / 60, {});
+  assert.ok(sim.enemies[0].health < health, 'the barrage missed a stationary target');
+  const events = sim.takeEvents();
+  assert.ok(events.some(event => event.type === 'strike-called'));
+  assert.ok(events.some(event => event.type === 'strike-impact'));
 });

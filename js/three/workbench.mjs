@@ -41,6 +41,13 @@ export async function mountWorkbench(runtime) {
   let combat = null, combatHud = null;
   let sceneKind = null, sceneKey = '', garageKey = '', saveTimer = 0, saving = false, saveQueued = false, dragSnapshot = false, focusEnemyCursor = -1;
   const notify = (text, error = false) => { message.textContent = text; message.classList.toggle('error', error); };
+  // Page header follows the active workspace, so the document never claims to be a workshop
+  // blueprint while the player is looking at the first level.
+  const setDocTitle = (title, sub) => {
+    const titleBox = document.querySelector('#docTitle'), subBox = document.querySelector('#docSub');
+    if (titleBox) titleBox.textContent = title;
+    if (subBox) subBox.textContent = sub;
+  };
   const assessment = () => evaluateTank(blueprint, profile.unlockedParts);
   const refresh = async () => { profile = await app.profile(); assets = await app.models.list(); };
 
@@ -81,7 +88,7 @@ export async function mountWorkbench(runtime) {
     } else disposeObject(scene.group);
     sceneKey = levelStateKey();
     caption.textContent = combatMode
-      ? '第一关 · W/A/S/D 驾驶 · 鼠标瞄准 · 左键或空格开火'
+      ? '第一关 · 鼠标转向 · W/S 驾驶 · 左键开火 · F 炮火支援'
       : '第一关 · 36 × 180 米 · 拖动旋转，右键平移，滚轮缩放';
     updateHud();
     return scene;
@@ -149,7 +156,7 @@ export async function mountWorkbench(runtime) {
       onHud: snapshot => { combatHud = snapshot; if (tab === 'mission') renderCombatHud(); }
     });
     render();
-    notify('战斗开始：W/A/S/D 驾驶，鼠标瞄准，左键或空格开火。');
+    notify('战斗开始：点击画面锁定鼠标，移动鼠标转向；W/S 驾驶，左键开火，F 炮火支援。');
     return true;
   }
   function endCombat() {
@@ -376,13 +383,6 @@ export async function mountWorkbench(runtime) {
         ` : '<p class="subtle">在 3D 里点一个部件，或在上面目录里装一个。</p>'}
       </div>
 
-      <h3>备注</h3>
-      <div class="memo">
-        <p>① 座圈沿用旧件，转速偏高，出厂前复校。</p>
-        <p>② 硬基装甲待装，重心后移约 0.12 m。</p>
-        <p>③ 履带张力按 500 mm 标准，勿再上调。</p>
-      </div>
-
       <details class="dev-tools"><summary>附页：蓝图 / 外观 / 草稿 / 模型仓库</summary>
         <label class="field">蓝图名称<input id="blueprintName" maxlength="60" value="${escape(blueprint.name)}"></label>
         <div class="row"><select id="tankType" aria-label="新建坦克类型">${Object.entries(TYPES).map(([id, t]) => option(id, t.name, blueprint.type)).join('')}</select>${button('new', '新建蓝图')}</div>
@@ -396,6 +396,13 @@ export async function mountWorkbench(runtime) {
       <div class="doc-sign"><span>记录人 <i></i></span><span>GT-03-0117 · 第 12 页</span></div>`;
 
     renderReport();
+    // 备注挪到右栏底部：左栏不再被三行手写批注撑长，右栏下方也不再空一块。
+    report.insertAdjacentHTML('beforeend', `<h3>备注</h3>
+      <div class="memo">
+        <p>① 座圈沿用旧件，转速偏高，出厂前复校。</p>
+        <p>② 硬基装甲待装，重心后移约 0.12 m。</p>
+        <p>③ 履带张力按 500 mm 标准，勿再上调。</p>
+      </div>`);
     renderSketch(value);
     updateHud();
   }
@@ -445,6 +452,7 @@ export async function mountWorkbench(runtime) {
 
   // ---------------------------------------------------------------- models / garage
   function renderModels() {
+    setDocTitle('模型仓库', '本机 GLB 资产');
     workspace.innerHTML = `<div class="row">${button('backWorkshop', '← 返回车间')}</div><p class="eyebrow">LOCAL ASSET LIBRARY</p><h1>模型仓库</h1><p class="subtle">内嵌贴图的 GLB，最大 64 MB。先预览，再分类入库；文件仅保存在本机。</p>
       <label class="field">导入分类<select id="modelCategory">${Object.entries(categories).map(([id, n]) => option(id, n, modelCategory)).join('')}</select></label>
       <label class="field">选择 GLB<input id="modelFile" type="file" accept=".glb"></label>
@@ -455,6 +463,7 @@ export async function mountWorkbench(runtime) {
     report.innerHTML = '<p class="eyebrow">ASSET WORKFLOW</p><h2>外观与能力</h2><p>模型提供外观，部件蓝图决定能力。</p><p class="subtle">玩家模型入库后，可在车间的“成品外观模型”中绑定。场地与敌方模型目前支持分类存储和预览，地图绑定将在后续接入。</p><p class="subtle">刷新后仓库仍会保留。不同浏览器或站点地址的存储独立。</p>';
   }
   function renderGarage() {
+    setDocTitle('坦克仓库', '成品与出战');
     workspace.innerHTML = `<p class="eyebrow">YOUR TANKS</p><h1>坦克仓库</h1><p class="subtle">成品保留制造时的蓝图；入场时重新评估。</p>${profile.tanks.map(t => `<article class="card ${t.id === selectedTank ? 'active' : ''}"><strong>${escape(t.blueprint.name)}</strong><small>${TYPES[t.blueprint.type].name} · ${t.blueprint.parts.length} 部件${t.modelId ? ' · 已绑定模型' : ''}</small><div class="row">${button('inspectTank', '检验', `data-id="${escape(t.id)}"`)}${button('prepare', '准备第一关', `class="primary" data-id="${escape(t.id)}"`)}</div></article>`).join('') || '<div class="card">还没有成品坦克。<p class="subtle">先在车间通过评估，再点击“制造并入库”。</p></div>'}`;
     const tank = profile.tanks.find(t => t.id === selectedTank);
     if (tank) {
@@ -471,6 +480,7 @@ export async function mountWorkbench(runtime) {
   // ---------------------------------------------------------------- mission
   function renderMission() {
     if (!run) {
+      setDocTitle('第一关', '尚未准备出战坦克');
       workspace.innerHTML = '<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关</h1><p>36 × 180 米三段式走廊：接敌区、侧翼区、基地攻坚。</p><p class="subtle">先在坦克仓库选择成品，准备第一关。</p>' + button('goGarage', '选择坦克', 'class="primary"');
       report.innerHTML = '<h2>胜利条件</h2><p>摧毁基地，并消灭全部 4 辆敌坦。</p><p class="subtle">进入第一关后点「开战」即可驾驶坦克；规则自检按钮收在「规则自检（开发者）」里。</p><div class="legend"><span style="--dot:#b9d38f">玩家坦克</span><span style="--dot:#b4543a">途中敌坦</span><span style="--dot:#c24a32">终点守卫</span><span style="--dot:#c9a873">敌方基地</span></div>';
       return;
@@ -478,12 +488,36 @@ export async function mountWorkbench(runtime) {
     const labels = { ready: '准备就绪', running: '检验进行中', victory: '胜利条件达成', defeat: '失败条件达成' };
     const running = run.status === 'running';
     const inCombat = Boolean(combat?.state.active);
+    setDocTitle('第一关 · 突破走廊', '三段式场地 · 36 × 180 米');
     workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关 · 突破走廊</h1>
-      <p class="subtle">${inCombat ? 'W/A/S/D 驾驶 · 鼠标瞄准 · 左键或空格开火。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
+      <p class="subtle">${inCombat ? '点击画面锁定鼠标：移动鼠标转向，W/S 前进后退，左键开火，F 炮火支援。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
       <div class="level-status"><span class="pill">${labels[run.status]}</span><span class="subtle">出战：${escape(run.tank.blueprint.name)}</span></div>
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
       ${run.status === 'victory' ? button('next', '后续关卡待开发', 'disabled') : ''}
+
+      <h3>作战要点</h3>
+      <div class="memo">
+        <p>① 直射炮沿准星平飞，不下坠、不看距离；迫击炮固定 58° 高抛，用装药调距离。</p>
+        <p>② 点击画面锁定鼠标：移动鼠标转向，W/S 驾驶，A/D 微调车体；开车转向时车体会跟着鼠标走。</p>
+        <p>③ 按 F 呼叫炮火支援（18 秒装填），5 发炮弹覆盖准星周围 8 米。</p>
+        <p>④ 击毁敌坦会掉维修箱，开过去回血；沙袋、木箱和残骸都能打烂。</p>
+      </div>
+
+      <h3>敌情</h3>
+      <table class="ledger">
+        <thead><tr><th class="idx"></th><th>目 标</th><th class="sp">Z 位</th><th class="st">状态</th></tr></thead>
+        <tbody>${run.level.enemies.map((enemy, index) => {
+          const down = run.defeatedEnemies.includes(enemy.id);
+          return '<tr><td class="idx">' + String(index + 1).padStart(2, '0') + '</td>'
+            + '<td class="nm">' + (index === 3 ? '终点守卫' : '途中敌坦') + ' · ' + ['正面', '左翼', '右翼', '守卫'][index] + '</td>'
+            + '<td class="sp">' + enemy.position[2] + ' m</td>'
+            + '<td class="st' + (down ? '' : ' wait') + '">' + (down ? '已毁' : '存活') + '</td></tr>';
+        }).join('')}
+        </tbody>
+      </table>
+      <div class="total"><span>敌方基地</span><span><b>${run.baseDestroyed ? '已摧毁' : '存活'}</b></span></div>
+
       <details class="dev-tools"><summary>规则自检（开发者）</summary>
         <p class="subtle">直接向状态机发送事件，不经过战斗模拟。</p>
         ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${i === 3 ? '终点守卫' : `途中敌坦 ${i + 1}`}</strong><small>${['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'][i]} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
@@ -494,6 +528,14 @@ export async function mountWorkbench(runtime) {
   }
   function render() {
     if (disposed) return;
+    // The battle gets the whole viewport: the archive side columns fold away and the HUD
+    // takes over. It is the same page, just a different layout mode.
+    const inBattle = Boolean(combat?.state.active);
+    document.documentElement.classList.toggle('combat-mode', inBattle);
+    const hint = document.querySelector('#controlHint');
+    if (hint) hint.innerHTML = inBattle
+      ? '移动鼠标转向 · W/S 前进后退 · A/D 微调车体 · 左键或空格开火 · F 炮火支援 · Esc 解锁鼠标'
+      : '拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {
       const foot = document.querySelector('#docFoot'); if (foot) foot.innerHTML = '';

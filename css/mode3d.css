@@ -39,10 +39,10 @@ body::after {
 .page {
   position: fixed; inset: 0; z-index: 1;
   display: grid;
-  grid-template-columns: minmax(268px, 340px) minmax(0, 1fr) minmax(272px, 342px);
+  grid-template-columns: minmax(248px, 312px) minmax(0, 1fr) minmax(256px, 316px);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 10px 28px;
-  padding: 22px 40px 14px;
+  gap: 8px 20px;
+  padding: 18px 26px 12px;
 }
 .head { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
 .head-l { min-width: 0; }
@@ -51,7 +51,7 @@ body::after {
 
 .kicker { margin: 0; font-size: 13px; letter-spacing: .34em; color: var(--soft); transform: rotate(-.3deg); }
 h1 {
-  margin: 4px 0 0; font-family: "STXingkai", "KaiTi", serif; font-size: 40px; font-weight: 400;
+  margin: 2px 0 0; font-family: "STXingkai", "KaiTi", serif; font-size: 35px; font-weight: 400;
   letter-spacing: .06em; line-height: 1.1; color: var(--ink); transform: rotate(-.5deg);
 }
 h1 small { font-family: "KaiTi", serif; font-size: 15px; letter-spacing: .1em; color: var(--soft); margin-left: 16px; }
@@ -79,6 +79,17 @@ h1::after {
 }
 .workbench { grid-column: 1; grid-row: 2; }
 .report-panel { grid-column: 3; grid-row: 2; }
+/* 左栏：部件清单滚动，"操作"与"制造并入库"固定在底部，永远不用翻到最后才找得到 */
+.workbench { display: flex; flex-direction: column; overflow: hidden; }
+.workbench > #workspace {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding-right: 4px; scrollbar-width: thin; scrollbar-color: #b3a486 transparent;
+}
+.workbench > #workspace::-webkit-scrollbar { width: 6px; }
+.workbench > #workspace::-webkit-scrollbar-thumb { background: #b3a486; border-radius: 3px; }
+.workbench > .ops, .workbench > #docFoot, .workbench > .notice { flex: none; }
+.workbench > .ops { margin-top: 8px; }
+.workbench > #docFoot { margin-top: 6px; padding-top: 6px; background-image: var(--wavy); background-repeat: repeat-x; background-position: left top; }
 .workbench::-webkit-scrollbar, .report-panel::-webkit-scrollbar { width: 6px; }
 .workbench::-webkit-scrollbar-thumb, .report-panel::-webkit-scrollbar-thumb { background: #b3a486; border-radius: 3px; }
 .foot {
@@ -121,7 +132,7 @@ h1::after {
 .tape.t1 { left: -30px; top: -11px; transform: rotate(-31deg); }
 .tape.t2 { right: -26px; bottom: -10px; transform: rotate(-24deg); }
 
-.sketch { flex: none; height: 176px; }
+.sketch { flex: none; height: 154px; }
 .sketch svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 /* ── 通用文字 ─────────────────────────── */
@@ -312,7 +323,7 @@ details[open] > summary::before { content: "▾ "; }
 .camera-capsule button { border: 0; background: none; padding: 2px 6px; font-size: 12.5px; color: var(--soft); }
 .camera-capsule button:hover { color: var(--ink); }
 .guide {
-  position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%) rotate(-.6deg); width: min(430px, 86vw);
+  position: fixed; left: 50%; top: 150px; transform: translateX(-50%) rotate(-.6deg); width: min(410px, 86vw);
   padding: 14px 16px; z-index: 9; background: #efe19a;
   box-shadow: 0 14px 26px rgba(52,40,20,.4), 0 1px 0 #fff inset;
 }
@@ -327,9 +338,15 @@ details[open] > summary::before { content: "▾ "; }
 
 /* ── 窄屏 ─────────────────────────────── */
 @media (max-width: 1180px) {
-  .page { grid-template-columns: minmax(230px, 286px) minmax(0, 1fr) minmax(232px, 290px); gap: 8px 18px; padding: 16px 22px 10px; }
-  h1 { font-size: 34px; }
-  .sketch { height: 150px; }
+  .page { grid-template-columns: minmax(218px, 268px) minmax(0, 1fr) minmax(222px, 276px); gap: 8px 16px; padding: 14px 18px 10px; }
+  h1 { font-size: 30px; }
+  .sketch { height: 138px; }
+  .guide { top: 132px; }
+}
+/* 更窄时把平面布置图收掉，把宽度让给 3D 视口 */
+@media (max-width: 1100px) {
+  .page { grid-template-columns: minmax(206px, 238px) minmax(0, 1fr) minmax(208px, 246px); }
+  .sketch { display: none; }
 }
 @media (max-width: 900px) {
   body { overflow: auto; }
@@ -346,4 +363,94 @@ details[open] > summary::before { content: "▾ "; }
   .report-panel { order: 4; overflow: visible; padding: 0; margin-top: 14px; }
   .foot { order: 5; flex-wrap: wrap; gap: 4px 14px; margin-top: 16px; }
   .ops { margin-top: 10px; }
+}
+
+/* ── 战斗界面：全屏视口 + HUD ───────────────
+   进入战斗后收起两栏单据，把 3D 视口铺满，HUD 全部叠在画面上。
+   这样 3D 战斗才有一个"游戏画面"该有的比例，而不是一张夹在两栏之间的照片。 */
+html.combat-mode body { overflow: hidden; }
+html.combat-mode .page {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 6px; padding: 10px 14px 8px;
+}
+html.combat-mode .workbench,
+html.combat-mode .report-panel,
+html.combat-mode .sketch,
+html.combat-mode .head-r,
+html.combat-mode .guide,
+html.combat-mode .tape { display: none !important; }
+/* 战斗时页头压成一行：标题 + 页签，把纵向空间全部让给 3D 视口 */
+html.combat-mode .head { align-items: center; }
+html.combat-mode .head-l { display: flex; align-items: baseline; gap: 20px; }
+html.combat-mode .kicker, html.combat-mode #docSub { display: none; }
+html.combat-mode h1 { font-size: 19px; letter-spacing: .04em; margin: 0; transform: none; }
+html.combat-mode h1::after { display: none; }
+html.combat-mode .mode-tabs { margin-top: 0; }
+html.combat-mode .stage { grid-column: 1; grid-row: 2; gap: 0; }
+html.combat-mode .plate { padding: 6px 6px 30px; transform: none; }
+html.combat-mode .shot { inset: 6px 6px 30px; }
+html.combat-mode .plate figcaption { left: 10px; right: 10px; bottom: 5px; font-size: 12px; }
+html.combat-mode .hud-line { display: none; }
+html.combat-mode .foot { grid-column: 1; grid-row: 3; }
+html.combat-mode .foot .view-tools { display: none; }
+html.combat-mode #controlHint { font-size: 11.5px; }
+
+.combat-ui {
+  position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  font-family: "KaiTi", "STKaiti", serif; color: #f3eddd;
+  text-shadow: 0 1px 4px rgba(0,0,0,.8);
+}
+.cu-top { position: absolute; inset: 12px 14px auto 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cu-vitals { display: grid; gap: 4px; min-width: 208px; max-width: 240px; }
+.cu-name { font-family: "STXingkai", "KaiTi", serif; font-size: 17px; letter-spacing: .14em; }
+.cu-hp { font-family: "Ink Free", "KaiTi", serif; font-size: 15px; color: #e2ecd2; }
+.cu-bar { height: 9px; background: rgba(10,16,14,.66); border: 1px solid rgba(240,232,210,.42); overflow: hidden; }
+.cu-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #86b45c, #cbdc8c); transition: width .1s linear; }
+.combat-ui.hurt .cu-bar.hp i { background: linear-gradient(90deg, #ad3626, #e08163); }
+.combat-ui.hurt .cu-hp { color: #ffb9a4; }
+.cu-objective { padding: 5px 13px; background: rgba(10,16,14,.55); border: 1px solid rgba(240,232,210,.26); font-size: 14px; letter-spacing: .05em; white-space: nowrap; }
+.cu-objective b { font-family: "Ink Free", "KaiTi", serif; font-size: 17px; color: #f8ecc9; }
+.cu-timer { font-family: "Ink Free", "KaiTi", serif; font-size: 18px; letter-spacing: .12em; padding: 4px 11px; background: rgba(10,16,14,.55); border: 1px solid rgba(240,232,210,.26); }
+.cu-side { position: absolute; right: 14px; top: 62px; display: grid; gap: 8px; justify-items: end; width: 150px; }
+.cu-map { width: 132px; height: 216px; border: 1px solid rgba(240,232,210,.32); background: rgba(10,16,14,.42); }
+.cu-feed { display: grid; gap: 4px; justify-items: end; font-size: 12.5px; line-height: 1.5; }
+.cu-feed-item { padding: 2px 8px; background: rgba(10,16,14,.55); border-left: 2px solid rgba(240,232,210,.5); white-space: nowrap; }
+.cu-feed-item.good { border-color: #8fbf63; color: #d9edc4; }
+.cu-feed-item.warn { border-color: #e0a25a; color: #f8ddb6; }
+.cu-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 6px 15px; background: rgba(10,16,14,.5); border: 1px solid rgba(240,232,210,.26); }
+.cu-reload { display: flex; align-items: center; gap: 8px; font-size: 12.5px; letter-spacing: .12em; }
+.cu-reload .cu-bar { width: 152px; }
+.cu-reload .cu-bar i { background: linear-gradient(90deg, #c39c46, #f0d68a); }
+.cu-skill { font-size: 13px; letter-spacing: .1em; padding: 3px 11px; border: 1px solid rgba(240,232,210,.32); color: #d9d0ba; }
+.cu-skill.ready { border-color: #e08a5a; color: #ffd9b0; box-shadow: 0 0 12px rgba(224,138,90,.32); }
+.cu-skill b { font-family: "Ink Free", "KaiTi", serif; font-size: 15px; }
+.cu-skill i { font-style: normal; color: #bdb29a; font-size: 12px; }
+.cu-hint { font-size: 12px; color: #d3cab4; }
+.cu-damage { position: absolute; inset: 0; }
+.cu-damage-item {
+  position: absolute; left: 0; top: 0; will-change: transform, opacity;
+  font-family: "Ink Free", "KaiTi", serif; font-size: 20px; color: #ffd08a;
+  text-shadow: 0 2px 6px rgba(0,0,0,.9);
+}
+.cu-damage-item.bad { color: #ff8f7a; font-size: 23px; }
+.cu-damage-item.heal { color: #9ef2be; }
+.cu-locked { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); font-size: 11.5px; letter-spacing: .22em; color: rgba(240,232,210,.66); }
+.cu-banner {
+  position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%);
+  padding: 10px 24px; font-family: "STXingkai", "KaiTi", serif; font-size: 24px; letter-spacing: .18em;
+  background: rgba(10,16,14,.62); border: 1px solid rgba(240,232,210,.38);
+}
+
+/* 准星：命中时放大闪一下，让"打中了"有反馈 */
+.crosshair { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+.crosshair::before { content: ""; position: absolute; inset: -8px; border: 1px solid rgba(244,237,218,.3); border-radius: 50%; }
+.crosshair.hit { animation: ch-hit .24s ease-out; border-color: #ff9a6a; }
+@keyframes ch-hit { from { transform: scale(2.1); opacity: .35; } to { transform: scale(1); opacity: 1; } }
+
+@media (max-width: 900px) {
+  html.combat-mode .page { display: flex; flex-direction: column; padding: 8px; }
+  html.combat-mode .plate { height: 62vh; }
+  html.combat-mode .cu-side { display: none; }
+  html.combat-mode .cu-objective { display: none; }
 }
