@@ -71,6 +71,22 @@
   check(document.querySelector('#cuMap').width > 0, 'minimap missing');
   checks.push('driving + HUD readouts');
 
+  // The mouse must only move the view and the aim. It must never turn the hull: A/D owns that.
+  const yawBefore = state.yaw;
+  box = rect();
+  pointer('pointermove', box.left + box.width * .16, box.top + box.height * .5);
+  await wait(450);
+  pointer('pointermove', box.left + box.width * .84, box.top + box.height * .5);
+  await wait(450);
+  state = battle();
+  check(Math.abs(state.yaw - yawBefore) < .03, 'moving the mouse turned the hull: ' + yawBefore + ' -> ' + state.yaw);
+  key('keydown', 'KeyD');
+  await wait(900);
+  key('keyup', 'KeyD');
+  state = battle();
+  check(Math.abs(state.yaw - yawBefore) > .25, 'A/D did not turn the hull (' + state.yaw + ')');
+  checks.push('mouse never turns the hull, A/D does');
+
   // Finishing drops out of the combat layout again.
   for (const id of ['road-1', 'road-2', 'road-3', 'guard']) {
     const button = document.querySelector('[data-action="destroyEnemy"][data-id="' + id + '"]');

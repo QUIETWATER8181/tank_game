@@ -88,7 +88,7 @@ export async function mountWorkbench(runtime) {
     } else disposeObject(scene.group);
     sceneKey = levelStateKey();
     caption.textContent = combatMode
-      ? '第一关 · 鼠标转向 · W/S 驾驶 · 左键开火 · F 炮火支援'
+      ? '第一关 · 鼠标转视角 · W/S 驾驶 · A/D 转向 · 左键开火 · F 炮火支援'
       : '第一关 · 36 × 180 米 · 拖动旋转，右键平移，滚轮缩放';
     updateHud();
     return scene;
@@ -156,7 +156,7 @@ export async function mountWorkbench(runtime) {
       onHud: snapshot => { combatHud = snapshot; if (tab === 'mission') renderCombatHud(); }
     });
     render();
-    notify('战斗开始：点击画面锁定鼠标，移动鼠标转向；W/S 驾驶，左键开火，F 炮火支援。');
+    notify('战斗开始：点击画面锁定鼠标，鼠标只转视角；W/S 驾驶，A/D 转车体，左键开火，F 炮火支援。');
     return true;
   }
   function endCombat() {
@@ -490,7 +490,7 @@ export async function mountWorkbench(runtime) {
     const inCombat = Boolean(combat?.state.active);
     setDocTitle('第一关 · 突破走廊', '三段式场地 · 36 × 180 米');
     workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关 · 突破走廊</h1>
-      <p class="subtle">${inCombat ? '点击画面锁定鼠标：移动鼠标转向，W/S 前进后退，左键开火，F 炮火支援。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
+      <p class="subtle">${inCombat ? '点击画面锁定鼠标：鼠标只转视角，W/S 前进后退，A/D 转车体，左键开火，F 炮火支援。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
       <div class="level-status"><span class="pill">${labels[run.status]}</span><span class="subtle">出战：${escape(run.tank.blueprint.name)}</span></div>
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
@@ -499,7 +499,7 @@ export async function mountWorkbench(runtime) {
       <h3>作战要点</h3>
       <div class="memo">
         <p>① 直射炮沿准星平飞，不下坠、不看距离；迫击炮固定 58° 高抛，用装药调距离。</p>
-        <p>② 点击画面锁定鼠标：移动鼠标转向，W/S 驾驶，A/D 微调车体；开车转向时车体会跟着鼠标走。</p>
+        <p>② 点击画面锁定鼠标后：<b>鼠标只转视角和瞄准</b>，车体只认 A/D（W/S 驾驶），互不干扰。</p>
         <p>③ 按 F 呼叫炮火支援（18 秒装填），5 发炮弹覆盖准星周围 8 米。</p>
         <p>④ 击毁敌坦会掉维修箱，开过去回血；沙袋、木箱和残骸都能打烂。</p>
       </div>
@@ -534,7 +534,7 @@ export async function mountWorkbench(runtime) {
     document.documentElement.classList.toggle('combat-mode', inBattle);
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
-      ? '移动鼠标转向 · W/S 前进后退 · A/D 微调车体 · 左键或空格开火 · F 炮火支援 · Esc 解锁鼠标'
+      ? '鼠标转视角与瞄准 · W/S 前进后退 · A/D 转车体 · 左键或空格开火 · F 炮火支援 · Esc 解锁鼠标'
       : '拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {

@@ -270,16 +270,30 @@ test('the first frame aims straight down the hull instead of spinning the turret
   assert.ok(Math.abs(sim.player.pitch) < .05, 'barrel started at ' + sim.player.pitch.toFixed(3) + ' rad');
 });
 
-test('the mouse heading turns the hull while driving', async () => {
+test('only A/D turns the hull — the camera heading never does', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
-  sim.fixedUpdate(1 / 60, { throttle: 1, face: .9 });
+  // A look heading is not a simulation input at all; passing one must change nothing.
   for (let index = 0; index < 90; index++) sim.fixedUpdate(1 / 60, { throttle: 1, face: .9 });
-  assert.ok(sim.player.yaw > .4, 'hull did not follow the look direction (' + sim.player.yaw.toFixed(2) + ')');
-  assert.ok(sim.player.yaw <= .95, 'hull overshot the look direction');
-  const still = new CombatSim({ run, random: () => .5 });
-  for (let index = 0; index < 90; index++) still.fixedUpdate(1 / 60, { throttle: 0, face: .9 });
-  assert.ok(Math.abs(still.player.yaw) < 1e-6, 'a standing tank should not turn on mouse look alone');
+  assert.ok(Math.abs(sim.player.yaw) < 1e-6, 'a stray look heading turned the hull (' + sim.player.yaw.toFixed(3) + ')');
+  const steered = new CombatSim({ run, random: () => .5 });
+  for (let index = 0; index < 60; index++) steered.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
+  assert.ok(steered.player.yaw > .5, 'A/D did not turn the hull (' + steered.player.yaw.toFixed(2) + ')');
+  const reverse = new CombatSim({ run, random: () => .5 });
+  for (let index = 0; index < 60; index++) reverse.fixedUpdate(1 / 60, { throttle: 1, steer: -1 });
+  assert.ok(reverse.player.yaw < -.5, 'the other A/D direction did not turn the hull');
+});
+
+test('turning the hull with A/D keeps the gun on the aim point', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const aim = { x: 0, z: 80 };
+  for (let index = 0; index < 30; index++) sim.fixedUpdate(1 / 60, { aim });
+  const before = sim.player.yaw + sim.player.turretYaw;
+  for (let index = 0; index < 60; index++) sim.fixedUpdate(1 / 60, { aim, steer: 1 });
+  const after = sim.player.yaw + sim.player.turretYaw;
+  assert.ok(Math.abs(sim.player.yaw) > .4, 'the hull never turned');
+  assert.ok(Math.abs(Math.atan2(Math.sin(after - before), Math.cos(after - before))) < .12, 'the gun followed the hull instead of the aim');
 });
 
 test('sandbags take damage, then stop blocking movement', async () => {

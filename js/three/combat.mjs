@@ -254,15 +254,11 @@ export class CombatSim {
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
     const limit = player.turnSpeed * factor * dt;
-    let turn = steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
-    // Mouse steering: while the throttle is open the hull swings toward the heading the
-    // player is looking at, so the mouse alone can turn the tank. A/D stays authoritative
-    // and still works on its own (and at a standstill, where the assist is off).
-    if (Number.isFinite(input.face) && throttle !== 0) {
-      const error = wrap(input.face - player.yaw);
-      turn += clamp(error, -limit * .9, limit * .9);
-    }
-    player.yaw = wrap(player.yaw + clamp(turn, -limit * 1.4, limit * 1.4));
+    // The hull is turned by A/D and by nothing else. The camera heading is not an input:
+    // mouse-look only moves the view (and therefore the aim), so turning the view never
+    // drags the tank around underneath the crosshair.
+    const turn = steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
+    player.yaw = wrap(player.yaw + clamp(turn, -limit, limit));
     this.moveUnit(player, Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt);
     if (input.aim) this.playerAim = { x: input.aim.x, y: input.aim.y, z: input.aim.z, kind: input.aim.kind };
     const aim = this.playerAim;
@@ -720,10 +716,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const next = isLocked();
     if (next === locked) return;
     locked = next;
-    if (locked) { centerCrosshair(); pointerAim = aimFromCamera() || pointerAim; feed('鼠标已锁定 · 移动鼠标转向 · Esc 解锁'); }
+    if (locked) { centerCrosshair(); pointerAim = aimFromCamera() || pointerAim; feed('鼠标已锁定 · 鼠标只转视角 · A/D 转车体 · Esc 解锁'); }
     else feed('鼠标已解锁 · 点击画面重新锁定');
     if (ui.locked) ui.locked.hidden = !locked;
-    if (ui.hint) ui.hint.textContent = locked ? '移动鼠标转向 · A/D 微调 · F 炮火支援' : '点击画面锁定鼠标 · 移动鼠标转向';
+    if (ui.hint) ui.hint.textContent = locked ? '鼠标转视角 · A/D 转车体 · W/S 驾驶 · F 炮火支援' : '点击画面锁定鼠标 · 鼠标只转视角';
   };
   const isEditable = target => target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
   const onKeyDown = event => {
@@ -754,7 +750,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   if (ui.root) ui.root.hidden = false;
   if (ui.locked) ui.locked.hidden = true;
   if (ui.name && run.tank?.blueprint?.name) ui.name.textContent = run.tank.blueprint.name;
-  if (ui.hint) ui.hint.textContent = '点击画面锁定鼠标 · 移动鼠标转向';
+  if (ui.hint) ui.hint.textContent = '点击画面锁定鼠标 · 鼠标只转视角';
   if (ui.banner) { ui.banner.hidden = false; ui.banner.textContent = '战斗开始 · 点击画面锁定鼠标'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { if (ui.banner) ui.banner.hidden = true; }, 2800); }
 
   function feed(text, tone = '') {
@@ -1065,7 +1061,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0),
         aim: pointerAim,
-        face: locked ? cameraYaw : null,
         fire: fireHeld
       });
       if (strikePressed) { strikePressed = false; if (!sim.callStrike()) feed('炮火支援装填中', 'warn'); }
