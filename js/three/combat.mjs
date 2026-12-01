@@ -1000,6 +1000,15 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
 
   const isLocked = () => forcedLock || (typeof document !== 'undefined' && document.pointerLockElement === host);
+  // SVG elements have no `hidden` property (only HTMLElement does), so the overlay nodes are
+  // toggled by attribute — mixing the two is how the gun link and the damage arc ended up
+  // permanently invisible while their `.hidden` expando reported "visible".
+  const setHidden = (node, hidden) => {
+    if (!node) return;
+    if (hidden) node.setAttribute('hidden', '');
+    else node.removeAttribute('hidden');
+  };
+  const isHidden = node => Boolean(node && node.hasAttribute('hidden'));
   const onPointerDown = event => {
     if (event.button !== 0) return;
     if (!locked && host.requestPointerLock) {
@@ -1025,7 +1034,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const dx = clampDelta(event.movementX), dy = clampDelta(event.movementY);
     if (!dx && !dy) return;
     // The mouse owns the gun heading and the view pitch; A/D never touches either.
-    sim.turnAim(dx * COMBAT.camera.sensitivity);
+    //
+    // Mouse right must turn the view right. The chase camera is `lookAt` a point ahead, so its
+    // local +X is `(-cos yaw, 0, sin yaw)`: increasing `aimYaw` moves the forward vector against
+    // that axis, i.e. it turns the view LEFT. Hence the negation — without it the turret swings
+    // opposite to the hand.
+    sim.turnAim(-dx * COMBAT.camera.sensitivity);
     setLookPitch(lookPitch - dy * COMBAT.control.pitchPerPixel);
   };
   // Cursor fallback: without pointer lock (embedded pane, or a headless probe) the turret
@@ -1179,9 +1193,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   function updateHitArc(delta, cx, cy) {
     if (!ui.arc || !ui.arcPath) return;
     hitArc.life = Math.max(0, hitArc.life - delta);
-    if (hitArc.life <= 0) { ui.arc.hidden = true; return; }
+    if (hitArc.life <= 0) { setHidden(ui.arc, true); return; }
     const half = .16 + hitArc.amount * .3;
-    ui.arc.hidden = false;
+    setHidden(ui.arc, false);
     ui.arcPath.setAttribute('d', arcPath(cx, cy, 96, hitArc.rel, half));
     ui.arcPath.style.strokeOpacity = String(clamp(hitArc.life / .85, 0, 1) * (.35 + hitArc.amount * .65));
     ui.arcPath.style.strokeWidth = String(6 + hitArc.amount * 6);
@@ -1455,9 +1469,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const player = sim.player;
     if (!player.alive) {
       crosshair.hidden = true;
-      if (ui.gunRing) ui.gunRing.hidden = true;
-      if (ui.link) ui.link.hidden = true;
-      if (ui.arc) ui.arc.hidden = true;
+      setHidden(ui.gunRing, true);
+      setHidden(ui.link, true);
+      setHidden(ui.arc, true);
       return;
     }
     crosshair.hidden = false;
@@ -1481,29 +1495,32 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     crosshair.classList.toggle('locked', aligned && onTarget);
     crosshair.classList.toggle('aiming', aligned && !onTarget);
 
-    // Gun-solution ring + link line.
+    // Gun-solution ring + link line. The camera rides the gun, so once the turret has caught up
+    // the solution ring sits on top of the centre crosshair: drawing both is a second reticle.
+    // It only earns its place while the turret is still slewing, where the gap is real.
     const solution = preview ? projectPoint({ x: preview.x, y: Math.max(preview.y, .2), z: preview.z }) : null;
+    const showSolution = Boolean(solution) && !aligned;
     if (ui.gunRing && ui.link && ui.linkLine) {
-      if (!solution) {
-        ui.gunRing.hidden = true; ui.link.hidden = true;
+      if (!showSolution) {
+        setHidden(ui.gunRing, true); setHidden(ui.link, true);
       } else {
         const gx = clamp(solution.x, 10, rect.width - 10), gy = clamp(solution.y, 10, rect.height - 10);
-        ui.gunRing.hidden = false;
+        setHidden(ui.gunRing, false);
         ui.gunRing.style.left = gx.toFixed(1) + 'px';
         ui.gunRing.style.top = gy.toFixed(1) + 'px';
         gunGap = Math.hypot(gx - cx, gy - cy);
         // Once the rings overlap the link is noise; keep it only while there is a real gap.
-        const joined = gunGap > 9 && !aligned;
-        ui.link.hidden = !joined;
-        ui.gunRing.classList.toggle('aligned', aligned);
-        ui.gunRing.style.opacity = aligned ? '1' : String(clamp(.45 + gunGap / 120, .45, .9));
+        const joined = gunGap > 9;
+        setHidden(ui.link, !joined);
+        ui.gunRing.classList.remove('aligned');
+        ui.gunRing.style.opacity = String(clamp(.45 + gunGap / 120, .45, .9));
         if (joined) {
           ui.linkLine.setAttribute('x1', cx.toFixed(1));
           ui.linkLine.setAttribute('y1', cy.toFixed(1));
           ui.linkLine.setAttribute('x2', gx.toFixed(1));
           ui.linkLine.setAttribute('y2', gy.toFixed(1));
           ui.link.classList.remove('aligned');
-        } else if (aligned) ui.link.classList.add('aligned');
+        }
       }
     }
     updateHitArc(delta, cx, cy);
@@ -1757,7 +1774,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     // Overlay elements live outside the battle closure, so they have to be parked here or
     // they would stay on screen after the level is rebuilt.
-    for (const node of [ui.gunRing, ui.link, ui.arc, ui.locked, ui.banner]) if (node) node.hidden = true;
+    for (const node of [ui.gunRing, ui.link, ui.arc, ui.locked, ui.banner]) setHidden(node, true);
     if (ui.arcPath) ui.arcPath.setAttribute('d', '');
     for (const item of damageItems) item.element.remove();
     damageItems.length = 0;

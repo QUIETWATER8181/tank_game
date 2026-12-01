@@ -63,12 +63,37 @@
   checks.push('hull turn holds the world aim');
 
   // Mouse X owns the heading at 0.0012 rad/px. One event is clamped to 140 px, so ask for 100.
-  const aimTurn = state.aimYaw;
+  // Mouse X must turn the view the SAME way the mouse moves: moving right rotates the camera to
+  // the right, so the view's new forward gains a component along the OLD right vector. Magnitude
+  // alone cannot catch an inverted axis, which is exactly the bug this asserts against.
+  const cameraAxes = () => {
+    const m = window.__steel3d.runtime.camera.matrixWorld.elements;
+    return {
+      right: { x: m[0], y: m[1], z: m[2] },
+      forward: { x: -m[8], y: -m[9], z: -m[10] }
+    };
+  };
+  await wait(700); // let a previous turn settle so the baseline is steady
+  const aimTurn = battle().aimYaw;
+  const axesBefore = cameraAxes();
   move(100, 0);
-  await wait(200);
+  await wait(400);
+  const axesAfter = cameraAxes();
   const turned = wrap(battle().aimYaw - aimTurn);
-  check(Math.abs(turned - .12) < .03, 'mouse X did not turn the gun by 100 px (' + turned.toFixed(3) + ' rad)');
-  checks.push('mouse X owns the heading');
+  check(Math.abs(Math.abs(turned) - .12) < .03, 'mouse X did not turn the gun by 100 px (' + turned.toFixed(3) + ' rad)');
+  const swing = (axesAfter.forward.x - axesBefore.forward.x) * axesBefore.right.x
+    + (axesAfter.forward.z - axesBefore.forward.z) * axesBefore.right.z;
+  check(swing > .02, 'mouse right did not turn the view right (swing ' + swing.toFixed(3) + ')');
+  checks.push('mouse X owns the heading, in the right direction');
+
+  // Exactly one reticle: the gun-solution ring only carries information while the turret is still
+  // slewing. Once it has caught up the centre crosshair IS the gun, so a second ring reads as a
+  // duplicate crosshair.
+  await wait(900);
+  const ring = document.querySelector('#cuGunRing');
+  check(document.querySelector('#crosshair') && !document.querySelector('#crosshair').hidden, 'the crosshair is hidden');
+  check(!ring || ring.hidden, 'a second reticle (gun-solution ring) is still drawn once the turret is aligned');
+  checks.push('single reticle');
 
   // Mouse Y tilts the view; the reticle range is a consequence of where the camera looks, not a
   // dial. Looking up must extend the shot and looking back down must restore the view.

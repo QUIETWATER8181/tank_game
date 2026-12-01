@@ -219,7 +219,10 @@ export async function mountWorkbench(runtime) {
         enemyPosition: sim.enemies.map(enemy => [Number(enemy.position.x.toFixed(1)), Number(enemy.position.z.toFixed(1))]),
         base: Math.round(sim.base.health), projectiles: sim.projectiles.length,
         shots: sim.shots, hits: sim.hits,
-        locked: combat?.locked?.() ?? null, status: run?.status || null
+        locked: combat?.locked?.() ?? null, status: run?.status || null,
+        // Read-only: the shell's predicted impact, so the HUD probes can assert what the
+        // gun-solution ring is supposed to be showing.
+        preview: sim.preview ? { x: Number(sim.preview.x.toFixed(1)), y: Number(sim.preview.y.toFixed(1)), z: Number(sim.preview.z.toFixed(1)), kind: sim.preview.kind } : null
       };
     };
     // Normalised screen position of an enemy, so probes can aim at what the player sees.
@@ -255,18 +258,20 @@ export async function mountWorkbench(runtime) {
     speed: value => value.stats.moveSpeed * 3.6,
     turn: value => value.stats.turnSpeed * 180 / Math.PI
   };
-  function previewDelta(value, preview, key) {
+  function previewParts(value, preview, key) {
     const spec = PREVIEW_SPECS[key];
     const read = PREVIEW_VALUES[key];
-    if (!preview || !spec || !read) return '';
+    if (!preview || !spec || !read) return null;
     const now = read(value), later = read(preview);
-    if (!Number.isFinite(now) || !Number.isFinite(later) || Math.abs(later - now) < .05) return '';
+    if (!Number.isFinite(now) || !Number.isFinite(later) || Math.abs(later - now) < .05) return null;
     const diff = later - now, up = diff > 0;
     const nowPercent = Math.max(0, Math.min(100, now / spec.max * 100));
     const diffPercent = Math.min(100 - nowPercent, Math.abs(diff) / spec.max * 100);
     const start = up ? nowPercent : Math.max(0, nowPercent - diffPercent);
-    return `<i class="delta ${up ? 'up' : 'down'}">${up ? '▲ +' : '▼ −'}${Math.abs(diff).toFixed(spec.digits)}</i>`
-      + `<span class="shadow-bar"><u style="width:${nowPercent.toFixed(1)}%"></u><s class="${up ? '' : 'down'}" style="left:${start.toFixed(1)}%;width:${diffPercent.toFixed(1)}%"></s></span>`;
+    return {
+      arrow: `<i class="delta ${up ? 'up' : 'down'}">${up ? '▲ +' : '▼ −'}${Math.abs(diff).toFixed(spec.digits)}</i>`,
+      bar: `<span class="shadow-bar"><u style="width:${nowPercent.toFixed(1)}%"></u><s class="${up ? '' : 'down'}" style="left:${start.toFixed(1)}%;width:${diffPercent.toFixed(1)}%"></s></span>`
+    };
   }
   function previewSummary(value, preview) {
     if (!preview) return '';
@@ -303,7 +308,7 @@ export async function mountWorkbench(runtime) {
     if (hoverPart === next) return;
     hoverPart = next;
     hoverValue = previewFor(next);
-    if (tab === 'workshop') renderReport();
+    if (tab === 'workshop') renderReport(assessment(), blueprint, hoverValue);
   }
   const paletteCard = target => (target && typeof target.closest === 'function' ? target.closest('[data-action="addPart"]') : null);
   function onPaletteOver(event) {
@@ -360,7 +365,13 @@ export async function mountWorkbench(runtime) {
     report.innerHTML = `<h2>战斗验收单 <em>GT-03-0117</em></h2>
       <span class="pill">结构通过 · 战斗评估</span>
       ${previewSummary(value, preview)}
-      ${rows.map(([k, v, key]) => `<div class="vrow"><span>${k}</span><span class="val">${v}${previewDelta(value, preview, key)}</span></div>`).join('')}
+      ${rows.map(([k, v, key]) => {
+        const parts = previewParts(value, preview, key);
+        const cell = parts
+          ? `<span class="val-line">${v}${parts.arrow}</span>${parts.bar}`
+          : v;
+        return `<div class="vrow"><span>${k}</span><span class="val">${cell}</span></div>`;
+      }).join('')}
       <p class="review">${escape(TYPES[source.type]?.name || '')} · ${m.hasTurret ? '炮塔独立瞄准' : '无炮塔 · 武器随车体'}，武器 ${value.weapons.length} 件。<br>对标准靶 ${c.dpsVsReference.toFixed(1)} DPS，可承受 ${Math.round(c.effectiveHealth)} 点原始伤害。</p>
       <div class="seal-wrap"><div class="seal">火力合格<small>三 车 间</small></div></div>
       <p class="doc-sign"><span>复核 <i></i></span><span>日期 ${new Date().getMonth() + 1}.${new Date().getDate()}</span></p>
