@@ -4344,4 +4344,6 @@ three/build/three.module.js:
   (**
    * @license
    * Copyright 2010-2026 Three.js Authors
-   * SPDX-License-Id
+   * SPDX-License-Identifier: MIT
+   *)
+*/
