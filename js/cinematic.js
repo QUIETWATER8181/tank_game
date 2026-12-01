@@ -562,6 +562,44 @@
     return { x: position.x || position.centerX, y: position.y || position.centerY, intensity: intensity };
   };
 
+  // 旋翼气流底图：大光斑 + 6 团尘雾只生成一次，之后每帧只 drawImage。
+  // 旧写法每帧创建 7 个径向渐变，开场动画里是纯浪费。
+  BossCinematic.prototype.buildWashSprite = function () {
+    if (typeof document === "undefined" || !document.createElement) { return null; }
+    var canvas = document.createElement("canvas");
+    canvas.width = 560;
+    canvas.height = 260;
+    var g = canvas.getContext("2d");
+    if (!g) { return null; }
+    g.translate(280, 130);
+    g.scale(1, 0.38);
+    var gradient = g.createRadialGradient(0, 0, 18, 0, 0, 230);
+    gradient.addColorStop(0, "rgba(177, 159, 125, 0.12)");
+    gradient.addColorStop(0.48, "rgba(142, 123, 91, 0.16)");
+    gradient.addColorStop(1, "rgba(109, 94, 70, 0)");
+    g.fillStyle = gradient;
+    g.beginPath();
+    g.arc(0, 0, 230, 0, Math.PI * 2);
+    g.fill();
+    for (var cloud = 0; cloud < 6; cloud += 1) {
+      var seed = (Math.sin((cloud + 1) * 91.73) * 43758.5453) % 1;
+      var seedY = (Math.sin((cloud + 1) * 47.11) * 24634.6345) % 1;
+      g.save();
+      g.translate(seed * 155, seedY * 46);
+      g.scale(1.2 + (cloud % 3) * 0.22, 0.34 + (cloud % 2) * 0.09);
+      var cloudGradient = g.createRadialGradient(0, 0, 4, 0, 0, 76 + (cloud % 3) * 17);
+      cloudGradient.addColorStop(0, "rgba(184, 162, 122, 0.11)");
+      cloudGradient.addColorStop(0.5, "rgba(139, 119, 86, 0.085)");
+      cloudGradient.addColorStop(1, "rgba(104, 90, 68, 0)");
+      g.fillStyle = cloudGradient;
+      g.beginPath();
+      g.arc(0, 0, 110, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+    return canvas;
+  };
+
   BossCinematic.prototype.drawRotorWash = function (context) {
     var time = this.getDisplayTime();
     var wash = this.getRotorWashState();
@@ -578,33 +616,40 @@
     context.save();
     context.translate(wash.x, wash.y + 30);
 
-    context.save();
-    context.scale(1, 0.38);
-    gradient = context.createRadialGradient(0, 0, 18, 0, 0, 230);
-    gradient.addColorStop(0, "rgba(177, 159, 125, " + (0.12 * wash.intensity) + ")");
-    gradient.addColorStop(0.48, "rgba(142, 123, 91, " + (0.16 * wash.intensity) + ")");
-    gradient.addColorStop(1, "rgba(109, 94, 70, 0)");
-    context.fillStyle = gradient;
-    context.beginPath();
-    context.arc(0, 0, 230, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-
-    for (var cloud = 0; cloud < 6; cloud += 1) {
-      seed = (Math.sin((cloud + 1) * 91.73) * 43758.5453) % 1;
-      seedY = (Math.sin((cloud + 1) * 47.11) * 24634.6345) % 1;
+    if (!this.washSprite) { this.washSprite = this.buildWashSprite(); }
+    if (this.washSprite) {
       context.save();
-      context.translate(seed * 155, seedY * 46);
-      context.scale(1.2 + (cloud % 3) * 0.22, 0.34 + (cloud % 2) * 0.09);
-      gradient = context.createRadialGradient(0, 0, 4, 0, 0, 76 + (cloud % 3) * 17);
-      gradient.addColorStop(0, "rgba(184, 162, 122, " + (0.11 * wash.intensity) + ")");
-      gradient.addColorStop(0.5, "rgba(139, 119, 86, " + (0.085 * wash.intensity) + ")");
-      gradient.addColorStop(1, "rgba(104, 90, 68, 0)");
+      context.globalAlpha = wash.intensity;
+      context.drawImage(this.washSprite, -280, -130, 560, 260);
+      context.restore();
+    } else {
+      context.save();
+      context.scale(1, 0.38);
+      gradient = context.createRadialGradient(0, 0, 18, 0, 0, 230);
+      gradient.addColorStop(0, "rgba(177, 159, 125, " + (0.12 * wash.intensity) + ")");
+      gradient.addColorStop(0.48, "rgba(142, 123, 91, " + (0.16 * wash.intensity) + ")");
+      gradient.addColorStop(1, "rgba(109, 94, 70, 0)");
       context.fillStyle = gradient;
       context.beginPath();
-      context.arc(0, 0, 110, 0, Math.PI * 2);
+      context.arc(0, 0, 230, 0, Math.PI * 2);
       context.fill();
       context.restore();
+      for (var cloud = 0; cloud < 6; cloud += 1) {
+        seed = (Math.sin((cloud + 1) * 91.73) * 43758.5453) % 1;
+        seedY = (Math.sin((cloud + 1) * 47.11) * 24634.6345) % 1;
+        context.save();
+        context.translate(seed * 155, seedY * 46);
+        context.scale(1.2 + (cloud % 3) * 0.22, 0.34 + (cloud % 2) * 0.09);
+        gradient = context.createRadialGradient(0, 0, 4, 0, 0, 76 + (cloud % 3) * 17);
+        gradient.addColorStop(0, "rgba(184, 162, 122, " + (0.11 * wash.intensity) + ")");
+        gradient.addColorStop(0.5, "rgba(139, 119, 86, " + (0.085 * wash.intensity) + ")");
+        gradient.addColorStop(1, "rgba(104, 90, 68, 0)");
+        context.fillStyle = gradient;
+        context.beginPath();
+        context.arc(0, 0, 110, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      }
     }
 
     for (var wisp = 0; wisp < 5; wisp += 1) {

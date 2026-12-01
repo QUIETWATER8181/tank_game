@@ -36,6 +36,8 @@
   check(state.total === 4, 'expected four enemies');
   check(document.querySelector('#crosshair') && !document.querySelector('#crosshair').hidden, 'crosshair hidden in battle');
   check(document.querySelector('#cameraCapsule').hidden, 'camera capsule shown in battle');
+  // One control contract now: the HUD must not advertise a retired model switch.
+  check(!text('#cuGun').includes('锚定'), 'the HUD still names a control model');
   checks.push('battle start + HUD');
 
   // Drive forward: the tank must move under kinematic control.
@@ -47,41 +49,44 @@
   check(state && state.position[1] > startZ + 4, `tank did not drive (z=${state?.position[1]})`);
   checks.push('kinematic driving');
 
-  // The gun is hull-mounted and the shell is a real projectile: aim by turning the hull and
-  // by dialling the barrel angle, then let gravity do the rest.
+  // Aiming is mouse-driven: the cursor picks the world point, the turret slews onto it and
+  // the gunner solves the elevation for that range. Pointer lock is unavailable headless, so
+  // this exercises the cursor fallback, which is the same code path an embedded pane uses.
   let box = rect();
-  const level = battle();
-  check(level.elevation !== undefined && level.range > 20, 'the HUD range is missing (' + level.range + ')');
-  key('keydown', 'KeyE');
-  await wait(320);
-  key('keyup', 'KeyE');
-  await wait(320);
-  const raised = battle();
-  check(raised.elevation > .04, 'E did not raise the barrel (' + raised.elevation + ')');
-  check(raised.range > level.range + 10, 'raising the barrel did not extend the range (' + level.range + ' -> ' + raised.range + ')');
+  const move = (x, y) => viewport.dispatchEvent(new PointerEvent('pointermove', {
+    bubbles: true, cancelable: true, pointerId: 12, pointerType: 'mouse', buttons: 0, clientX: x, clientY: y
+  }));
+  const initial = battle();
+  check(initial.elevation !== undefined && initial.range > 20, 'the HUD range is missing (' + initial.range + ')');
   check(text('#cuGun').includes('射程'), 'the HUD does not show the gun range');
-  // Bring the barrel back down: a level shot is what hits a close target.
-  for (let index = 0; index < 40; index++) {
-    const current = battle();
-    if (!current || current.elevation <= .02) break;
-    key('keydown', 'KeyQ');
-    await wait(80);
-    key('keyup', 'KeyQ');
-  }
-  // Line the hull up on the enemy, then fire.
-  for (let index = 0; index < 40; index++) {
-    const screen = window.__steel3d.enemyScreen(0);
-    if (!screen) break;
-    if (Math.abs(screen.x - .5) < .02) break;
-    const code = screen.x > .5 ? 'KeyD' : 'KeyA';
-    key('keydown', code);
-    await wait(90);
-    key('keyup', code);
-  }
-  box = rect();
-  pointer('pointerdown', box.left + box.width * .5, box.top + box.height * .5);
-  await wait(120);
-  pointer('pointerup', box.left + box.width * .5, box.top + box.height * .5);
+  // Just in front of the hull's nose: below ~68% of the screen the ray points at ground the
+  // tank has already driven past.
+  move(box.left + box.width * .5, box.top + box.height * .6);
+  await wait(500);
+  const near = battle();
+  check(near.range < initial.range, 'pointing at the ground in front did not shorten the shot (' + initial.range + ' -> ' + near.range + ')');
+  move(box.left + box.width * .5, box.top + box.height * .34);
+  await wait(500);
+  const far = battle();
+  check(far.range > near.range + 10, 'pointing at the horizon did not extend the shot (' + near.range + ' -> ' + far.range + ')');
+  checks.push('mouse range control');
+
+  // Put the reticle on the first enemy, let the turret settle, then fire.
+  const screen = window.__steel3d.enemyScreen(0);
+  check(screen, 'the first enemy is not on screen');
+  move(box.left + screen.x * box.width, box.top + screen.y * box.height);
+  await wait(1400);
+  const aimed = battle();
+  // The tank has driven forward by now, so compare the turret's WORLD heading against the
+  // bearing to the enemy rather than assuming the spawn position.
+  const [enemyX, enemyZ] = aimed.enemyPosition[0];
+  const bearing = Math.atan2(enemyX - aimed.position[0], enemyZ - aimed.position[1]);
+  const heading = aimed.yaw + aimed.turretYaw;
+  const miss = Math.abs(Math.atan2(Math.sin(heading - bearing), Math.cos(heading - bearing)));
+  check(miss < .08, 'the turret did not follow the reticle (' + miss.toFixed(3) + ' rad off)');
+  pointer('pointerdown', box.left + screen.x * box.width, box.top + screen.y * box.height);
+  await wait(140);
+  pointer('pointerup', box.left + screen.x * box.width, box.top + screen.y * box.height);
   for (let index = 0; index < 30; index++) {
     await wait(200);
     state = battle();
@@ -91,7 +96,7 @@
   const damaged = Boolean(state && state.enemyHealth.some(health => health < 140));
   check(state && state.shots > 0, 'firing produced no shells');
   check(state.hits > 0 || damaged, 'shells never connected with the enemy');
-  checks.push('hull aim + barrel elevation + ballistic hit');
+  checks.push('mouse aim + solved elevation + ballistic hit');
 
   // Push past the trigger line: the enemy must return fire.
   key('keydown', 'KeyW');

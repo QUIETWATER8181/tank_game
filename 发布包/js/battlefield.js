@@ -250,6 +250,240 @@
     return tile;
   }
 
+  // 512 无缝荒地地表：高度场 + 方向光 + 多层材质。
+  // 旧版是「低频噪声上色 + 少量径向斑」，平铺后像一层暗色地毯；
+  // 新版按真实干土的做法：先算高度场，再用西北方向光做明暗，
+  // 叠干土/灰烬/锈色/碎石/干裂泥板，近看有颗粒，远看有起伏。
+  function makeWastelandTile(size) {
+    var tile = makeCanvas(size, size);
+    var g = tile.getContext("2d");
+    var random = rng(0x7A11D00D);
+    var total = size * size;
+    var height = new Float32Array(total);
+    var dryMap = new Float32Array(total);
+    var ashMap = new Float32Array(total);
+    var rustMap = new Float32Array(total);
+    var index = 0;
+    for (var y = 0; y < size; y += 1) {
+      for (var x = 0; x < size; x += 1) {
+        var broad = periodicNoise(x / 64, y / 64, size / 64, 11);
+        var mid = periodicNoise(x / 24, y / 24, size / 24, 12);
+        var fine = periodicNoise(x / 8, y / 8, size / 8, 13);
+        var micro = periodicNoise(x / 3, y / 3, size / 3, 14);
+        height[index] = broad * 0.48 + mid * 0.33 + fine * 0.14 + micro * 0.03;
+        dryMap[index] = periodicNoise(x / 48, y / 48, size / 48, 16);
+        ashMap[index] = periodicNoise(x / 32, y / 32, size / 32, 17);
+        rustMap[index] = periodicNoise(x / 40, y / 40, size / 40, 18);
+        index += 1;
+      }
+    }
+
+    var image = g.createImageData(size, size);
+    var data = image.data;
+    var darkSoil = [40, 34, 28];
+    var midSoil = [76, 66, 52];
+    var drySoil = [124, 108, 84];
+    var ashColor = [110, 106, 98];
+    var rustColor = [98, 60, 38];
+    for (var py = 0; py < size; py += 1) {
+      for (var px = 0; px < size; px += 1) {
+        var cellIndex = py * size + px;
+        var h = height[cellIndex];
+        var left = height[py * size + ((px - 1 + size) % size)];
+        var right = height[py * size + ((px + 1) % size)];
+        var up = height[((py - 1 + size) % size) * size + px];
+        var down = height[((py + 1) % size) * size + px];
+        // 西北光：高度向西/向北抬升时受光，向东南倾斜时落暗。
+        var shade = 1 + ((right - left) * -0.65 + (down - up) * -0.75) * 14;
+        shade = Math.max(0.7, Math.min(1.3, shade));
+        var clod = periodicNoise(px / 12, py / 12, size / 12, 19);
+        var base = mixColor(darkSoil, midSoil, smoothstep(0.18, 0.72, h));
+        base = mixColor(base, clod > 0.5 ? [96, 82, 64] : [52, 44, 35], Math.abs(clod - 0.5) * 0.34);
+        base = mixColor(base, drySoil, smoothstep(0.44, 0.82, dryMap[cellIndex]) * 0.28);
+        base = mixColor(base, ashColor, smoothstep(0.56, 0.88, ashMap[cellIndex]) * 0.22);
+        base = mixColor(base, rustColor, smoothstep(0.66, 0.92, rustMap[cellIndex]) * 0.14);
+        var grain = (hash(px, py, 21) - 0.5) * 5 + (hash(px >> 1, py >> 1, 22) - 0.5) * 3;
+        var offset = cellIndex * 4;
+        data[offset] = Math.max(0, Math.min(255, Math.round(base[0] * shade + grain)));
+        data[offset + 1] = Math.max(0, Math.min(255, Math.round(base[1] * shade + grain)));
+        data[offset + 2] = Math.max(0, Math.min(255, Math.round(base[2] * shade + grain * 0.9)));
+        data[offset + 3] = 255;
+      }
+    }
+    g.putImageData(image, 0, 0);
+
+    // 大块焦土/灰烬：低频、边缘不规则，负责打破 512 贴图的重复感。
+    for (var patch = 0; patch < 14; patch += 1) {
+      var patchX = random() * size;
+      var patchY = random() * size;
+      var patchRadius = 24 + random() * 76;
+      var patchTone = random();
+      var patchColor = patchTone > 0.62 ? "rgba(132, 118, 94, 0.14)" :
+        (patchTone > 0.3 ? "rgba(12, 10, 8, 0.22)" : "rgba(48, 40, 32, 0.16)");
+      wrapped(size, patchX, patchY, patchRadius + 8, function (offsetX, offsetY) {
+        var gradient = g.createRadialGradient(patchX + offsetX, patchY + offsetY, patchRadius * 0.08,
+          patchX + offsetX, patchY + offsetY, patchRadius);
+        gradient.addColorStop(0, patchColor);
+        gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+        g.fillStyle = gradient;
+        g.fillRect(patchX + offsetX - patchRadius, patchY + offsetY - patchRadius, patchRadius * 2, patchRadius * 2);
+      });
+    }
+
+    // 干裂泥板：不规则多边形 + 左上受光/右下投影，近看有厚度。
+    function wrappedShape(points, paint) {
+      var minX = Infinity;
+      var maxX = -Infinity;
+      var minY = Infinity;
+      var maxY = -Infinity;
+      points.forEach(function (point) {
+        minX = Math.min(minX, point.x);
+        maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y);
+        maxY = Math.max(maxY, point.y);
+      });
+      var offsetsX = [0];
+      var offsetsY = [0];
+      if (minX < 24) { offsetsX.push(size); }
+      if (maxX > size - 24) { offsetsX.push(-size); }
+      if (minY < 24) { offsetsY.push(size); }
+      if (maxY > size - 24) { offsetsY.push(-size); }
+      offsetsX.forEach(function (offsetX) {
+        offsetsY.forEach(function (offsetY) {
+          paint(offsetX, offsetY);
+        });
+      });
+    }
+
+    function paintPolygon(points, offsetX, offsetY, fill, stroke, lineWidth) {
+      g.beginPath();
+      points.forEach(function (point, pointIndex) {
+        if (pointIndex === 0) { g.moveTo(point.x + offsetX, point.y + offsetY); }
+        else { g.lineTo(point.x + offsetX, point.y + offsetY); }
+      });
+      g.closePath();
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      if (stroke) { g.strokeStyle = stroke; g.lineWidth = lineWidth || 1; g.stroke(); }
+    }
+
+    for (var plate = 0; plate < 24; plate += 1) {
+      var plateX = random() * size;
+      var plateY = random() * size;
+      var plateRadius = 10 + random() * 30;
+      var sides = 5 + Math.floor(random() * 3);
+      var points = [];
+      for (var side = 0; side < sides; side += 1) {
+        var angle = (side / sides) * Math.PI * 2 + random() * 0.3;
+        var radius = plateRadius * (0.62 + random() * 0.55);
+        points.push({ x: plateX + Math.cos(angle) * radius, y: plateY + Math.sin(angle) * radius * 0.78 });
+      }
+      wrappedShape(points, function (offsetX, offsetY) {
+        paintPolygon(points, offsetX + 0.9, offsetY + 1.2, null, "rgba(10, 8, 6, 0.24)", 1.3);
+        paintPolygon(points, offsetX - 0.7, offsetY - 0.8, null, "rgba(150, 136, 110, 0.12)", 0.9);
+        paintPolygon(points, offsetX, offsetY, "rgba(72, 62, 48, 0.05)", "rgba(10, 8, 6, 0.2)", 0.8);
+      });
+    }
+
+    // 短裂纹：比旧版的长折线短、更碎，沿泥板缝隙分叉。
+    for (var crack = 0; crack < 50; crack += 1) {
+      var crackX = random() * size;
+      var crackY = random() * size;
+      var crackAngle = random() * Math.PI * 2;
+      var segments = 2 + Math.floor(random() * 3);
+      var points = [{ x: crackX, y: crackY }];
+      for (var segment = 1; segment <= segments; segment += 1) {
+        crackAngle += (random() - 0.5) * 1.5;
+        var length = 4 + random() * 12;
+        crackX += Math.cos(crackAngle) * length;
+        crackY += Math.sin(crackAngle) * length * 0.72;
+        points.push({ x: crackX, y: crackY });
+      }
+      var crackWidth = 1 + random() * 1.2;
+      wrappedShape(points, function (offsetX, offsetY) {
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        g.strokeStyle = "rgba(8, 6, 5, 0.3)";
+        g.lineWidth = crackWidth;
+        g.beginPath();
+        points.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { g.moveTo(point.x + offsetX, point.y + offsetY); }
+          else { g.lineTo(point.x + offsetX, point.y + offsetY); }
+        });
+        g.stroke();
+        g.strokeStyle = "rgba(148, 132, 104, 0.1)";
+        g.lineWidth = 0.7;
+        g.beginPath();
+        points.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { g.moveTo(point.x + offsetX + 0.7, point.y + offsetY + 0.7); }
+          else { g.lineTo(point.x + offsetX + 0.7, point.y + offsetY + 0.7); }
+        });
+        g.stroke();
+      });
+    }
+
+    // 碎石：暗影 + 受光面 + 高光点，大小拉开差距。
+    for (var pebble = 0; pebble < 600; pebble += 1) {
+      var pebbleX = random() * size;
+      var pebbleY = random() * size;
+      var pebbleRadius = 0.5 + random() * random() * 3.6;
+      var pebbleTone = random();
+      var pebbleColor = pebbleTone > 0.72 ? "rgba(156, 144, 120, 0.46)" :
+        (pebbleTone > 0.35 ? "rgba(104, 92, 74, 0.5)" : "rgba(68, 58, 46, 0.5)");
+      wrapped(size, pebbleX, pebbleY, 10, function (offsetX, offsetY) {
+        g.fillStyle = "rgba(8, 7, 6, 0.3)";
+        g.beginPath();
+        g.ellipse(pebbleX + offsetX + 0.7, pebbleY + offsetY + 0.9, pebbleRadius, pebbleRadius * 0.64, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = pebbleColor;
+        g.beginPath();
+        g.ellipse(pebbleX + offsetX, pebbleY + offsetY, pebbleRadius, pebbleRadius * 0.58, 0, 0, Math.PI * 2);
+        g.fill();
+        if (pebbleRadius > 1.6) {
+          g.fillStyle = "rgba(196, 182, 154, 0.26)";
+          g.beginPath();
+          g.ellipse(pebbleX + offsetX - pebbleRadius * 0.3, pebbleY + offsetY - pebbleRadius * 0.3,
+            pebbleRadius * 0.32, pebbleRadius * 0.2, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      });
+    }
+
+    // 枯根/草茎：几根细线，增加“干透了的土地”而不是纯泥。
+    for (var root = 0; root < 10; root += 1) {
+      var rootX = random() * size;
+      var rootY = random() * size;
+      var rootAngle = random() * Math.PI * 2;
+      var rootPoints = [{ x: rootX, y: rootY }];
+      for (var rootSegment = 1; rootSegment <= 3; rootSegment += 1) {
+        rootAngle += (random() - 0.5) * 0.9;
+        rootX += Math.cos(rootAngle) * (8 + random() * 16);
+        rootY += Math.sin(rootAngle) * (5 + random() * 9);
+        rootPoints.push({ x: rootX, y: rootY });
+      }
+      wrappedShape(rootPoints, function (offsetX, offsetY) {
+        g.strokeStyle = "rgba(28, 22, 16, 0.4)";
+        g.lineWidth = 0.9;
+        g.lineCap = "round";
+        g.beginPath();
+        rootPoints.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { g.moveTo(point.x + offsetX, point.y + offsetY); }
+          else { g.lineTo(point.x + offsetX, point.y + offsetY); }
+        });
+        g.stroke();
+        g.strokeStyle = "rgba(150, 132, 98, 0.12)";
+        g.lineWidth = 0.5;
+        g.beginPath();
+        rootPoints.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { g.moveTo(point.x + offsetX + 0.6, point.y + offsetY + 0.6); }
+          else { g.lineTo(point.x + offsetX + 0.6, point.y + offsetY + 0.6); }
+        });
+        g.stroke();
+      });
+    }
+
+    return tile;
+  }
+
   // 256 土路：压实土 + 碎石 + 车辙色
   function makeRoadTile(size) {
     var tile = makeCanvas(size, size);
@@ -311,50 +545,73 @@
   }
 
   // 128 墙面材质：混凝土 / 砖 / 钢板
-  function makeWallTile(kind) {
+  function makeWallTile(kind, boss) {
     var size = 128;
     var tile = makeCanvas(size, size);
     var g = tile.getContext("2d");
-    var random = rng(kind === "B" ? 0x71B21C4D : (kind === "I" ? 0x5EE1A0B3 : 0x3C9D77A1));
+    var seedBase = kind === "B" ? 0x71B21C4D : (kind === "I" ? 0x5EE1A0B3 : 0x3C9D77A1);
+    var random = rng((seedBase ^ (boss ? 0x0B05525D : 0)) >>> 0);
     var image;
     var data;
     var x;
     var y;
 
     if (kind === "B") {
-      g.fillStyle = "#6d5d49";
+      g.fillStyle = boss ? "#3a2a23" : "#6d5d49";
       g.fillRect(0, 0, size, size);
       var brickRows = 8;
       var brickHeight = size / brickRows;
       var brickWidth = 32;
+      var brickRed = boss ? 82 : 104;
+      var brickGreen = boss ? 44 : 55;
+      var brickBlue = boss ? 33 : 42;
       for (var row = 0; row < brickRows; row += 1) {
         var offset = row % 2 ? brickWidth / 2 : 0;
         for (var column = -1; column < size / brickWidth + 1; column += 1) {
           var brickX = column * brickWidth + offset;
           var brickY = row * brickHeight;
           var tone = 0.72 + random() * 0.36;
-          g.fillStyle = "rgb(" + Math.round(104 * tone) + "," + Math.round(55 * tone) + "," + Math.round(42 * tone) + ")";
+          if (boss && random() < 0.09) {
+            // 烧塌的砖洞：露出后面的焦黑内腔
+            g.fillStyle = "rgba(16, 12, 10, 0.92)";
+            g.fillRect(brickX + 1.5, brickY + 1.5, brickWidth - 3, brickHeight - 3);
+            continue;
+          }
+          g.fillStyle = "rgb(" + Math.round(brickRed * tone) + "," + Math.round(brickGreen * tone) + "," + Math.round(brickBlue * tone) + ")";
           g.fillRect(brickX + 1.5, brickY + 1.5, brickWidth - 3, brickHeight - 3);
-          g.fillStyle = "rgba(226, 168, 118, 0.16)";
+          g.fillStyle = boss ? "rgba(196, 132, 92, 0.12)" : "rgba(226, 168, 118, 0.16)";
           g.fillRect(brickX + 2, brickY + 2, brickWidth - 5, 2);
           g.fillStyle = "rgba(38, 22, 18, 0.26)";
           g.fillRect(brickX + 2, brickY + brickHeight - 4, brickWidth - 4, 2);
-          if (random() > 0.82) {
+          if (random() > (boss ? 0.72 : 0.82)) {
             g.fillStyle = "rgba(28, 20, 16, 0.42)";
             g.fillRect(brickX + 5 + random() * 16, brickY + 4, 4 + random() * 7, 2 + random() * 3);
           }
         }
       }
-      // 砖缝里的烟熏/水渍
-      for (var stain = 0; stain < 10; stain += 1) {
+      // 砖缝里的烟熏/水渍；BOSS 图再加一层大面积焦黑
+      for (var stain = 0; stain < (boss ? 16 : 10); stain += 1) {
         var stainX = random() * size;
         g.fillStyle = "rgba(24, 18, 14, " + (0.04 + random() * 0.06).toFixed(3) + ")";
         g.fillRect(stainX, 0, 4 + random() * 12, size);
       }
+      if (boss) {
+        for (var soot = 0; soot < 10; soot += 1) {
+          var sootX = random() * size;
+          var sootY = random() * size;
+          var sootRadius = 12 + random() * 30;
+          var sootGradient = g.createRadialGradient(sootX, sootY, 2, sootX, sootY, sootRadius);
+          sootGradient.addColorStop(0, "rgba(8, 7, 6, 0.34)");
+          sootGradient.addColorStop(1, "rgba(8, 7, 6, 0)");
+          g.fillStyle = sootGradient;
+          g.fillRect(sootX - sootRadius, sootY - sootRadius, sootRadius * 2, sootRadius * 2);
+        }
+      }
       return tile;
     }
 
-    var base = kind === "I" ? [84, 92, 90] : [108, 110, 100];
+    var base = kind === "I" ? (boss ? [86, 80, 70] : [84, 92, 90]) :
+      (boss ? [98, 86, 68] : [108, 110, 100]);
     var dark = [base[0] * 0.62, base[1] * 0.62, base[2] * 0.62];
     var light = [Math.min(255, base[0] * 1.18), Math.min(255, base[1] * 1.18), Math.min(255, base[2] * 1.18)];
     image = g.createImageData(size, size);
@@ -373,14 +630,14 @@
     g.putImageData(image, 0, 0);
 
     if (kind === "I") {
-      // 钢板：拼缝 + 铆钉 + 锈迹
-      g.strokeStyle = "rgba(26, 30, 30, 0.62)";
+      // 钢板：拼缝 + 铆钉 + 锈迹（BOSS 图换成更暖的锈蚀装甲）
+      g.strokeStyle = boss ? "rgba(34, 27, 21, 0.66)" : "rgba(26, 30, 30, 0.62)";
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(0, 64); g.lineTo(size, 64);
       g.moveTo(64, 0); g.lineTo(64, size);
       g.stroke();
-      g.strokeStyle = "rgba(218, 224, 214, 0.18)";
+      g.strokeStyle = boss ? "rgba(226, 196, 152, 0.16)" : "rgba(218, 224, 214, 0.18)";
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(0, 62); g.lineTo(size, 62);
@@ -394,10 +651,10 @@
           g.beginPath(); g.arc(rivetX - 0.6, rivetY - 0.6, 1.1, 0, Math.PI * 2); g.fill();
         }
       }
-      for (var rust = 0; rust < 14; rust += 1) {
+      for (var rust = 0; rust < (boss ? 22 : 14); rust += 1) {
         var rustX = random() * size;
         var rustY = random() * size * 0.5;
-        g.fillStyle = "rgba(124, 70, 38, " + (0.10 + random() * 0.16).toFixed(3) + ")";
+        g.fillStyle = "rgba(134, 72, 38, " + (0.12 + random() * 0.2).toFixed(3) + ")";
         g.fillRect(rustX, rustY, 2 + random() * 4, 12 + random() * 38);
       }
     } else {
@@ -429,7 +686,7 @@
       for (var crack = 0; crack < 7; crack += 1) {
         var crackX = random() * size;
         var crackY = random() * size;
-        g.strokeStyle = "rgba(28, 32, 28, 0.48)";
+        g.strokeStyle = boss ? "rgba(24, 20, 16, 0.54)" : "rgba(28, 32, 28, 0.48)";
         g.lineWidth = 1.2;
         g.beginPath();
         g.moveTo(crackX, crackY);
@@ -437,13 +694,35 @@
         g.lineTo(crackX + (random() - 0.5) * 28, crackY + random() * 30);
         g.stroke();
       }
+      if (boss) {
+        // 锈水从拉杆孔往下淌，再补几处弹痕凹坑
+        for (var rustStreak = 0; rustStreak < 20; rustStreak += 1) {
+          var streakX = random() * size;
+          var streakTop = random() * size * 0.55;
+          g.fillStyle = "rgba(128, 68, 34, " + (0.08 + random() * 0.16).toFixed(3) + ")";
+          g.fillRect(streakX, streakTop, 2 + random() * 3, 14 + random() * 46);
+        }
+        for (var dent = 0; dent < 9; dent += 1) {
+          var dentX = random() * size;
+          var dentY = random() * size;
+          var dentRadius = 3 + random() * 7;
+          g.fillStyle = "rgba(20, 16, 12, 0.4)";
+          g.beginPath();
+          g.ellipse(dentX, dentY, dentRadius, dentRadius * 0.7, random() * Math.PI, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = "rgba(214, 186, 148, 0.12)";
+          g.beginPath();
+          g.ellipse(dentX - 1, dentY - 1, dentRadius * 0.7, dentRadius * 0.45, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
     }
 
     // 边角破损：让墙面不是一块完美的瓷砖
     for (var chip = 0; chip < 12; chip += 1) {
       var chipX = random() * size;
       var chipY = random() > 0.5 ? 0 : size;
-      g.fillStyle = "rgba(22, 24, 20, 0.52)";
+      g.fillStyle = boss ? "rgba(18, 14, 10, 0.58)" : "rgba(22, 24, 20, 0.52)";
       g.beginPath();
       g.moveTo(chipX, chipY);
       g.lineTo(chipX + 3 + random() * 8, chipY + (chipY === 0 ? 1 : -1) * (2 + random() * 5));
@@ -532,10 +811,15 @@
     return sprite;
   }
 
-  function makeFringeSprite(width, height, seed) {
+  function makeFringeSprite(width, height, seed, palette) {
     var sprite = makeCanvas(width, height);
     var g = sprite.getContext("2d");
     var random = rng(seed);
+    var colors = palette || [
+      "rgba(150, 146, 88, 0.82)",
+      "rgba(76, 88, 52, 0.88)",
+      "rgba(30, 40, 26, 0.92)"
+    ];
     for (var index = 0; index < 130; index += 1) {
       var x = random() * width;
       var baseY = height - random() * 6;
@@ -547,8 +831,7 @@
       g.quadraticCurveTo(x + lean * length * 0.3, baseY - length * 0.62, x + lean * length, baseY - length);
       g.lineWidth = 0.8 + random() * 1.2;
       g.lineCap = "round";
-      g.strokeStyle = shade > 0.78 ? "rgba(150, 146, 88, 0.82)" :
-        (shade > 0.42 ? "rgba(76, 88, 52, 0.88)" : "rgba(30, 40, 26, 0.92)");
+      g.strokeStyle = shade > 0.78 ? colors[0] : (shade > 0.42 ? colors[1] : colors[2]);
       g.stroke();
     }
     return sprite;
@@ -575,6 +858,7 @@
     if (!ctx || !document || !document.createElement) { return false; }
 
     B.patterns.ground = ctx.createPattern(makeGroundTile(512), "repeat");
+    B.patterns.wasteland = ctx.createPattern(makeWastelandTile(512), "repeat");
     B.patterns.road = ctx.createPattern(makeRoadTile(256), "repeat");
     // 中央石台的石板：正常图偏冷灰绿，BOSS 图偏暖灰烬
     B.patterns.stone = ctx.createPattern(makeStoneTile(256, false), "repeat");
@@ -583,6 +867,11 @@
       "#": ctx.createPattern(makeWallTile("#"), "repeat"),
       "B": ctx.createPattern(makeWallTile("B"), "repeat"),
       "I": ctx.createPattern(makeWallTile("I"), "repeat")
+    };
+    B.patterns.wallBoss = {
+      "#": ctx.createPattern(makeWallTile("#", true), "repeat"),
+      "B": ctx.createPattern(makeWallTile("B", true), "repeat"),
+      "I": ctx.createPattern(makeWallTile("I", true), "repeat")
     };
 
     B.sprites.ao = makeSoftRectSprite(96, 22);
@@ -593,6 +882,11 @@
       makeFringeSprite(96, 34, 0x1234ABCD),
       makeFringeSprite(96, 34, 0x77AA0011),
       makeFringeSprite(96, 34, 0x5E5E5E5E)
+    ];
+    B.sprites.fringeBoss = [
+      makeFringeSprite(96, 34, 0x1234ABCD, ["rgba(122, 104, 78, 0.72)", "rgba(74, 62, 48, 0.8)", "rgba(34, 28, 23, 0.9)"]),
+      makeFringeSprite(96, 34, 0x77AA0011, ["rgba(146, 128, 96, 0.64)", "rgba(88, 72, 52, 0.78)", "rgba(40, 32, 24, 0.9)"]),
+      makeFringeSprite(96, 34, 0x5E5E5E5E, ["rgba(110, 96, 74, 0.7)", "rgba(62, 52, 40, 0.82)", "rgba(28, 24, 20, 0.92)"])
     ];
     B.sprites.dust = makeDustSprite();
     B.sprites.tankShadow = makeTankShadowSprite();
@@ -605,6 +899,146 @@
     B.ready = true;
     return true;
   }
+
+  // ---------------------------------------------------------------- 缓存特效
+  //
+  // BOSS 战里火星/火坑/烟尘数量多，旧写法每个粒子都带 shadowBlur，
+  // 软件光栅下会直接吃掉整帧预算。这里把光晕、火苗、烟痕预渲染成贴图，
+  // 运行时只做 drawImage。
+
+  var glowSprites = Object.create(null);
+  var GLOW_PALETTES = {
+    orange: ["rgba(255, 208, 132, 0.92)", "rgba(255, 118, 36, 0.44)", "rgba(255, 82, 12, 0)"],
+    yellow: ["rgba(255, 248, 200, 0.94)", "rgba(255, 214, 96, 0.42)", "rgba(255, 190, 60, 0)"],
+    red: ["rgba(255, 168, 138, 0.9)", "rgba(232, 56, 36, 0.42)", "rgba(190, 24, 12, 0)"],
+    gray: ["rgba(206, 206, 196, 0.72)", "rgba(138, 138, 130, 0.3)", "rgba(90, 90, 84, 0)"],
+    white: ["rgba(255, 255, 240, 0.9)", "rgba(224, 240, 228, 0.34)", "rgba(200, 220, 208, 0)"]
+  };
+
+  function getGlowSprite(color) {
+    var key = color || "orange";
+    if (glowSprites[key]) { return glowSprites[key]; }
+    var stops = GLOW_PALETTES[key] || GLOW_PALETTES.orange;
+    var sprite = makeRadialSprite(64, [[0, stops[0]], [0.45, stops[1]], [1, stops[2]]]);
+    glowSprites[key] = sprite;
+    return sprite;
+  }
+
+  B.getGlowSprite = getGlowSprite;
+
+  B.drawGlow = function (ctx, x, y, radius, color, alpha) {
+    var sprite = getGlowSprite(color);
+    if (!sprite || !(radius > 0)) { return false; }
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, alpha);
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+    return true;
+  };
+
+  var fireFrames = null;
+  function buildFireFrames() {
+    var frames = [];
+    if (typeof document === "undefined" || !document.createElement) { return frames; }
+    for (var frame = 0; frame < 8; frame += 1) {
+      var canvas = makeCanvas(160, 220);
+      var g = canvas.getContext("2d");
+      if (!g) { continue; }
+      g.save();
+      g.translate(80, 200);
+      paintFire(g, {
+        size: 34,
+        intensity: 1,
+        seed: frame * 1.73 + 0.4,
+        alpha: 1,
+        smoke: 0.72,
+        time: frame * 0.117,
+        spread: 11
+      });
+      g.restore();
+      frames.push({ canvas: canvas, width: 160, height: 220, baseX: 80, baseY: 200, size: 34 });
+    }
+    return frames;
+  }
+
+  // 世界坐标里的缓存火焰：竖直物体，2.5D 下抵消地面压扁。
+  B.drawCachedFire = function (ctx, x, y, options) {
+    if (!ctx) { return false; }
+    var opts = options || {};
+    if (!fireFrames) { fireFrames = buildFireFrames(); }
+    if (!fireFrames.length) { return false; }
+    var size = opts.size || 34;
+    var scale = size / 34;
+    var alpha = opts.alpha === undefined ? 1 : opts.alpha;
+    if (alpha <= 0.01 || size <= 1) { return true; }
+    var time = opts.time === undefined ? nowSeconds() : opts.time;
+    var seed = opts.seed || 0;
+    var index = Math.floor((time * 11 + seed * 1.37) % fireFrames.length);
+    if (index < 0) { index += fireFrames.length; }
+    var frame = fireFrames[index];
+    var view = TankGame.View;
+    var pitched = Boolean(view && view.isPitched());
+    ctx.save();
+    ctx.translate(x, y);
+    if (pitched) { ctx.scale(1, 1 / view.k); }
+    B.drawGlow(ctx, 0, -size * 0.34, size * 1.18, "orange", alpha * 0.32);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(frame.canvas,
+      -frame.baseX * scale, -frame.baseY * scale,
+      frame.width * scale, frame.height * scale);
+    ctx.restore();
+    return true;
+  };
+
+  // 进关时把火苗帧烘好，避免开场动画第一次出现火堆时突然卡一下。
+  B.prewarmFireFrames = function () {
+    if (!fireFrames) { fireFrames = buildFireFrames(); }
+    return Boolean(fireFrames && fireFrames.length);
+  };
+
+  var streakSprites = Object.create(null);
+  function parseHexColor(color) {
+    var value = String(color || "").replace("#", "");
+    if (value.length === 3) {
+      value = value[0] + value[0] + value[1] + value[1] + value[2] + value[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(value)) { return [180, 180, 176]; }
+    return [
+      parseInt(value.slice(0, 2), 16),
+      parseInt(value.slice(2, 4), 16),
+      parseInt(value.slice(4, 6), 16)
+    ];
+  }
+
+  function getStreakSprite(color) {
+    var key = color || "#b4b4b0";
+    if (streakSprites[key]) { return streakSprites[key]; }
+    var canvas = makeCanvas(64, 8);
+    var g = canvas.getContext("2d");
+    if (!g) { return null; }
+    var rgb = parseHexColor(key);
+    var gradient = g.createLinearGradient(0, 0, 64, 0);
+    gradient.addColorStop(0, "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0)");
+    gradient.addColorStop(0.5, "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0.92)");
+    gradient.addColorStop(1, "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ",0)");
+    g.fillStyle = gradient;
+    g.fillRect(0, 0, 64, 8);
+    streakSprites[key] = canvas;
+    return canvas;
+  }
+
+  B.drawStreak = function (ctx, x, y, length, width, color, alpha, angle) {
+    var sprite = getStreakSprite(color);
+    if (!sprite) { return false; }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle || 0);
+    ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, alpha);
+    ctx.drawImage(sprite, -length / 2, -width / 2, length, width);
+    ctx.restore();
+    return true;
+  };
 
   // ---------------------------------------------------------------- 地形查询
 
@@ -651,19 +1085,26 @@
 
   // ---------------------------------------------------------------- 地面
 
-  function drawMacroPatches(ctx, left, top, right, bottom) {
+  function drawMacroPatches(ctx, left, top, right, bottom, boss) {
     var cell = 330;
     for (var gy = Math.floor(top / cell) - 1; gy <= Math.ceil(bottom / cell); gy += 1) {
       for (var gx = Math.floor(left / cell) - 1; gx <= Math.ceil(right / cell); gx += 1) {
         var roll = hash(gx, gy, 13);
-        var sprite = roll > 0.70 ? B.sprites.blobs.light :
-          (roll > 0.44 ? B.sprites.blobs.dark :
-            (roll > 0.20 ? B.sprites.blobs.mud : B.sprites.blobs.ash));
+        var sprite;
+        if (boss) {
+          // 荒地：焦土/灰烬为主。暖土和浅色光斑都压低，否则远看像一层雾。
+          sprite = roll > 0.84 ? B.sprites.blobs.mud :
+            (roll > 0.46 ? B.sprites.blobs.ash : B.sprites.blobs.dark);
+        } else {
+          sprite = roll > 0.70 ? B.sprites.blobs.light :
+            (roll > 0.44 ? B.sprites.blobs.dark :
+              (roll > 0.20 ? B.sprites.blobs.mud : B.sprites.blobs.ash));
+        }
         if (!sprite) { continue; }
         var centerX = (gx + 0.5 + (hash(gx, gy, 7) - 0.5) * 0.72) * cell;
         var centerY = (gy + 0.5 + (hash(gx, gy, 8) - 0.5) * 0.72) * cell;
         var radius = cell * (0.30 + hash(gx, gy, 31) * 0.36);
-        ctx.globalAlpha = 0.40 + hash(gx, gy, 37) * 0.34;
+        ctx.globalAlpha = (boss ? 0.16 : 0.40) + hash(gx, gy, 37) * (boss ? 0.14 : 0.34);
         ctx.drawImage(sprite, centerX - radius, centerY - radius, radius * 2, radius * 2);
       }
     }
@@ -810,7 +1251,7 @@
 
   // 512 贴图接缝的视觉遮罩：柔和的枯草/泥土过渡带 + 草簇/碎石散点。
   // 噪声周期已经修正，这里再叠一层“过渡带”，让即使有残留色差也读成地形变化。
-  function drawGrassTuft(ctx, x, y, scale, seed) {
+  function drawGrassTuft(ctx, x, y, scale, seed, boss) {
     var count = 3 + Math.floor(hash(seed, 1, 601) * 3);
     ctx.save();
     ctx.translate(x, y);
@@ -819,15 +1260,21 @@
       var lean = (hash(seed, index, 602) - 0.5) * 12 * scale;
       var height = (7 + hash(seed, index, 603) * 11) * scale;
       var toneRoll = hash(seed, index, 604);
-      ctx.strokeStyle = toneRoll > 0.66 ? "rgba(138, 124, 76, 0.58)" :
-        (toneRoll > 0.33 ? "rgba(88, 96, 54, 0.56)" : "rgba(54, 66, 40, 0.54)");
+      if (boss) {
+        // 荒地只有枯草/焦根，没有绿色
+        ctx.strokeStyle = toneRoll > 0.66 ? "rgba(132, 112, 82, 0.5)" :
+          (toneRoll > 0.33 ? "rgba(92, 78, 58, 0.54)" : "rgba(48, 40, 31, 0.58)");
+      } else {
+        ctx.strokeStyle = toneRoll > 0.66 ? "rgba(138, 124, 76, 0.58)" :
+          (toneRoll > 0.33 ? "rgba(88, 96, 54, 0.56)" : "rgba(54, 66, 40, 0.54)");
+      }
       ctx.lineWidth = 0.8 + hash(seed, index, 605) * 0.9;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.quadraticCurveTo(lean * 0.2, -height * 0.55, lean, -height);
       ctx.stroke();
     }
-    ctx.fillStyle = "rgba(10, 16, 8, 0.20)";
+    ctx.fillStyle = boss ? "rgba(18, 14, 10, 0.22)" : "rgba(10, 16, 8, 0.20)";
     ctx.beginPath();
     ctx.ellipse(0, 1, 4.5 * scale, 1.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -851,7 +1298,7 @@
     }
   }
 
-  function drawSeamCover(ctx, left, top, right, bottom) {    var cell = 512;
+  function drawSeamCover(ctx, left, top, right, bottom, boss) {    var cell = 512;
     var gx;
     var gy;
     var index;
@@ -865,14 +1312,14 @@
         var beltX = lineX + (hash(gx, index, 622) - 0.5) * 90;
         var beltRadius = 45 + hash(gx, index, 623) * 70;
         ctx.globalAlpha = 0.10 + hash(gx, index, 624) * 0.10;
-        ctx.drawImage(index % 2 ? B.sprites.blobs.light : B.sprites.blobs.mud,
+        ctx.drawImage(index % 2 ? (boss ? B.sprites.blobs.ash : B.sprites.blobs.light) : B.sprites.blobs.mud,
           beltX - beltRadius, beltY - beltRadius, beltRadius * 2, beltRadius * 2);
       }
       ctx.globalAlpha = 1;
       for (index = 0; index < 10; index += 1) {
         var tuftY = top + hash(gx, index, 631) * spanY;
         var tuftX = lineX + (hash(gx, index, 632) - 0.5) * 80;
-        drawGrassTuft(ctx, tuftX, tuftY, 0.8 + hash(gx, index, 633) * 0.8, gx * 97 + index);
+        drawGrassTuft(ctx, tuftX, tuftY, 0.8 + hash(gx, index, 633) * 0.8, gx * 97 + index, boss);
       }
       for (index = 0; index < 4; index += 1) {
         var pebbleY = top + hash(gx, index, 641) * spanY;
@@ -888,14 +1335,14 @@
         var beltY2 = lineY + (hash(gy, index, 652) - 0.5) * 90;
         var beltRadius2 = 45 + hash(gy, index, 653) * 70;
         ctx.globalAlpha = 0.10 + hash(gy, index, 654) * 0.10;
-        ctx.drawImage(index % 2 ? B.sprites.blobs.light : B.sprites.blobs.mud,
+        ctx.drawImage(index % 2 ? (boss ? B.sprites.blobs.ash : B.sprites.blobs.light) : B.sprites.blobs.mud,
           beltX2 - beltRadius2, beltY2 - beltRadius2, beltRadius2 * 2, beltRadius2 * 2);
       }
       ctx.globalAlpha = 1;
       for (index = 0; index < 10; index += 1) {
         var tuftX2 = left + hash(gy, index, 661) * spanX;
         var tuftY2 = lineY + (hash(gy, index, 662) - 0.5) * 80;
-        drawGrassTuft(ctx, tuftX2, tuftY2, 0.8 + hash(gy, index, 663) * 0.8, gy * 89 + index);
+        drawGrassTuft(ctx, tuftX2, tuftY2, 0.8 + hash(gy, index, 663) * 0.8, gy * 89 + index, boss);
       }
       for (index = 0; index < 4; index += 1) {
         var pebbleX2 = left + hash(gy, index, 671) * spanX;
@@ -928,6 +1375,37 @@
     ].join(":");
   }
 
+  // 地面底材：普通图用草地，BOSS 图用独立荒地材质；两者共用道路/弹坑/碎石/遮缝。
+  function paintGroundBase(ctx, worldMap, left, top, right, bottom, options) {
+    var boss = Boolean(worldMap && worldMap.isBossMap);
+    var pattern = boss ? B.patterns.wasteland : B.patterns.ground;
+    var width = Math.max(1, right - left);
+    var height = Math.max(1, bottom - top);
+    ctx.fillStyle = boss ? "#26221d" : "#2b2f20";
+    ctx.fillRect(left, top, width, height);
+    if (pattern) {
+      ctx.fillStyle = pattern;
+      ctx.fillRect(left, top, width, height);
+    }
+    if (boss && pattern) {
+      // 第二层同材质、不同缩放/偏移：把 512 贴图的重复周期打散，
+      // 远看不会出现一块块相同的“补丁”。
+      ctx.save();
+      ctx.globalAlpha = 0.3;
+      ctx.translate(173, 97);
+      ctx.scale(1.37, 1.37);
+      ctx.fillStyle = pattern;
+      ctx.fillRect((left - 173) / 1.37, (top - 97) / 1.37, width / 1.37 + 2, height / 1.37 + 2);
+      ctx.restore();
+    }
+    drawMacroPatches(ctx, left, top, right, bottom, boss);
+    drawRoads(ctx, worldMap);
+    drawCraters(ctx, { left: left, top: top, right: right, bottom: bottom });
+    drawDebris(ctx, { left: left, top: top, right: right, bottom: bottom });
+    drawSeamCover(ctx, left, top, right, bottom, boss);
+    if (!options || !options.skipTracks) { B.drawTracks(ctx); }
+  }
+
   function buildGroundChunk(worldMap, cx, cy) {
     var canvas = makeCanvas(GROUND_CHUNK, GROUND_CHUNK);
     var g = canvas.getContext("2d");
@@ -946,23 +1424,7 @@
 
     g.save();
     g.translate(-left, -top);
-    g.fillStyle = "#2b2f20";
-    g.fillRect(expanded.left, expanded.top, wide, tall);
-    if (B.patterns.ground) {
-      g.fillStyle = B.patterns.ground;
-      g.fillRect(expanded.left, expanded.top, wide, tall);
-    }
-    if (worldMap && worldMap.isBossMap) {
-      g.fillStyle = "rgba(36, 28, 22, 0.52)";
-      g.fillRect(expanded.left, expanded.top, wide, tall);
-      g.fillStyle = "rgba(88, 66, 44, 0.10)";
-      g.fillRect(expanded.left, expanded.top, wide, tall);
-    }
-    drawMacroPatches(g, expanded.left, expanded.top, expanded.right, expanded.bottom);
-    drawRoads(g, worldMap);
-    drawCraters(g, expanded);
-    drawDebris(g, expanded);
-    drawSeamCover(g, expanded.left, expanded.top, expanded.right, expanded.bottom);
+    paintGroundBase(g, worldMap, expanded.left, expanded.top, expanded.right, expanded.bottom, { skipTracks: true });
     g.restore();
     return canvas;
   }
@@ -994,32 +1456,13 @@
     B.groundChunkClock = 0;
   };
 
-  B.drawGroundDirect = function (ctx, worldMap, bounds) {
+  B.drawGroundDirect = function (ctx, worldMap, bounds, options) {
     var left = bounds ? bounds.left : 0;
     var top = bounds ? bounds.top : 0;
     var right = bounds ? bounds.right : Config.worldWidth;
     var bottom = bounds ? bounds.bottom : Config.worldHeight;
-    var width = Math.max(1, right - left);
-    var height = Math.max(1, bottom - top);
     ctx.save();
-    ctx.fillStyle = "#2b2f20";
-    ctx.fillRect(left, top, width, height);
-    if (B.patterns.ground) {
-      ctx.fillStyle = B.patterns.ground;
-      ctx.fillRect(left, top, width, height);
-    }
-    if (worldMap && worldMap.isBossMap) {
-      ctx.fillStyle = "rgba(36, 28, 22, 0.52)";
-      ctx.fillRect(left, top, width, height);
-      ctx.fillStyle = "rgba(88, 66, 44, 0.10)";
-      ctx.fillRect(left, top, width, height);
-    }
-    drawMacroPatches(ctx, left, top, right, bottom);
-    drawRoads(ctx, worldMap);
-    drawCraters(ctx, bounds);
-    drawDebris(ctx, bounds);
-    drawSeamCover(ctx, left, top, right, bottom);
-    B.drawTracks(ctx);
+    paintGroundBase(ctx, worldMap, left, top, right, bottom, options);
     ctx.restore();
   };
 
@@ -1047,6 +1490,44 @@
     }
     B.drawTracks(ctx);
     ctx.restore();
+  };
+
+  // 开场动画远景背景板：把整张静态地图（地面/河床/石台/墙体/装饰/出生点）
+  // 预渲染成一张低分辨率图。镜头拉到全图时只 blit 这一张，不再逐帧遍历
+  // 7200×4800 的地面格与全部墙体——勇者开场从 1–4 FPS 拉回正常帧率。
+  B.buildMapBackdrop = function (worldMap, scale) {
+    if (!worldMap || typeof document === "undefined" || !document.createElement) { return null; }
+    var probe = makeCanvas(1, 1).getContext("2d");
+    if (!ensure(probe)) { return null; }
+    scale = clamp(Number(scale) || 0.4, 0.2, 1);
+    var canvas = makeCanvas(Math.ceil(Config.worldWidth * scale), Math.ceil(Config.worldHeight * scale));
+    var ctx = canvas.getContext("2d");
+    if (!ctx) { return null; }
+    var bounds = { left: 0, top: 0, right: Config.worldWidth, bottom: Config.worldHeight };
+    ctx.save();
+    ctx.scale(scale, scale);
+    B.drawGroundDirect(ctx, worldMap, bounds, { skipTracks: true });
+    B.drawStonePlatform(ctx, worldMap);
+    if (TankGame.Map && TankGame.Map.drawWater) {
+      TankGame.Map.drawWater(ctx, worldMap, bounds);
+    }
+    var obstacles = TankGame.Map && TankGame.Map.queryObstacles
+      ? TankGame.Map.queryObstacles(worldMap, bounds.left, bounds.top, bounds.right, bounds.bottom)
+      : (worldMap.obstacles || []);
+    B.drawGroundShadows(ctx, worldMap, obstacles);
+    obstacles.forEach(function (obstacle) {
+      if (obstacle.kind !== "W") { B.drawObstacle(ctx, obstacle, worldMap, true); }
+    });
+    (worldMap.decorations || []).forEach(function (decoration) {
+      if (TankGame.Map && TankGame.Map.drawDecoration) {
+        TankGame.Map.drawDecoration(ctx, decoration, worldMap, true);
+      }
+    });
+    if (TankGame.Map && TankGame.Map.drawSpawnMarkers) {
+      TankGame.Map.drawSpawnMarkers(ctx, worldMap);
+    }
+    ctx.restore();
+    return canvas;
   };
 
   // 墙根遮蔽 + 朝南投影：画在地面层，墙和坦克之后覆盖上去，遮挡关系自然正确
@@ -1100,20 +1581,10 @@
     var x = obstacle.x;
     var y = obstacle.y;
     var size = TILE;
-    var pattern = patternOverride || B.patterns.wall[obstacle.kind] || B.patterns.wall["#"];
-
-    if (worldMap && worldMap.isBossMap) {
-      // BOSS 场地的栅栏/砖堆沿用原画，只补一层厚度
-      ctx.save();
-      ctx.fillStyle = obstacle.kind === "B" ? "#2a1a14" : "#1b211e";
-      ctx.fillRect(x + 2, y + size - facade, size - 4, facade);
-      ctx.fillStyle = "rgba(150, 120, 84, 0.16)";
-      ctx.fillRect(x + 2, y + size - facade, size - 4, 2);
-      ctx.translate(0, -facade);
-      if (TankGame.Map && TankGame.Map.drawObstacle) { TankGame.Map.drawObstacle(ctx, obstacle, worldMap); }
-      ctx.restore();
-      return;
-    }
+    var boss = Boolean(worldMap && worldMap.isBossMap);
+    var pattern = patternOverride ||
+      (boss ? (B.patterns.wallBoss[obstacle.kind] || B.patterns.wallBoss["#"]) :
+        (B.patterns.wall[obstacle.kind] || B.patterns.wall["#"]));
 
     // 相邻格子的「种类」比「是否实心」有用：墙高不一样时，矮墙挡不住高墙的下半截立面，
     // 只按布尔值判断就会出现「砖墙贴着钢墙 → 钢墙的正面整块消失、顶面像是错位压过来」。
@@ -1136,7 +1607,8 @@
     var fringeIndex = (obstacle.column * 7 + obstacle.row * 13) % B.sprites.fringe.length;
 
     if (!noCache) {
-      var cacheKey = obstacle.kind + "|" + southHeight + "," + westHeight + "," + eastHeight +
+      var cacheKey = (boss ? "boss|" : "normal|") + obstacle.kind + "|" +
+        southHeight + "," + westHeight + "," + eastHeight +
         "|" + fringeIndex + "|" + facade.toFixed(2) +
         "|" + (((obstacle.x % 128) + 128) % 128) + "," + (((obstacle.y % 128) + 128) % 128);
       var cached = B.wallSpriteCache[cacheKey];
@@ -1144,7 +1616,7 @@
         ctx.drawImage(cached.canvas, x + cached.offsetX, y + cached.offsetY);
         return;
       }
-      var built = B.buildWallSprite(obstacle, facade, southKind, westKind, eastKind, cacheKey);
+      var built = B.buildWallSprite(obstacle, facade, southKind, westKind, eastKind, cacheKey, boss);
       if (built) {
         ctx.drawImage(built.canvas, x + built.offsetX, y + built.offsetY);
         return;
@@ -1166,7 +1638,7 @@
     }
     ctx.drawImage(B.sprites.topLight, x, y, size + 0.6, size + 0.6);
     // 顶面边缘：只画暴露的边，墙连成片时不会出现网格线
-    ctx.strokeStyle = "rgba(226, 224, 196, 0.20)";
+    ctx.strokeStyle = boss ? "rgba(228, 206, 170, 0.20)" : "rgba(226, 224, 196, 0.20)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     if (southEdge) {
@@ -1201,12 +1673,14 @@
       }
       ctx.drawImage(B.sprites.faceShade, x, faceY, size + 0.6, facade);
       // 顶部压顶石/砖檐
-      ctx.fillStyle = obstacle.kind === "B" ? "rgba(202, 148, 104, 0.34)" : "rgba(220, 216, 190, 0.26)";
+      ctx.fillStyle = boss
+        ? (obstacle.kind === "B" ? "rgba(196, 132, 92, 0.34)" : "rgba(226, 204, 166, 0.28)")
+        : (obstacle.kind === "B" ? "rgba(202, 148, 104, 0.34)" : "rgba(220, 216, 190, 0.26)");
       ctx.fillRect(x, faceY, size, 2);
       ctx.fillStyle = "rgba(16, 18, 15, 0.34)";
       ctx.fillRect(x, faceY + 2, size, 1);
       // 底部积土/烟熏
-      ctx.fillStyle = "rgba(18, 20, 16, 0.30)";
+      ctx.fillStyle = boss ? "rgba(14, 11, 8, 0.38)" : "rgba(18, 20, 16, 0.30)";
       ctx.fillRect(x, y + size - 4, size, 4);
       // 暴露的左右边缘压暗：邻居比本块矮时，那半截立面也是露出来的
       ctx.fillStyle = "rgba(12, 14, 12, 0.26)";
@@ -1214,11 +1688,12 @@
       if (eastEdge) { ctx.fillRect(x + size - 2, faceY, 2, facade); }
       ctx.restore();
 
-      // 墙脚草：压在墙面上，墙就不会像一块浮在草地上的贴纸。
+      // 墙脚草/枯根：压在墙面上，墙就不会像一块浮在草地上的贴纸。
       // 南侧有墙时墙脚被挡住了，再画就会糊到别人顶面上。
-      var fringe = southOpen ? B.sprites.fringe[fringeIndex] : null;
+      var fringeSprites = boss ? B.sprites.fringeBoss : B.sprites.fringe;
+      var fringe = southOpen && fringeSprites ? fringeSprites[fringeIndex] : null;
       if (fringe) {
-        ctx.globalAlpha = 0.78;
+        ctx.globalAlpha = boss ? 0.72 : 0.78;
         ctx.drawImage(fringe, x - 10, y + size - 16, size + 20, 30);
         ctx.globalAlpha = 1;
       }
@@ -1228,9 +1703,9 @@
   // 把一块墙的顶面/朝南立面/墙脚草预渲染成小图；相邻墙是否实心决定暴露边，
   // 把一块墙的顶面/朝南立面/墙脚草预渲染成小图；相邻墙的**种类**（决定高矮）决定哪段立面/棱线露出来，
   // 所以缓存键里要带 south/west/east 三个邻居的高度和当前俯仰下的立面高度。
-  B.buildWallSprite = function (obstacle, facade, southKind, westKind, eastKind, cacheKey) {
+  B.buildWallSprite = function (obstacle, facade, southKind, westKind, eastKind, cacheKey, boss) {
     if (typeof document === "undefined" || !document.createElement) { return null; }
-    if (B.wallSpriteCacheCount > 192) {
+    if (B.wallSpriteCacheCount > 256) {
       B.wallSpriteCache = Object.create(null);
       B.wallSpriteCacheCount = 0;
       B.wallPhaseTiles = Object.create(null);
@@ -1254,29 +1729,30 @@
     }
     cells[obstacle.row][obstacle.column + 1] = eastKind || " ";
 
-    var fakeMap = { cells: cells, isBossMap: false };
+    var fakeMap = { cells: cells, isBossMap: Boolean(boss) };
     var fakeObstacle = {
       x: 0, y: 0, kind: obstacle.kind,
       column: obstacle.column, row: obstacle.row
     };
     var tileKind = obstacle.kind === "B" || obstacle.kind === "I" ? obstacle.kind : "#";
-    if (!B.wallTiles[tileKind]) { B.wallTiles[tileKind] = makeWallTile(tileKind); }
+    var tileKey = (boss ? "boss:" : "normal:") + tileKind;
+    if (!B.wallTiles[tileKey]) { B.wallTiles[tileKey] = makeWallTile(tileKind, boss); }
     var localPattern = null;
-    if (B.wallTiles[tileKind]) {
+    if (B.wallTiles[tileKey]) {
       // 把墙砖纹理按世界坐标相位平移，保证缓存墙和直接绘制时砖缝完全对齐。
       var phaseX = ((obstacle.x % 128) + 128) % 128;
       var phaseY = ((obstacle.y % 128) + 128) % 128;
-      var phaseKey = tileKind + "|" + phaseX + "," + phaseY;
+      var phaseKey = tileKey + "|" + phaseX + "," + phaseY;
       var shiftedTile = B.wallPhaseTiles[phaseKey];
       if (!shiftedTile) {
         shiftedTile = document.createElement("canvas");
         shiftedTile.width = 128;
         shiftedTile.height = 128;
         var shiftedContext = shiftedTile.getContext("2d");
-        shiftedContext.drawImage(B.wallTiles[tileKind], -phaseX, -phaseY);
-        shiftedContext.drawImage(B.wallTiles[tileKind], 128 - phaseX, -phaseY);
-        shiftedContext.drawImage(B.wallTiles[tileKind], -phaseX, 128 - phaseY);
-        shiftedContext.drawImage(B.wallTiles[tileKind], 128 - phaseX, 128 - phaseY);
+        shiftedContext.drawImage(B.wallTiles[tileKey], -phaseX, -phaseY);
+        shiftedContext.drawImage(B.wallTiles[tileKey], 128 - phaseX, -phaseY);
+        shiftedContext.drawImage(B.wallTiles[tileKey], -phaseX, 128 - phaseY);
+        shiftedContext.drawImage(B.wallTiles[tileKey], 128 - phaseX, 128 - phaseY);
         B.wallPhaseTiles[phaseKey] = shiftedTile;
       }
       localPattern = spriteContext.createPattern(shiftedTile, "repeat");

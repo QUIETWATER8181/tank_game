@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>样张 · 车间（3D 铺满 + 投影标注 + 影子条）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; height: 900px; overflow: hidden; background: #16262c; }
+  body { font-family: "KaiTi", "STKaiti", serif; color: #2b2620; }
+  .stage { position: relative; width: 1440px; height: 900px; overflow: hidden; }
+  .photo { position: absolute; inset: 0; background: url("../scene-clean.png") center / cover no-repeat; }
+  .grade {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 95% at 50% 45%, rgba(10,18,20,0) 40%, rgba(8,14,16,.55) 100%);
+  }
+  /* 图纸网格：极淡的青色，压在照片上，只在边缘可见 */
+  .grid {
+    position: absolute; inset: 0; pointer-events: none; opacity: .18;
+    background-image:
+      linear-gradient(rgba(150,200,205,.5) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(150,200,205,.5) 1px, transparent 1px);
+    background-size: 60px 60px;
+    -webkit-mask-image: radial-gradient(75% 70% at 50% 48%, transparent 30%, #000 100%);
+    mask-image: radial-gradient(75% 70% at 50% 48%, transparent 30%, #000 100%);
+  }
+
+  .hand { font-family: "Ink Free", "Segoe Print", serif; }
+  .slip {
+    position: absolute; background: #f2e9d3;
+    box-shadow: 0 10px 30px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.4), 0 0 0 1px rgba(43,38,32,.10) inset;
+  }
+  .slip::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .45; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+  }
+  .wavy { height: 5px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='5'%3E%3Cpath d='M0,2.6C16,2 28,3.2 44,2.6S74,2 90,3S110,2.2 120,2.7' fill='none' stroke='%239c8d72' stroke-width='1'/%3E%3C/svg%3E"); background-repeat: repeat-x; }
+  .tape {
+    position: absolute; width: 96px; height: 24px; background: rgba(250,246,230,.55);
+    box-shadow: 0 1px 3px rgba(0,0,0,.35); border-left: 1px solid rgba(255,255,255,.4); border-right: 1px solid rgba(255,255,255,.4);
+  }
+
+  /* ── 页眉：压成一条，浮在场景上 ─────────── */
+  .head {
+    position: absolute; left: 30px; top: 20px; right: 30px; display: flex; justify-content: space-between; align-items: flex-start;
+  }
+  .head-l { display: flex; align-items: baseline; gap: 16px; }
+  h1 {
+    font-family: "STXingkai", "KaiTi", serif; font-weight: 400; font-size: 25px; letter-spacing: .08em;
+    color: #f4ecd8; text-shadow: 0 2px 10px rgba(0,0,0,.85); transform: rotate(-.4deg);
+  }
+  h1 small { font-family: "KaiTi", serif; font-size: 13px; letter-spacing: .1em; color: #cfc3a6; margin-left: 12px; }
+  .tabs { display: flex; gap: 16px; align-items: baseline; }
+  .tabs span {
+    font-size: 13.5px; letter-spacing: .1em; color: rgba(240,232,210,.55);
+    padding-bottom: 2px; text-shadow: 0 1px 6px rgba(0,0,0,.9);
+  }
+  .tabs span.on { color: #f6efdc; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='4'%3E%3Cpath d='M0,2.2C14,1.6 26,2.8 40,2.1S54,1.8 60,2.3' fill='none' stroke='%23e0705c' stroke-width='1.4'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-position: left bottom; }
+  .head-r { text-align: right; font-size: 12px; line-height: 1.7; color: rgba(240,232,210,.62); text-shadow: 0 1px 6px #000; }
+  .head-r b { font-family: "Ink Free", serif; font-weight: 400; font-size: 14px; color: #f2e8cf; }
+
+  /* ── 左：部件清单（浮纸） ───────────────── */
+  .left { left: 26px; top: 72px; width: 296px; padding: 12px 14px 10px; transform: rotate(-.5deg); }
+  .p-title { display: flex; justify-content: space-between; align-items: baseline; }
+  .p-title h2 { font-family: "STXingkai", "KaiTi", serif; font-size: 21px; font-weight: 400; letter-spacing: .12em; }
+  .p-title span { font-family: "Ink Free", serif; font-size: 12px; color: #8a7c63; }
+  .sub { font-size: 11px; color: #8a7c63; letter-spacing: .08em; margin-top: 1px; }
+  .rows { margin-top: 6px; }
+  .row {
+    display: grid; grid-template-columns: 20px 1fr auto; align-items: baseline; gap: 7px;
+    padding: 5px 2px 6px; position: relative;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='6'%3E%3Cpath d='M0,3.1C20,2.4 36,3.7 56,3S96,2.3 116,3.2S146,2.6 160,3' fill='none' stroke='%239c8d72' stroke-width='1'/%3E%3C/svg%3E");
+    background-repeat: repeat-x; background-position: left bottom;
+  }
+  .row .no { font-family: "Ink Free", serif; font-size: 11px; color: #8a7c63; }
+  .row .nm { font-size: 13.5px; letter-spacing: .03em; }
+  .row .nm em { font-style: normal; font-size: 10.5px; color: #8a7c63; margin-left: 5px; }
+  .row .badges { display: flex; gap: 3px; }
+  .bg {
+    width: 15px; height: 15px; display: grid; place-items: center; font-family: "Ink Free", serif; font-size: 9px;
+    border: 1px solid #9c8d72; border-radius: 50%; color: #8a7c63;
+  }
+  .bg.fill { background: #3f5a35; border-color: #3f5a35; color: #f2e9d3; }
+  .bg.warn { background: #a5332a; border-color: #a5332a; color: #f2e9d3; }
+  /* 悬停行：铅笔圈 + 右侧影子条入口 */
+  .row.hot { background-color: rgba(224,161,58,.14); }
+  .row.hot::before {
+    content: ""; position: absolute; left: -8px; right: -6px; top: -1px; bottom: -1px;
+    border: 1.6px solid #e0a13a; border-radius: 50% / 42%; transform: rotate(-.8deg); opacity: .85;
+  }
+  .row.hot .nm { color: #7a3b12; }
+  .hint {
+    margin-top: 7px; font-size: 11.5px; line-height: 1.5; color: #5b5142;
+    border-left: 2px solid #e0a13a; padding-left: 7px;
+  }
+  .hint b { color: #a5332a; font-weight: 400; }
+  .hint s { text-decoration: none; color: #3f5a35; }
+
+  /* ── 右：验收单（浮纸，带章位） ──────────── */
+  .right { right: 26px; top: 68px; width: 322px; padding: 13px 15px 12px; transform: rotate(.45deg); }
+  .r-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .r-head h2 { font-family: "STXingkai", "KaiTi", serif; font-size: 22px; font-weight: 400; letter-spacing: .12em; }
+  .r-head span { font-family: "Ink Free", serif; font-size: 11px; color: #8a7c63; }
+  .sec { margin-top: 7px; }
+  .sec-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; letter-spacing: .18em; color: #8a7c63; }
+  .sec-h i { font-style: normal; font-family: "STXingkai", "KaiTi", serif; font-size: 15px; letter-spacing: .1em; color: #2b2620; }
+  .stat { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 1px 5px; font-size: 13px; position: relative;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='6'%3E%3Cpath d='M0,3.1C20,2.4 36,3.7 56,3S96,2.3 116,3.2S146,2.6 160,3' fill='none' stroke='%239c8d72' stroke-width='1'/%3E%3C/svg%3E");
+    background-repeat: repeat-x; background-position: left bottom; }
+  .stat b { font-family: "Ink Free", serif; font-weight: 400; font-size: 16px; }
+  .stat b i { font-style: normal; font-size: 10.5px; color: #5b5142; }
+  /* 影子条：悬停预览差量 */
+  .bar { position: relative; height: 7px; margin-top: 3px; background: rgba(156,141,114,.28); }
+  .bar u { position: absolute; left: 0; top: 0; bottom: 0; background: #5b5142; text-decoration: none; }
+  .bar s {
+    position: absolute; top: 0; bottom: 0; text-decoration: none; opacity: .55;
+    background-image: repeating-linear-gradient(115deg, #3f5a35 0 2px, transparent 2px 4px);
+  }
+  .delta { font-family: "Ink Free", serif; font-size: 12.5px; color: #3f5a35; }
+  .delta.down { color: #a5332a; }
+  .eq { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 4px; padding: 4px 1px 5px; }
+  .eq span { font-size: 12.5px; color: #4b4234; }
+  .eq b { font-family: "Ink Free", serif; font-weight: 400; font-size: 21px; }
+  .eq b.hot { color: #a5332a; }
+  .eq small { grid-column: 1 / -1; font-size: 10.5px; color: #8a7c63; margin-top: -2px; }
+  /* 章位 */
+  .stamps { display: flex; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #c3b393; }
+  .stamp {
+    flex: 1; text-align: center; padding: 6px 4px 5px; font-family: "STXingkai", "KaiTi", serif;
+    font-size: 15px; letter-spacing: .18em; border: 2px solid #a5332a; color: #a5332a;
+    transform: rotate(-2deg); opacity: .9; box-shadow: 0 0 0 1px #a5332a inset;
+  }
+  .stamp.ghost { border-color: #b3a486; color: #a89a80; box-shadow: 0 0 0 1px #b3a486 inset; transform: rotate(1.5deg); }
+  .stamp small { display: block; font-family: "KaiTi", serif; font-size: 9px; letter-spacing: .2em; margin-top: 1px; }
+  .sign { display: flex; justify-content: space-between; font-size: 10.5px; color: #8a7c63; margin-top: 8px; }
+
+  /* ── 3D 上的投影标注 ──────────────────── */
+  .anno { position: absolute; inset: 0; pointer-events: none; }
+  .balloon {
+    position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+    background: #a5332a; color: #f6efdc; display: grid; place-items: center;
+    font-family: "Ink Free", serif; font-size: 13px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.6), 0 0 0 2px rgba(246,239,220,.35);
+  }
+  .balloon.q { background: #2f4f7a; }
+  .leader {
+    position: absolute; height: 1.2px; background: rgba(240,232,210,.75); transform-origin: 0 50%;
+    box-shadow: 0 0 4px rgba(0,0,0,.8);
+  }
+  .label {
+    position: absolute; font-size: 12px; letter-spacing: .04em; color: #f4ecd8; white-space: nowrap;
+    text-shadow: 0 1px 5px rgba(0,0,0,.95); font-family: "KaiTi", serif;
+  }
+  .label b { font-family: "Ink Free", serif; font-weight: 400; }
+  /* 蓝笔尺寸线 */
+  .dim { position: absolute; height: 1.1px; background: rgba(140,180,225,.85); }
+  .dim::before, .dim::after {
+    content: ""; position: absolute; top: -4px; width: 1.1px; height: 9px; background: rgba(140,180,225,.85);
+  }
+  .dim::before { left: 0; } .dim::after { right: 0; }
+  .dim-txt {
+    position: absolute; font-family: "Ink Free", serif; font-size: 13px; color: #a9c8e8; letter-spacing: .06em;
+    text-shadow: 0 0 6px rgba(0,0,0,.9); white-space: nowrap;
+  }
+  /* 铅笔圈注：选中部件 */
+  .circle-note { position: absolute; overflow: visible; pointer-events: none; }
+
+  /* ── 底部操作带 ─────────────────────────── */
+  .dock {
+    position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%) rotate(-.15deg);
+    display: flex; align-items: center; gap: 3px; padding: 6px 10px 5px; background: #f2e9d3;
+    box-shadow: 0 8px 22px rgba(0,0,0,.55), 0 0 0 1px rgba(43,38,32,.12) inset;
+  }
+  .dock::after {
+    content: ""; position: absolute; inset: 0; opacity: .4; mix-blend-mode: multiply; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.2'/%3E%3C/svg%3E");
+  }
+  .dock button {
+    position: relative; z-index: 1; border: 0; background: none; padding: 3px 8px 4px; cursor: default;
+    font-family: "KaiTi", serif; font-size: 12.5px; color: #5b5142; letter-spacing: .04em;
+  }
+  .dock .k {
+    font-family: "Ink Free", serif; font-size: 9.5px; color: #8a7c63; margin-left: 3px;
+    border: 1px solid #c3b393; padding: 0 2px; border-radius: 2px;
+  }
+  .dock .sep { width: 1px; height: 16px; background: #c3b393; margin: 0 5px; }
+  .dock .main {
+    border: 2px solid #a5332a; color: #a5332a; font-family: "STXingkai", "KaiTi", serif;
+    font-size: 15px; letter-spacing: .16em; padding: 3px 12px; margin-left: 2px;
+  }
+  .dock-note {
+    position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: .1em; color: rgba(240,232,210,.45);
+  }
+
+  /* 右下角渲染统计（保留原游戏的调性） */
+  .stats { position: absolute; right: 28px; bottom: 12px; font-family: "Cascadia Mono", monospace;
+    font-size: 9.5px; color: rgba(240,232,210,.4); text-align: right; line-height: 1.5; }
+  /* 左下角提示 */
+  .tip { position: absolute; left: 28px; bottom: 14px; font-size: 11px; color: rgba(240,232,210,.5); letter-spacing: .06em; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="photo"></div>
+  <div class="grade"></div>
+  <div class="grid"></div>
+
+  <!-- 页眉 -->
+  <div class="head">
+    <div class="head-l">
+      <h1>步坦原型 · 改装方案<small>第 3 稿</small></h1>
+      <div class="tabs"><span class="on">车间</span><span>坦克仓库</span><span>第一关</span></div>
+    </div>
+    <div class="head-r">编号 <b>GT-03-0117</b><br>2026.12.01 · 已锁定</div>
+  </div>
+
+  <!-- 3D 投影标注 -->
+  <div class="anno">
+    <!-- 炮塔 -->
+    <i class="leader" style="left:628px;top:392px;width:96px;transform:rotate(-26deg)"></i>
+    <div class="balloon" style="left:716px;top:345px">1</div>
+    <div class="label" style="left:735px;top:333px">炮塔 · <b>9.4 t</b></div>
+    <!-- 主炮 -->
+    <i class="leader" style="left:570px;top:479px;width:118px;transform:rotate(168deg)"></i>
+    <div class="balloon" style="left:470px;top:504px">2</div>
+    <div class="label" style="left:330px;top:496px">105 mm · 58 m/s</div>
+    <!-- 履带 -->
+    <i class="leader" style="left:820px;top:585px;width:86px;transform:rotate(12deg)"></i>
+    <div class="balloon" style="left:898px;top:600px">3</div>
+    <div class="label" style="left:916px;top:592px">履带 · 张紧 <b>500 mm</b></div>
+    <!-- 蓝笔尺寸线：车体全长 -->
+    <i class="dim" style="left:520px;top:686px;width:392px"></i>
+    <div class="dim-txt" style="left:678px;top:692px">7.45 m</div>
+    <!-- 蓝笔尺寸线：车宽 -->
+    <i class="dim" style="left:452px;top:566px;width:1px;height:104px"></i>
+    <div class="dim-txt" style="left:392px;top:604px;transform:rotate(-90deg)">3.90 m</div>
+    <!-- 铅笔圈：选中的装甲板 -->
+    <svg class="circle-note" style="left:700px;top:450px;width:130px;height:80px" viewBox="0 0 130 80">
+      <ellipse cx="65" cy="40" rx="58" ry="28" fill="none" stroke="#e0a13a" stroke-width="1.8"
+        transform="rotate(-6 65 40)" opacity=".95"/>
+      <ellipse cx="65" cy="40" rx="56" ry="30" fill="none" stroke="#e0a13a" stroke-width="1.1"
+        transform="rotate(4 65 40)" opacity=".5"/>
+    </svg>
+    <div class="label" style="left:836px;top:452px;color:#e0a13a">硬装甲板 · 选中</div>
+  </div>
+
+  <!-- 左：部件清单 -->
+  <div class="slip left">
+    <div class="p-title"><h2>部件清单</h2><span>06 件 / 34 t</span></div>
+    <div class="sub">悬停任意部件 → 右侧显示装配后的差值</div>
+    <div class="wavy" style="margin-top:5px"></div>
+    <div class="rows">
+      <div class="row"><span class="no">01</span><span class="nm">基础车体<em>3.4×1.2×6.4</em></span><span class="badges"><i class="bg">攻</i><i class="bg fill">防</i><i class="bg">机</i></span></div>
+      <div class="row"><span class="no">02</span><span class="nm">履带组<em>3.9×0.8×6.6</em></span><span class="badges"><i class="bg">攻</i><i class="bg">防</i><i class="bg fill">机</i></span></div>
+      <div class="row"><span class="no">03</span><span class="nm">基础引擎<em>1.4×0.8×1.6</em></span><span class="badges"><i class="bg">攻</i><i class="bg">防</i><i class="bg fill">机</i></span></div>
+      <div class="row"><span class="no">04</span><span class="nm">炮塔<em>2.5×0.9×3.4</em></span><span class="badges"><i class="bg fill">攻</i><i class="bg fill">防</i><i class="bg">机</i></span></div>
+      <div class="row"><span class="no">05</span><span class="nm">基础火炮<em>1.0×0.8×2.0</em></span><span class="badges"><i class="bg fill">攻</i><i class="bg">防</i><i class="bg">机</i></span></div>
+      <div class="row hot"><span class="no">06</span><span class="nm">硬装甲板<em>3.0×1.0×0.3</em></span><span class="badges"><i class="bg">攻</i><i class="bg warn">防</i><i class="bg">机</i></span></div>
+    </div>
+    <div class="hint">装上加厚装甲后：<b>防护 +12</b>、机动 <b>−3</b>、重心后移 0.12 m。<br>再装 1 块将 <s>超出承重</s>。</div>
+  </div>
+
+  <!-- 右：验收单 -->
+  <div class="slip right">
+    <div class="r-head"><h2>战斗验收单</h2><span>GT-03-0117</span></div>
+    <div class="wavy" style="margin-top:4px"></div>
+
+    <div class="sec">
+      <div class="sec-h"><i>防护</i><span>对穿甲 / 对破甲</span></div>
+      <div class="stat"><span>首上等效</span><b class="hot">160<i> mm</i></b></div>
+      <div class="bar"><u style="width:64%"></u><s style="left:64%;width:14%"></s></div>
+      <div class="stat"><span>侧面等效</span><b>95<i> mm</i></b></div>
+      <div class="bar"><u style="width:38%"></u><s style="left:38%;width:6%"></s></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h"><i>火力与机动</i><span>单发 / DPS / 极速</span></div>
+      <div class="stat"><span>单发伤害</span><b>24.5 <span class="delta">▲ +2.1</span></b></div>
+      <div class="stat"><span>有效生命</span><b>162 <span class="delta">▲ +14</span></b></div>
+      <div class="stat"><span>极速</span><b>40 <i>km/h</i> <span class="delta down">▼ −3</span></b></div>
+      <div class="stat"><span>稳定性</span><b><svg width="64" height="26" style="vertical-align:-5px"><ellipse cx="32" cy="13" rx="30" ry="11" fill="none" stroke="#a5332a" stroke-width="1.6" transform="rotate(-5 32 13)"/><text x="32" y="18" text-anchor="middle" font-family="Ink Free, serif" font-size="14" fill="#a5332a">88%</text></svg></b></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h"><i>结论</i><span>复核人</span></div>
+      <div class="eq"><span>可交付 · 稳定性与适配由下次复核确认</span><b class="hot">可用</b></div>
+    </div>
+
+    <div class="stamps">
+      <div class="stamp">验收合格<small>APPROVED</small></div>
+      <div class="stamp ghost">返工<small>REWORK</small></div>
+    </div>
+    <div class="sign"><span>记录人 ——</span><span>第 12 页</span></div>
+  </div>
+
+  <!-- 底部操作带 -->
+  <div class="dock">
+    <button>撤销<span class="k">Ctrl+Z</span></button>
+    <button>重做<span class="k">Ctrl+Y</span></button>
+    <i class="sep"></i>
+    <button>左转 15°<span class="k">Q</span></button>
+    <button>右转 15°<span class="k">E</span></button>
+    <button>升高</button>
+    <button>降低</button>
+    <i class="sep"></i>
+    <button>吸附 0.1 m</button>
+    <button>复制<span class="k">Ctrl+D</span></button>
+    <button>删除<span class="k">Del</span></button>
+    <i class="sep"></i>
+    <button class="main">制造并入库</button>
+  </div>
+  <div class="dock-note">滚轮切换视距 · 拖动部件与鼠标 1:1 跟手 · 松手吸附</div>
+  <div class="tip">拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件</div>
+  <div class="stats">74 次绘制 · 21,706 三角形<br>CPU 提交 1.9 ms · 47 几何体</div>
+</div>
+</body>
+</html>

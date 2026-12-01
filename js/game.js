@@ -12,6 +12,16 @@
     this.elapsed = 0;
     this.camera = { x: 0, y: 0 };
     this.cinematic = null;
+    // 开场动画远景背景板：整张静态地图预渲染一次，镜头拉远时直接 blit。
+    // ?cinebackdrop=0 可关掉，用于 A/B 对比或回退排查。
+    this.cinematicBackdrop = null;
+    this.cinematicBackdropMap = null;
+    this.cinematicBackdropDisabled = false;
+    try {
+      this.cinematicBackdropDisabled = /[?&]cinebackdrop=0/.test(window.location.search);
+    } catch (error) {
+      this.cinematicBackdropDisabled = false;
+    }
     this.mapRunSeed = this.onlineRoom && this.onlineRoom.seed ? this.onlineRoom.seed : (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     this.worldMap = null;
     this.player = null;
@@ -694,12 +704,27 @@
     if (TankGame.Audio.stopAllBurning) { TankGame.Audio.stopAllBurning(); }
     if (TankGame.Audio.stopCinematicAudio) { TankGame.Audio.stopCinematicAudio(); }
     this.cinematic = null;
+    this.cinematicBackdrop = null;
+    this.cinematicBackdropMap = null;
     var levelConfig = this.getActiveLevelConfig();
     var enemyMode = this.getEnemyMode(levelConfig);
     var enemyCount;
     var eliteIndex = -1;
     var bossIndex = -1;
     this.worldMap = TankGame.Map.create({ seed: this.getMapSeed(), level: this.getMapLevel(), mode: this.selectedMode === "online" ? "normal" : this.selectedMode });
+    // BOSS 图（勇者全部关卡 / 无尽每 10 关）在进关时就把开场动画的远景背景板烘好。
+    // 放到 resetWorld 里做，卡顿发生在进关前，而不是动画拉到全图的那一下。
+    if (!this.cinematicBackdropDisabled && this.worldMap.isBossMap &&
+        TankGame.Battlefield && TankGame.Battlefield.buildMapBackdrop) {
+      var previousSuppress = TankGame.View ? TankGame.View.suppressPitch : false;
+      if (TankGame.View) { TankGame.View.suppressPitch = true; }
+      this.cinematicBackdrop = TankGame.Battlefield.buildMapBackdrop(this.worldMap, 0.4);
+      this.cinematicBackdropMap = this.worldMap;
+      if (TankGame.View) { TankGame.View.suppressPitch = previousSuppress; }
+    }
+    if (this.worldMap.isBossMap && TankGame.Battlefield && TankGame.Battlefield.prewarmFireFrames) {
+      TankGame.Battlefield.prewarmFireFrames();
+    }
     var onlineSpawns = [this.worldMap.playerSpawn].concat(this.worldMap.enemySpawns.slice(4, 9));
     if (this.selectedMode === "online") {
       var spawnGuard = 0;
@@ -895,6 +920,9 @@
     }
     if (TankGame.Audio.stopCinematicAudio) { TankGame.Audio.stopCinematicAudio(); }
     this.cinematic = null;
+    // 过场结束就释放远景背景板（2880×1920），行进中不再占内存。
+    this.cinematicBackdrop = null;
+    this.cinematicBackdropMap = null;
     this.input.reset();
     this.setState(Config.states.PLAYING);
     this.updateCamera(0, true);
@@ -3171,6 +3199,10 @@
     TankGame.Effects.burst(impact.x, impact.y, "#ff5b24", 70, 250);
     TankGame.Effects.burst(impact.x, impact.y, "#ffe66d", 44, 420);
     this.bossFirePits.push({ x: impact.x, y: impact.y, radius: impact.radius, life: 12, maxLife: 12, seed: Math.random() * 100000 });
+    // 火坑最多同时保留 18 个：再多既看不清，也会把每帧的火焰绘制预算吃光。
+    if (this.bossFirePits.length > 18) {
+      this.bossFirePits.splice(0, this.bossFirePits.length - 18);
+    }
     TankGame.Effects.burst(impact.x, impact.y - 10, "#655344", 34, 110);
     this.shake = Math.max(this.shake, 14);
   };
@@ -3236,6 +3268,32 @@
         context.translate(-this.camera.x, -this.camera.y);
       }
     }
+    // 开场动画的远景阶段：镜头拉到能看见整张 7200×4800 地图时，
+    // 逐帧画地面格/墙体/装饰会直接掉到个位数 FPS。这里改用一次性预渲染的背景板。
+    var useCinematicBackdrop = Boolean(!this.cinematicBackdropDisabled &&
+      cinematicActive && cinematicView && cinematicView.zoom < 0.55 &&
+      this.worldMap && this.worldMap.isBossMap && TankGame.Battlefield && TankGame.Battlefield.buildMapBackdrop);
+    if (useCinematicBackdrop) {
+      if (!this.cinematicBackdrop || this.cinematicBackdropMap !== this.worldMap) {
+        this.cinematicBackdrop = TankGame.Battlefield.buildMapBackdrop(this.worldMap, 0.4);
+        this.cinematicBackdropMap = this.worldMap;
+      }
+      if (this.cinematicBackdrop) {
+        context.drawImage(this.cinematicBackdrop, 0, 0, Config.worldWidth, Config.worldHeight);
+        TankGame.Map.drawFirePatches(context, this.worldMap, bounds);
+        TankGame.Map.drawSpawnMarkers(context, this.worldMap);
+        this.cinematic.drawRotorWash(context);
+        this.cinematic.drawBoss(context);
+        this.cinematic.drawAircraft(context);
+        context.restore();
+        context.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        this.cinematic.drawScreenOverlay(context);
+        if (TankGame.View) { TankGame.View.suppressPitch = false; }
+        return;
+      }
+      useCinematicBackdrop = false;
+    }
+
     var visibleObstacles = null;
     if (pitchedView && TankGame.Battlefield) {
       TankGame.Battlefield.drawGround(context, this.worldMap, bounds);
@@ -3358,12 +3416,23 @@
 
   Game.prototype.drawBossBattleEffects = function (context) {
     if (!this.isBossBattleActive()) { return; }
+    var battlefield = TankGame.Battlefield;
     this.bossEmbers.forEach(function (ember) {
+      var alpha = Math.max(0, Math.min(1, ember.life / ember.maxLife));
+      if (battlefield && battlefield.drawGlow) {
+        battlefield.drawGlow(context, ember.x, ember.y, ember.size * 4.6, "orange", alpha * 0.52);
+        context.save();
+        context.globalAlpha = alpha;
+        context.fillStyle = ember.size > 3 ? "#ff7a45" : "#ffd166";
+        context.beginPath();
+        context.arc(ember.x, ember.y, ember.size, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+        return;
+      }
       context.save();
-      context.globalAlpha = Math.max(0, Math.min(1, ember.life / ember.maxLife));
+      context.globalAlpha = alpha;
       context.fillStyle = ember.size > 3 ? "#ff7a45" : "#ffd166";
-      context.shadowColor = "#ff4d24";
-      context.shadowBlur = 10;
       context.beginPath();
       context.arc(ember.x, ember.y, ember.size, 0, Math.PI * 2);
       context.fill();
@@ -3375,11 +3444,17 @@
       context.save();
       context.translate(meteor.x, meteor.y);
       context.rotate(meteor.flightAngle);
+      // 用两层半透明描边模拟辉光，替代每颗流星两次 shadowBlur。
+      context.globalAlpha = 0.16;
+      context.strokeStyle = "#ff5b24";
+      context.lineWidth = 24 * scale;
+      context.beginPath();
+      context.moveTo(-trailLength, 12);
+      context.lineTo(-18, 4);
+      context.stroke();
       context.globalAlpha = 0.6;
       context.strokeStyle = "#ff5b24";
       context.lineWidth = 13 * scale;
-      context.shadowColor = "#ff3b16";
-      context.shadowBlur = 24;
       context.beginPath();
       context.moveTo(-trailLength, 12);
       context.lineTo(-18, 4);
@@ -3392,8 +3467,9 @@
       context.stroke();
       context.globalAlpha = 1;
       context.rotate(meteor.rotation);
-      context.shadowColor = "#ff6b2c";
-      context.shadowBlur = 18;
+      if (battlefield && battlefield.drawGlow) {
+        battlefield.drawGlow(context, 0, 0, 30 * scale, "orange", 0.34);
+      }
       context.fillStyle = "#403b39";
       context.beginPath();
       context.moveTo(-19 * scale, -10 * scale);
@@ -3425,39 +3501,67 @@
   };
 
   Game.prototype.drawBossFirePits = function (context) {
-    if (!this.isBossBattleActive()) { return; }
+    if (!this.isBossBattleActive() || !this.bossFirePits.length) { return; }
+    var battlefield = TankGame.Battlefield;
+    var bounds = this.getCameraBounds(160);
     this.bossFirePits.forEach(function (pit) {
+      if (pit.x + pit.radius < bounds.left || pit.x - pit.radius > bounds.right ||
+          pit.y + pit.radius < bounds.top || pit.y - pit.radius > bounds.bottom) {
+        return;
+      }
+      var fade = Math.max(0, Math.min(1, pit.life / 1.2));
       var pulse = 0.94 + Math.sin(this.elapsed * 7 + pit.seed) * 0.06;
       context.save();
-      context.globalAlpha = 0.48;
+      context.globalAlpha = 0.42 * fade;
       context.fillStyle = "#4a211b";
-      context.shadowColor = "#ff4d24";
-      context.shadowBlur = 25;
       context.beginPath();
       context.arc(pit.x, pit.y, pit.radius * pulse, 0, Math.PI * 2);
       context.fill();
-      for (var index = 0; index < 20; index += 1) {
+      context.restore();
+      if (battlefield && battlefield.drawCachedFire) {
+        battlefield.drawCachedFire(context, pit.x, pit.y + pit.radius * 0.1, {
+          size: pit.radius * 1.5,
+          alpha: 0.9 * fade,
+          seed: pit.seed,
+          time: this.elapsed
+        });
+        battlefield.drawCachedFire(context, pit.x + pit.radius * 0.36, pit.y, {
+          size: pit.radius * 0.9,
+          alpha: 0.72 * fade,
+          seed: pit.seed + 5.7,
+          time: this.elapsed + 0.17
+        });
+        return;
+      }
+      for (var index = 0; index < 10; index += 1) {
         var angle = index * 0.57 + pit.seed;
         var distance = pit.radius * (0.18 + (index % 5) * 0.14);
         var x = pit.x + Math.cos(angle) * distance;
         var y = pit.y + Math.sin(angle) * distance;
         var height = 12 + (index % 4) * 5 + Math.sin(this.elapsed * 10 + index) * 3;
-        context.globalAlpha = 0.5 + (index % 3) * 0.1;
+        context.save();
+        context.globalAlpha = (0.5 + (index % 3) * 0.1) * fade;
         context.fillStyle = index % 2 ? "#ff8c24" : "#ffd166";
         context.beginPath();
         context.moveTo(x, y + 8);
         context.quadraticCurveTo(x - 7, y - height * 0.12, x - 1, y - height);
         context.quadraticCurveTo(x + 7, y - height * 0.35, x, y + 8);
         context.fill();
+        context.restore();
       }
-      context.restore();
     }, this);
   };
 
   Game.prototype.drawBossWarParticles = function (context) {
     if (!this.isBossBattleActive() || this.bossWarParticleDelay > 0 || this.state === Config.states.CINEMATIC || this.state === Config.states.COUNTDOWN) { return; }
     var fade = this.bossWarParticleFade * this.bossWarParticleFade * (3 - 2 * this.bossWarParticleFade);
+    var battlefield = TankGame.Battlefield;
     this.bossWarParticles.forEach(function (particle) {
+      if (battlefield && battlefield.drawStreak) {
+        battlefield.drawStreak(context, particle.x, particle.y, particle.length, particle.size,
+          particle.shade, particle.alpha * fade, particle.angle);
+        return;
+      }
       context.save();
       context.globalAlpha = particle.alpha * fade;
       context.translate(particle.x, particle.y);
@@ -3465,8 +3569,6 @@
       context.strokeStyle = particle.shade;
       context.lineWidth = particle.size;
       context.lineCap = "round";
-      context.shadowColor = particle.shade;
-      context.shadowBlur = particle.size * 2.5;
       context.beginPath();
       context.moveTo(-particle.length * 0.5, 0);
       context.lineTo(particle.length * 0.5, 0);
@@ -4084,6 +4186,12 @@
 
   Game.prototype.drawGround = function (context, bounds) {
     if (this.worldMap && this.worldMap.isBossMap) {
+      // BOSS 图（勇者全部关卡 / 无尽每 10 关）统一走 battlefield 的缓存地面，
+      // 平铺镜头和开场动画也不会再逐帧遍历整张地图的 42px 色块。
+      if (TankGame.Battlefield && TankGame.Battlefield.drawGround) {
+        TankGame.Battlefield.drawGround(context, this.worldMap, bounds);
+        return;
+      }
       this.drawWastelandGround(context, bounds);
       return;
     }
@@ -4224,14 +4332,20 @@
 
   Game.prototype.drawMuzzleFlashes = function (context) {
     var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var pitched = Boolean(TankGame.View && TankGame.View.isPitched());
+    var battlefield = TankGame.Battlefield;
     this.muzzleFlashes.forEach(function (flash) {
+      var alpha = Math.min(1, flash.life / 0.06);
       context.save();
-      context.globalAlpha = Math.min(1, flash.life / 0.06);
-      context.shadowColor = flash.color;
-      context.shadowBlur = 24;
+      context.translate(flash.x, flash.y - lift);
+      if (pitched) { TankGame.View.billboard(context); }
+      if (battlefield && battlefield.drawGlow) {
+        battlefield.drawGlow(context, 0, 0, 34, "yellow", alpha * 0.78);
+      }
+      context.globalAlpha = alpha;
       context.fillStyle = flash.color;
       context.beginPath();
-      context.arc(flash.x, flash.y - lift, 12, 0, Math.PI * 2);
+      context.arc(0, 0, 12, 0, Math.PI * 2);
       context.fill();
       context.restore();
     });

@@ -107,7 +107,7 @@ test('workshop -> evaluated tank snapshot -> first level -> victory', async () =
   blueprint.revision++; blueprint.name = '新草稿'; await app.saveDraft(blueprint);
   assert.notEqual((await app.profile()).tanks[0].blueprint.name, '新草稿');
   const ready = await app.prepareFirstLevel('tank-1');
-  assert.equal(ready.level.enemies.length, 4); assert.equal(ready.level.map.segments.length, 9);
+  assert.equal(ready.level.enemies.length, 4); assert.equal(ready.level.map.segments.length, 12);
   assert.equal(ready.status, 'ready');
   let run = transitionRun(ready, { type: 'start' });
   run = transitionRun(run, { type: 'base-destroyed' }); assert.equal(run.status, 'running');
@@ -179,4 +179,26 @@ test('interaction contract: defense, friendly fire and malformed damage', () => 
   assert.equal(damageAfterDefense(100, 100, { sameTeam: true }), 0);
   assert.equal(damageAfterDefense(100, 100, { sameTeam: true, friendlyFire: true }), 50);
   assert.throws(() => damageAfterDefense(Infinity, 10));
+});
+test('the dossier leads with combat numbers: DPS, effective HP, TTK and range', () => {
+  const infantry = evaluateTank(createStarterBlueprint('infantry'));
+  const c = infantry.combat, s = infantry.stats;
+  assert.ok(c.alpha > 20 && c.alpha <= 25, 'alpha ' + c.alpha);
+  assert.equal(c.dps, Math.round(c.alpha * s.fireRate * 1000) / 1000);
+  assert.equal(c.effectiveHealth, Math.round(s.maxHealth * (100 + s.defense) / 100 * 1000) / 1000);
+  assert.equal(c.reload, Math.round(1000 / s.fireRate) / 1000);
+  // 25 raw -> 22.7 after 10 defence -> 7 shots for a 140 HP target -> 6 s at 1 shot/s.
+  assert.equal(c.shotsToKill, Math.ceil(140 / (c.alpha * 100 / 110)));
+  assert.equal(c.ttk, Math.round((c.shotsToKill - 1) / s.fireRate * 1000) / 1000);
+  assert.ok(c.maxRange > 190 && c.maxRange < 230, 'max range ' + c.maxRange);
+  const heavy = evaluateTank(createStarterBlueprint('heavy')).combat;
+  assert.ok(heavy.effectiveHealth > c.effectiveHealth, 'heavy should survive more raw damage');
+  assert.ok(heavy.dps < c.dps, 'heavy should trade rate for punch');
+  const artillery = evaluateTank(createStarterBlueprint('artillery')).combat;
+  assert.equal(artillery.direct, false, 'the mortar must be labelled as indirect fire');
+  assert.ok(artillery.maxRange > 150);
+  // The summary must not depend on part order, like the rest of the assessment.
+  const shuffled = createStarterBlueprint('infantry');
+  shuffled.parts = [...shuffled.parts].reverse();
+  assert.deepEqual(evaluateTank(shuffled).combat, c);
 });

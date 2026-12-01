@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApplication, MemoryRepository, createStarterBlueprint, evaluateTank, generateLevel } from '../js/mode/index.mjs';
-import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw } from '../js/three/combat.mjs';
+import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, clampLookPitch, defaultLookPitch } from '../js/three/combat.mjs';
+
+const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // A flat, cover-free slice of level 01 so ballistics can be asserted without scenery.
 async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [], type = 'infantry' } = {}) {
@@ -18,12 +20,12 @@ async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [], typ
 }
 const enemyAt = (id, position, extra = {}) => ({ id, templateId: 'basic-infantry', modelId: null, position, behavior: 'frontal', triggerZ: 0, ...extra });
 const settle = (sim, ticks, input = {}) => { for (let index = 0; index < ticks && sim.active; index++) sim.fixedUpdate(1 / 60, input); };
-// Put the barrel at the angle a gunner would dial in for this distance.
-const aimAtDistance = (sim, distance) => {
-  const pitch = solveLaunchPitch(distance, sim.player.weapon.launchSpeed, sim.player.weapon.gravity, 1.2 - 2.35);
-  sim.player.pitchTarget = pitch;
-  sim.player.pitch = pitch;
-  return pitch;
+// Put the reticle on a ground point and let the gunner solve the elevation, the way the
+// mouse does in the browser.
+const aimAndSettle = (sim, distance, ticks = 45) => {
+  sim.aimAt(sim.player.position.x, sim.player.position.z + distance);
+  settle(sim, ticks, {});
+  return sim.player.pitch;
 };
 
 test('launch pitch matches the documented low-angle solution', () => {
@@ -36,10 +38,14 @@ test('launch pitch matches the documented low-angle solution', () => {
 test('a level shot is a real parabola: gravity applies and it lands at the physical range', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
+  // Point the reticle at the distance a level barrel naturally reaches; the gunner then
+  // solves a near-zero elevation on its own.
+  sim.aimAt(0, 44);
+  settle(sim, 30, {});
   sim.fixedUpdate(1 / 60, { fire: true });
   const fired = sim.takeEvents().find(event => event.type === 'fired' && event.owner === 'player');
   assert.ok(fired, 'no shell was spawned');
-  assert.ok(Math.abs(fired.pitch) < 1e-9, 'a level barrel must launch level (' + fired.pitch + ')');
+  assert.ok(Math.abs(fired.pitch) < .02, 'a level barrel must launch level (' + fired.pitch + ')');
   const shot = sim.projectiles.find(projectile => projectile.team === 'player');
   assert.ok(shot, 'the shell did not survive its first tick');
   assert.equal(shot.gravity, 9.8, 'a shell must be subject to gravity');
@@ -56,37 +62,40 @@ test('a level shot is a real parabola: gravity applies and it lands at the physi
   assert.ok(Math.abs(travelled - predicted) < 4, 'landed at ' + travelled.toFixed(1) + ' m, predicted ' + predicted.toFixed(1));
 });
 
-test('raising the barrel extends the range, monotonically', async () => {
+test('pushing the reticle out extends the range and raises the barrel, monotonically', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
-  const ranges = [0, .05, .1, .15, .3].map(pitch => {
-    sim.player.pitchTarget = pitch;
-    sim.player.pitch = pitch;
-    return sim.rangeNow();
-  });
-  for (let index = 1; index < ranges.length; index++) {
-    assert.ok(ranges[index] > ranges[index - 1] + 5, 'range did not grow with elevation: ' + ranges.map(value => value.toFixed(0)).join(', '));
+  const pitches = [], ranges = [];
+  for (const distance of [30, 60, 100, 150, 210]) {
+    pitches.push(aimAndSettle(sim, distance));
+    ranges.push(sim.rangeNow());
+    assert.ok(Math.abs(ranges[ranges.length - 1] - distance) < 12, 'reticle at ' + distance + ' m solved a ' + ranges[ranges.length - 1].toFixed(0) + ' m shot');
   }
-  assert.ok(ranges[0] > 30 && ranges[0] < 55, 'level range ' + ranges[0].toFixed(1));
-  assert.ok(ranges[4] > 170, 'high elevation should reach the far end of the corridor (' + ranges[4].toFixed(1) + ')');
+  for (let index = 1; index < ranges.length; index++) {
+    assert.ok(ranges[index] > ranges[index - 1] + 5, 'range did not grow with the reticle: ' + ranges.map(value => value.toFixed(0)).join(', '));
+    assert.ok(pitches[index] > pitches[index - 1], 'the barrel did not rise: ' + pitches.map(value => value.toFixed(2)).join(', '));
+  }
+  assert.ok(ranges[4] > 170, 'the far end of the corridor must be reachable (' + ranges[4].toFixed(1) + ')');
 });
 
-test('elevation is limited per weapon and the wheel notch is exact', async () => {
+test('the solved elevation respects the per-weapon limits and the reticle range', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
-  for (let index = 0; index < 200; index++) sim.nudgeElevation(COMBAT.elevation.step);
-  assert.ok(Math.abs(sim.player.pitchTarget - .32) < 1e-9, 'cannon max elevation ' + sim.player.pitchTarget);
-  for (let index = 0; index < 400; index++) sim.nudgeElevation(-COMBAT.elevation.step);
-  assert.ok(Math.abs(sim.player.pitchTarget - -.06) < 1e-9, 'cannon min elevation ' + sim.player.pitchTarget);
+  sim.aimAt(0, 400);
+  assert.ok(sim.player.aimDistance <= COMBAT.aim.max + 1e-9, 'the reticle left the map (' + sim.player.aimDistance + ')');
+  assert.ok(Math.abs(sim.solveAimPitch() - .32) < 1e-6, 'cannon max elevation ' + sim.solveAimPitch());
+  sim.aimAt(0, 2);
+  assert.ok(sim.player.aimDistance >= COMBAT.aim.min - 1e-9, 'the reticle came too close (' + sim.player.aimDistance + ')');
+  assert.ok(Math.abs(sim.solveAimPitch() - -.06) < 1e-6, 'cannon min elevation ' + sim.solveAimPitch());
   const artillery = new CombatSim({ run: await bareRun({ enemies: [], type: 'artillery' }), random: () => .5 });
-  for (let index = 0; index < 400; index++) artillery.nudgeElevation(COMBAT.elevation.step);
-  assert.ok(artillery.player.pitchTarget > 1, 'the mortar must be able to lob (' + artillery.player.pitchTarget + ')');
+  artillery.aimAt(0, 200);
+  assert.ok(artillery.solveAimPitch() > .4, 'the mortar must be able to lob (' + artillery.solveAimPitch() + ')');
 });
 
 test('a shell fired with the solved elevation hits a target 100 m away', async () => {
   const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999 })] });
   const sim = new CombatSim({ run, random: () => .5 });
-  aimAtDistance(sim, 100);
+  aimAndSettle(sim, 100);
   settle(sim, 60, { fire: true });
   assert.equal(sim.shots, 1, 'expected one shot in the first second');
   settle(sim, 360, {});
@@ -96,12 +105,13 @@ test('a shell fired with the solved elevation hits a target 100 m away', async (
 test('raising the mortar barrel produces a real high lob', async () => {
   const run = await bareRun({ enemies: [], type: 'artillery' });
   const sim = new CombatSim({ run, random: () => .5 });
-  sim.player.pitchTarget = 1;
-  sim.player.pitch = 1;
+  // The far edge of the reticle band is where a 48 m/s mortar has to lob.
+  sim.aimAt(0, COMBAT.aim.max);
+  settle(sim, 60, {});
   sim.fixedUpdate(1 / 60, { fire: true });
   const fired = sim.takeEvents().find(event => event.type === 'fired' && event.owner === 'player');
   assert.ok(fired, 'the mortar fired nothing');
-  assert.ok(fired.pitch > .95, 'mortar elevation ' + fired.pitch);
+  assert.ok(fired.pitch > .6, 'mortar elevation ' + fired.pitch);
   const shot = sim.projectiles.find(projectile => projectile.team === 'player');
   assert.ok(shot, 'the round did not survive its first tick');
   assert.ok(shot.velocity.y > 20, 'mortar did not launch upward (' + shot.velocity.y.toFixed(1) + ')');
@@ -115,17 +125,101 @@ test('raising the mortar barrel produces a real high lob', async () => {
   assert.ok(landed && landed.z > 90, 'the lob fell short (' + (landed ? landed.z.toFixed(0) : 'never landed') + ' m)');
 });
 
-test('the gun never leaves the hull heading', async () => {
+test('the mouse turns the turret, never the hull, and the shell leaves along the turret', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
-  for (let index = 0; index < 90; index++) sim.fixedUpdate(1 / 60, { steer: 1 });
-  assert.ok(Math.abs(sim.player.yaw) > .4, 'the hull did not turn');
-  assert.equal(sim.player.turretYaw, 0, 'the turret must stay aligned with the hull');
+  sim.turnAim(.6);
+  settle(sim, 90, {});
+  assert.equal(sim.player.yaw, 0, 'the mouse must not turn the hull');
+  assert.ok(Math.abs(sim.player.turretYaw - .6) < .02, 'the turret did not slew onto the mouse (' + sim.player.turretYaw.toFixed(3) + ')');
   sim.fixedUpdate(1 / 60, { fire: true });
   const shot = sim.projectiles.find(projectile => projectile.team === 'player');
   assert.ok(shot, 'no shell');
   const heading = Math.atan2(shot.velocity.x, shot.velocity.z);
-  assert.ok(Math.abs(Math.atan2(Math.sin(heading - sim.player.yaw), Math.cos(heading - sim.player.yaw))) < 1e-6, 'the shell did not follow the hull heading');
+  assert.ok(Math.abs(wrapAngle(heading - (sim.player.yaw + sim.player.turretYaw))) < 1e-6, 'the shell did not follow the turret');
+});
+
+test('turning past the wrap boundary never reverses the heading', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  let previous = sim.player.aimYaw;
+  for (let index = 0; index < 300; index++) {
+    sim.turnAim(.05);
+    const delta = Math.atan2(Math.sin(sim.player.aimYaw - previous), Math.cos(sim.player.aimYaw - previous));
+    assert.ok(Math.abs(delta - .05) < 1e-6, 'heading jumped by ' + delta.toFixed(3) + ' at step ' + index);
+    previous = sim.player.aimYaw;
+  }
+});
+
+test('the aim ray ignores the player own hull, so a low cursor cannot aim point blank', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const origin = { x: 0, y: 6.9, z: -13 };
+  const length = Math.hypot(0, -.2, 1);
+  const direction = { x: 0, y: -.2 / length, z: 1 / length };
+  const hit = sim.aimPointAt(origin, direction);
+  assert.ok(hit.hit, 'the ray hit nothing');
+  assert.ok(hit.z > 16, 'the ray stopped on the player hull at z=' + hit.z.toFixed(1));
+});
+
+test('a hull turn holds the world aim and the turret counter-rotates', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.turnAim(.6);
+  settle(sim, 90, {});
+  const aim = sim.player.aimYaw;
+  const before = wrapAngle(sim.player.yaw + sim.player.turretYaw);
+  assert.ok(Math.abs(wrapAngle(before - aim)) < .02, 'the turret never reached the mouse heading');
+  settle(sim, 60, { steer: 1 });
+  assert.ok(Math.abs(sim.player.yaw) > .4, 'the hull did not turn');
+  assert.ok(Math.abs(wrapAngle(sim.player.aimYaw - aim)) < 1e-9, 'the hull turn dragged the aim (' + sim.player.aimYaw.toFixed(3) + ' vs ' + aim.toFixed(3) + ')');
+  const held = wrapAngle(sim.player.yaw + sim.player.turretYaw);
+  assert.ok(Math.abs(wrapAngle(held - aim)) < .05, 'the turret did not counter-rotate (gun at ' + held.toFixed(3) + ', aim ' + aim.toFixed(3) + ')');
+});
+
+test('a tap just before the gun is loaded still fires', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.player.reload = .1;
+  sim.fixedUpdate(1 / 60, { firePressed: true });
+  assert.equal(sim.shots, 0, 'fired while the gun was still reloading');
+  settle(sim, 12, {});
+  assert.equal(sim.shots, 1, 'the buffered tap was dropped (' + sim.shots + ' shots)');
+});
+
+test('the reticle range is the distance to the aim point, so the gun and the ring agree', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  for (const distance of [30, 80, 150]) {
+    const pitch = aimAndSettle(sim, distance);
+    // The solved elevation must land the shell on the reticle, not on some dial value: the
+    // ground range of the gun equals the reticle distance within the muzzle offset.
+    assert.ok(Math.abs(sim.rangeNow() - distance) < 12, 'reticle at ' + distance + ' m solved ' + sim.rangeNow().toFixed(0) + ' m');
+    assert.ok(Math.abs(sim.player.aimDistance - distance) < 1e-6, 'the reticle range wandered to ' + sim.player.aimDistance.toFixed(1));
+    assert.ok(pitch > -.1 && pitch < .4, 'elevation ' + pitch.toFixed(3));
+  }
+  assert.equal(sim.player.yaw, 0, 'aiming turned the hull');
+});
+
+test('the free-look camera pitch is clamped and starts on the default range', () => {
+  const start = defaultLookPitch(COMBAT.camera.zoom[COMBAT.camera.zoomDefault]);
+  assert.ok(start < 0 && start > COMBAT.control.pitch[0], 'default pitch ' + start.toFixed(3));
+  assert.equal(clampLookPitch(-5), COMBAT.control.pitch[0]);
+  assert.equal(clampLookPitch(5), COMBAT.control.pitch[1]);
+  // A closer camera needs a shallower pitch to keep the centre pixel on the same ground range.
+  assert.ok(defaultLookPitch(14) > defaultLookPitch(26), 'the zoom ladder does not compensate the pitch');
+});
+
+test('the turret slews at turretSpeed instead of snapping onto the mouse', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.turnAim(2);
+  sim.fixedUpdate(1 / 60, {});
+  const step = sim.player.turretSpeed / 60;
+  assert.ok(sim.player.turretYaw <= step + 1e-9, 'the turret teleported (' + sim.player.turretYaw.toFixed(3) + ' > ' + step.toFixed(3) + ')');
+  assert.ok(sim.player.turretYaw > 0, 'the turret did not move at all');
+  settle(sim, 180, {});
+  assert.ok(Math.abs(wrapAngle(sim.player.turretYaw - 2)) < .02, 'the turret never arrived');
 });
 
 test('only A/D turns the hull — the camera heading never does', async () => {
@@ -144,14 +238,28 @@ test('only A/D turns the hull — the camera heading never does', async () => {
 test('the aim ring sits where the shell will actually land', async () => {
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
-  for (const pitch of [0, .1, .2]) {
-    sim.player.pitchTarget = pitch;
-    sim.player.pitch = pitch;
+  for (const distance of [40, 90, 150]) {
+    aimAndSettle(sim, distance);
     sim.fixedUpdate(1 / 60, {});
     const predicted = sim.rangeNow();
     const travelled = Math.hypot(sim.playerAim.x - sim.player.position.x, sim.playerAim.z - sim.player.position.z);
-    assert.ok(Math.abs(travelled - predicted) < 4, 'ring at ' + travelled.toFixed(1) + ' m, gun says ' + predicted.toFixed(1));
+    // The muzzle sits 3.5 m ahead of the hull centre, so the ring is that much further out.
+    assert.ok(Math.abs(travelled - predicted - 3.5) < 8, 'ring at ' + travelled.toFixed(1) + ' m, gun says ' + predicted.toFixed(1));
   }
+});
+
+test('the cursor raycast measures to the tank under it, not to the ground behind it', async () => {
+  const run = await bareRun({ enemies: [enemyAt('target', [0, 0, 60], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const origin = { x: 0, y: 8, z: -10 };
+  const target = { x: 0, y: 1.3, z: 60 };
+  const length = Math.hypot(target.x - origin.x, target.y - origin.y, target.z - origin.z);
+  const direction = { x: (target.x - origin.x) / length, y: (target.y - origin.y) / length, z: (target.z - origin.z) / length };
+  const hit = sim.aimPointAt(origin, direction);
+  assert.ok(hit.hit, 'the ray missed the tank');
+  // The ray stops at the near face of the 8.8 m hull, not at its centre.
+  assert.ok(hit.distance > length - 6 && hit.distance <= length + .5, 'hit at ' + hit.distance.toFixed(1) + ' m, expected about ' + length.toFixed(1));
+  assert.ok(rayBoxT({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 1, z: 5 }, [2, 1, 3]) !== null);
 });
 
 test('arcade tuning gives the starter tank game speeds', () => {
@@ -190,16 +298,29 @@ test('damage always goes through damageAfterDefense and never goes negative', as
   assert.equal(enemy.alive, false);
 });
 
-test('enemies stay idle until their trigger line, then open fire', async () => {
-  const run = await bareRun({ enemies: [enemyAt('road-1', [0, 0, 40], { triggerZ: 30 })] });
+test('enemies open fire on sight instead of waiting behind a scripted line', async () => {
+  const run = await bareRun({ enemies: [enemyAt('close', [0, 0, 60], { triggerZ: 999 })] });
   const sim = new CombatSim({ run, random: () => .5 });
-  settle(sim, 180, {});
-  assert.equal(sim.enemies[0].engaged, false, 'enemy engaged before the trigger');
-  assert.equal(sim.projectiles.length, 0, 'enemy fired while idle');
-  sim.player.position.z = 31;
-  settle(sim, 240, {});
+  assert.ok(60 <= COMBAT.engage.range, 'the engagement range must cover a tank 60 m out');
+  settle(sim, 60, {});
+  assert.equal(sim.enemies[0].engaged, true, 'a tank 60 m away with a clear line must engage');
+  settle(sim, 420, {});
+  assert.ok(sim.projectiles.length > 0 || sim.player.health < sim.player.maxHealth, 'it engaged but never fired');
+});
+
+test('a tall berm blocks the sight line, so the enemy behind it stays idle until the player moves', async () => {
+  const run = await bareRun({
+    enemies: [enemyAt('hidden', [0, 0, 60], { triggerZ: 999 })],
+    cover: [{ id: 'berm', kind: 'berm', position: [0, 2.25, 30], size: [24, 4.5, 4.5], solid: true }]
+  });
+  const sim = new CombatSim({ run, random: () => .5 });
+  assert.equal(sim.hasLineOfSight(sim.player, sim.enemies[0]), false, 'the berm did not block sight');
+  settle(sim, 120, {});
+  assert.equal(sim.enemies[0].engaged, false, 'the enemy shot through a 4.5 m berm');
+  sim.player.position.x = 26;
+  assert.equal(sim.hasLineOfSight(sim.player, sim.enemies[0]), true, 'the flanking line is still blocked');
+  settle(sim, 30, {});
   assert.equal(sim.enemies[0].engaged, true);
-  assert.ok(sim.projectiles.length > 0 || sim.player.health < sim.player.maxHealth, 'enemy never fired');
 });
 
 test('a destroyed unit reports exactly one rule event', async () => {
@@ -263,16 +384,47 @@ test('the shipped level keeps every cover inside the map and off the spawn', () 
   const halfWidth = level.map.width / 2;
   for (const cover of level.map.cover) {
     assert.ok(Math.abs(cover.position[0]) + cover.size[0] / 2 <= halfWidth + .01, cover.id + ' sticks out of the map');
-    assert.ok(cover.position[2] + cover.size[2] / 2 < 180, cover.id + ' is past the level end');
+    assert.ok(cover.position[2] + cover.size[2] / 2 < level.map.length, cover.id + ' is past the level end');
   }
   for (const zone of level.map.zones) {
     const [x, , z] = zone.position, [w, d] = zone.size;
     const inside = Math.abs(level.playerSpawn[0] - x) <= w / 2 && Math.abs(level.playerSpawn[2] - z) <= d / 2;
     assert.equal(inside, false, zone.id + ' covers the player spawn');
   }
-  assert.ok(level.map.width >= 36);
-  assert.equal(level.map.generator, 'corridor-v2');
+  assert.ok(level.map.width >= 60, 'the corridor must be at least 15 tank widths wide');
+  assert.ok(level.map.length >= 220);
+  assert.equal(level.map.generator, 'corridor-v4');
   assert.equal(COMBAT.baseHalf[0] * 2 >= 30, true);
+});
+
+test('solid cover is taller than the hull, so it reads as cover and blocks sight', () => {
+  const level = generateLevel();
+  const hullTop = 2; // hull centre 1.4 + half of 1.2
+  const tall = level.map.cover.filter(cover => ['wreck', 'sandbag', 'berm', 'wall', 'building'].includes(cover.kind));
+  assert.ok(tall.length >= 12, 'the level lost its cover');
+  for (const cover of tall) {
+    const top = cover.position[1] + cover.size[1] / 2;
+    assert.ok(top >= hullTop + .2, cover.id + ' is only ' + top.toFixed(1) + ' m tall, shorter than the hull');
+    assert.ok(top >= COMBAT.engage.sightHeight, cover.id + ' cannot block a sight line');
+  }
+});
+
+test('every berm gap is wide enough for a 3.9 m-wide, 6.6 m-long tank', () => {
+  const level = generateLevel();
+  const tankWidth = 3.9, tankLength = 6.6;
+  const berms = level.map.cover.filter(cover => cover.kind === 'berm').sort((a, b) => a.position[0] - b.position[0]);
+  assert.equal(berms.length, 3, 'the berm should be split into three segments');
+  const gaps = [];
+  for (let index = 1; index < berms.length; index++) {
+    const rightEdge = berms[index - 1].position[0] + berms[index - 1].size[0] / 2;
+    const leftEdge = berms[index].position[0] - berms[index].size[0] / 2;
+    gaps.push(leftEdge - rightEdge);
+  }
+  for (const gap of gaps) {
+    assert.ok(gap >= tankWidth + 6, 'a ' + gap.toFixed(1) + ' m gap leaves no room to line up a ' + tankWidth + ' m tank');
+  }
+  // Driving through at a realistic angle needs the opening to beat the hull length too.
+  assert.ok(Math.min(...gaps) > tankLength, 'the gaps are shorter than the hull');
 });
 
 test('enemy shells carry aim error instead of hitting every time', async () => {
@@ -343,3 +495,56 @@ test('artillery support lands where the gun is pointing, then goes on cooldown',
   assert.ok(events.some(event => event.type === 'strike-called'));
   assert.ok(events.some(event => event.type === 'strike-impact'));
 });
+
+test('a point-blank shot hits instead of spawning past the target', async () => {
+  const run = await bareRun({ enemies: [enemyAt('point', [0, 0, 6], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.aimAt(0, 6);
+  settle(sim, 30, {});
+  sim.fixedUpdate(1 / 60, { fire: true });
+  settle(sim, 30, {});
+  assert.ok(sim.enemies[0].health < sim.enemies[0].maxHealth, 'the shell left from the muzzle and never hit a tank 6 m away');
+});
+
+test('an enemy behind a wall steers around it instead of grinding in place', async () => {
+  const run = await bareRun({
+    enemies: [enemyAt('blocked', [0, 0, 50], { triggerZ: 0 })],
+    cover: [{ id: 'long-wall', kind: 'wall', position: [0, 1.5, 20], size: [30, 3, 3], solid: true }]
+  });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const enemy = sim.enemies[0];
+  assert.equal(sim.hasLineOfSight(enemy, sim.player), false, 'the wall did not block the line');
+  settle(sim, 900, {});
+  const lateral = Math.abs(enemy.position.x);
+  assert.ok(lateral > 12 || sim.hasLineOfSight(enemy, sim.player), 'the enemy never got around a 30 m wall (x=' + enemy.position.x.toFixed(1) + ', z=' + enemy.position.z.toFixed(1) + ')');
+  assert.ok(enemy.position.z < 30, 'the enemy never closed the distance at all (z=' + enemy.position.z.toFixed(1) + ')');
+});
+
+test('an enemy backs off when the player drives inside its holding range', async () => {
+  const run = await bareRun({ enemies: [enemyAt('close', [0, 0, 10], { triggerZ: 0 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  settle(sim, 150, {});
+  const distance = Math.hypot(sim.enemies[0].position.x - sim.player.position.x, sim.enemies[0].position.z - sim.player.position.z);
+  assert.ok(distance > 11.5, 'the enemy let the player sit on top of it (' + distance.toFixed(1) + ' m)');
+});
+
+test('the player can be caught in their own barrage', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  assert.equal(sim.callStrike(), true);
+  for (const strike of sim.strikes) { strike.x = sim.player.position.x; strike.z = sim.player.position.z; }
+  const before = sim.player.health;
+  settle(sim, 180, {});
+  assert.ok(sim.player.health < before, 'off-map artillery ignored friendly fire');
+});
+
+test('player death outranks a simultaneous victory in the same tick', async () => {
+  const run = await bareRun({ enemies: [enemyAt('last', [0, 0, 40])] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.damageUnit(sim.enemies[0], 9999);
+  sim.damageUnit(sim.base, 9999);
+  sim.damageUnit(sim.player, 9999);
+  sim.checkOutcome();
+  assert.equal(sim.outcome, 'defeat', 'a base kill must not rescue a dead player');
+});
+

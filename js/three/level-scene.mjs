@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { buildTankModel } from './tank-model.mjs';
 
 // Deterministic battlefield proxy for level 01. Everything is procedural: no external assets.
-const ROAD_WIDTH = 13;
+const ROAD_WIDTH = 20;
 const CORRIDOR_START = -10;
-const CORRIDOR_END = 190;
+const CORRIDOR_END = 250;
 
 function random(seed) {
   let state = seed >>> 0;
@@ -167,9 +167,9 @@ function addSky(group) {
 function addGround(group) {
   const groundMap = groundTexture();
   const groundMaterial = new THREE.MeshStandardMaterial({ map: groundMap || null, color: groundMap ? '#d8d2bc' : '#5f5a41', roughness: .96, metalness: 0 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(560, 640), groundMaterial);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(760, 820), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -.02, 85);
+  ground.position.set(0, -.02, 110);
   ground.receiveShadow = true;
   ground.name = 'ground';
   group.add(ground);
@@ -184,9 +184,9 @@ function addGround(group) {
   group.add(road);
   const shoulderMaterial = new THREE.MeshStandardMaterial({ color: '#6a6148', roughness: 1 });
   for (const side of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(2.4, CORRIDOR_END - CORRIDOR_START), shoulderMaterial);
+    const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(3.2, CORRIDOR_END - CORRIDOR_START), shoulderMaterial);
     shoulder.rotation.x = -Math.PI / 2;
-    shoulder.position.set(side * (ROAD_WIDTH / 2 + 1.2), .005, (CORRIDOR_END + CORRIDOR_START) / 2);
+    shoulder.position.set(side * (ROAD_WIDTH / 2 + 1.6), .005, (CORRIDOR_END + CORRIDOR_START) / 2);
     shoulder.receiveShadow = true;
     group.add(shoulder);
     // Edge line.
@@ -197,7 +197,7 @@ function addGround(group) {
     // Tyre ruts.
     const rut = new THREE.Mesh(new THREE.PlaneGeometry(.7, CORRIDOR_END - CORRIDOR_START - 8), new THREE.MeshBasicMaterial({ color: '#2c2f2c', transparent: true, opacity: .18, depthWrite: false }));
     rut.rotation.x = -Math.PI / 2;
-    rut.position.set(side * 1.7, .02, (CORRIDOR_END + CORRIDOR_START) / 2);
+    rut.position.set(side * 2.6, .02, (CORRIDOR_END + CORRIDOR_START) / 2);
     group.add(rut);
   }
   const dashMaterial = new THREE.MeshStandardMaterial({ color: '#d8d2b2', roughness: .8 });
@@ -214,18 +214,18 @@ function addProps(group) {
   const rocks = [], shrubs = [], crates = [];
   for (let index = 0; index < 70; index++) {
     const side = next() < .5 ? -1 : 1;
-    const x = side * (8 + next() * 22), z = CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START);
+    const x = side * (12 + next() * 26), z = CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START);
     const scale = .35 + next() * 1.5;
     rocks.push({ position: [x, scale * .35, z], rotation: [next() * 3, next() * 3, next() * 3], scale: [scale, scale * (.5 + next() * .6), scale * (.7 + next() * .6)] });
   }
   for (let index = 0; index < 44; index++) {
     const side = next() < .5 ? -1 : 1;
-    shrubs.push({ position: [side * (7.6 + next() * 12), .3, CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START)], rotation: [0, next() * 3, 0], scale: [.5 + next(), .6 + next() * .8, .5 + next()] });
+    shrubs.push({ position: [side * (11 + next() * 18), .3, CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START)], rotation: [0, next() * 3, 0], scale: [.5 + next(), .6 + next() * .8, .5 + next()] });
   }
   // Cover is authored in campaign.mjs (`map.cover`) so scenery and collision agree.
   for (let index = 0; index < 26; index++) {
     const side = next() < .5 ? -1 : 1;
-    crates.push({ position: [side * (7.5 + next() * 2.5), .35, 120 + next() * 55], rotation: [0, next() * 1.6, 0], scale: [.8 + next() * .5, .7 + next() * .5, .8 + next() * .5] });
+    crates.push({ position: [side * (19 + next() * 4), .35, 188 + next() * 48], rotation: [0, next() * 1.6, 0], scale: [.8 + next() * .5, .7 + next() * .5, .8 + next() * .5] });
   }
   instanced(group, new THREE.DodecahedronGeometry(.5, 0), new THREE.MeshStandardMaterial({ color: '#6b6656', roughness: .95, flatShading: true }), rocks);
   instanced(group, new THREE.IcosahedronGeometry(.45, 0), new THREE.MeshStandardMaterial({ color: '#4f5b3c', roughness: 1, flatShading: true }), shrubs);
@@ -239,7 +239,7 @@ function addProps(group) {
   instanced(group, new THREE.BoxGeometry(.12, 1, .12), new THREE.MeshStandardMaterial({ color: '#4a4a42', roughness: .8 }), posts);
   instanced(group, new THREE.BoxGeometry(.16, .16, .16), new THREE.MeshStandardMaterial({ color: '#e8d58a', emissive: '#8a6a1e', emissiveIntensity: .5, roughness: .5 }), caps);
   // Two watchtowers.
-  for (const [x, z] of [[-10.5, 92], [10.5, 146]]) {
+  for (const [x, z] of [[-17, 122], [17, 198]]) {
     const tower = new THREE.Group();
     const legMaterial = new THREE.MeshStandardMaterial({ color: '#5b5a4d', roughness: .85, metalness: .2 });
     for (const dx of [-1.1, 1.1]) for (const dz of [-1.1, 1.1]) {
@@ -264,7 +264,7 @@ function addProps(group) {
 // ---------------------------------------------------------------- cover & terrain zones
 // Cover comes from `level.map.cover`, so the mesh the player sees is exactly the shape
 // the combat layer collides against. One InstancedMesh per kind keeps the draw count low.
-const COVER_COLORS = { wreck: '#5a5044', sandbag: '#8b7f5c', berm: '#6d6247', ammo: '#6b5a3a', crate: '#7c6a45', rock: '#6b6656' };
+const COVER_COLORS = { wreck: '#5a5044', sandbag: '#8b7f5c', berm: '#6d6247', ammo: '#6b5a3a', crate: '#7c6a45', rock: '#6b6656', wall: '#8b8578', building: '#6b6459' };
 function coverTransforms(cover) {
   const [w, h, d] = cover.size, [x, y, z] = cover.position;
   const list = [];
@@ -289,11 +289,47 @@ function coverTransforms(cover) {
     push([x, y, z], [w * .72, h, d * .8], [.04, .12, .05]);
     push([x + w * .22, y * .55, z + d * .18], [w * .5, h * .9, d * .55], [0, -.5, .12]);
     push([x - w * .24, y * .5, z - d * .2], [w * .4, h * .85, d * .5], [0, .4, -.08]);
+  } else if (cover.kind === 'wall') {
+    // Concrete barrier: a slab, a cap and one broken chunk so it does not read as a perfectly
+    // extruded box next to the procedural tanks.
+    push([x, y, z], [w, h, d]);
+    push([x, y + h * .5, z], [w * 1.04, h * .08, d * 1.16]);
+    push([x - w * .32, y + h * .1, z + d * .2], [w * .16, h * .72, d * .92], [0, .2, 0]);
+  } else if (cover.kind === 'building') {
+    // Ruined shell: four wall slabs, a partly collapsed roof and a rubble skirt. Every piece is
+    // the shared unit box, so a whole building is still one instanced draw.
+    const thickness = Math.max(.5, Math.min(1.2, w * .09));
+    push([x - w * .5 + thickness * .5, y, z], [thickness, h, d]);
+    push([x + w * .5 - thickness * .5, y, z], [thickness, h, d]);
+    push([x, y, z - d * .5 + thickness * .5], [w - thickness * 2, h, thickness]);
+    push([x, y, z + d * .5 - thickness * .5], [w - thickness * 2, h, thickness]);
+    push([x - w * .04, y + h * .5 - .25, z + d * .06], [w * .92, .5, d * .78], [0, 0, .05]);
+    push([x + w * .18, y - h * .5 + .3, z - d * .1], [w * .5, .6, d * .6], [0, .3, 0]);
+    push([x - w * .3, y + h * .18, z + d * .46], [w * .28, h * .42, thickness * 1.7], [0, .1, .18]);
   } else if (cover.kind === 'ammo') {
     for (let index = 0; index < 3; index++) push([x - .5 + index * .5, y - h * .28, z], [.62, .34, .62], [0, index * .3, 0]);
     push([x, y + h * .18, z], [w * .8, h * .3, d * .8], [0, .2, 0]);
   } else {
     push([x, y, z], [w, h, d], [0, .08, 0]);
+  }
+  return list;
+}
+// Dark window openings so a ruined shell does not read as a plain brown box from 40 m.
+function buildingWindows(cover) {
+  const [w, h, d] = cover.size, [x, y, z] = cover.position;
+  const thickness = Math.max(.5, Math.min(1.2, w * .09));
+  const list = [];
+  const rows = 2, columns = 3;
+  for (let row = 0; row < rows; row++) {
+    const wy = y - h * .5 + h * (.26 + row * .36);
+    for (let column = 0; column < columns; column++) {
+      const along = (column - (columns - 1) / 2) * (w / (columns + .8));
+      const alongZ = along * (d / w);
+      list.push({ position: [x + along, wy, z + d * .5 - thickness * .5], scale: [1.5, 1.7, thickness * 1.06] });
+      list.push({ position: [x + along, wy, z - d * .5 + thickness * .5], scale: [1.5, 1.7, thickness * 1.06] });
+      list.push({ position: [x + w * .5 - thickness * .5, wy, z + alongZ], scale: [thickness * 1.06, 1.7, 1.5] });
+      list.push({ position: [x - w * .5 + thickness * .5, wy, z + alongZ], scale: [thickness * 1.06, 1.7, 1.5] });
+    }
   }
   return list;
 }
@@ -318,6 +354,19 @@ function addCover(group, level) {
     mesh.name = `cover-${kind}`;
     meshes.set(kind, mesh);
   }
+  // Windows are a second instanced pass so a building still costs one draw for its shell plus
+  // one for every opening in the level.
+  const windows = [];
+  for (const cover of level.map?.cover || []) {
+    if (cover.kind !== 'building' || !Array.isArray(cover.size)) continue;
+    windows.push(...buildingWindows(cover));
+  }
+  if (windows.length) {
+    const material = new THREE.MeshStandardMaterial({ color: '#1c2320', roughness: .85, metalness: .1, flatShading: true });
+    const mesh = instanced(group, new THREE.BoxGeometry(1, 1, 1), material, windows);
+    mesh.name = 'cover-window';
+    meshes.set('window', mesh);
+  }
   return { ranges, meshes };
 }
 function addZones(group, level) {
@@ -338,7 +387,7 @@ function addBase(group, run) {  const base = run.level.base;
   const [x, , z] = base.position;
   const compound = new THREE.Group();
   compound.name = 'enemy-base';
-  const pad = new THREE.Mesh(new THREE.PlaneGeometry(34, 26), new THREE.MeshStandardMaterial({ color: '#5c5b50', roughness: .95 }));
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(50, 34), new THREE.MeshStandardMaterial({ color: '#5c5b50', roughness: .95 }));
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(0, .02, 2);
   pad.receiveShadow = true;
@@ -354,60 +403,62 @@ function addBase(group, run) {  const base = run.level.base;
     compound.add(mesh);
     return mesh;
   };
-  wall([10, 2.6, .8], [-11, 1.3, -6]);
-  wall([10, 2.6, .8], [11, 1.3, -6]);
-  wall([.8, 2.6, 20], [-16, 1.3, 4]);
-  wall([.8, 2.6, 20], [16, 1.3, 4]);
-  wall([33, 2.6, .8], [0, 1.3, 14]);
+  // 18 m gate: a 3.9 m-wide, 6.6 m-long tank needs more than a two-lane opening, otherwise
+  // the approach reads as a slot the vehicle is being pushed through.
+  wall([14, 4.6, .9], [-16, 2.3, -8]);
+  wall([14, 4.6, .9], [16, 2.3, -8]);
+  wall([.9, 4.6, 23], [-23, 2.3, 3.5]);
+  wall([.9, 4.6, 23], [23, 2.3, 3.5]);
+  wall([46, 4.6, .9], [0, 2.3, 15]);
   for (const side of [-1, 1]) {
-    const pillar = wall([1.4, 4.2, 1.4], [side * 6.4, 2.1, -6]);
+    const pillar = wall([1.8, 6.4, 1.8], [side * 9.4, 3.2, -8]);
     pillar.material = trimMaterial;
   }
   // Gate lintel and warning stripes.
-  wall([14.2, .7, 1.2], [0, 4.4, -6]).material = trimMaterial;
-  for (let index = 0; index < 13; index++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(.6, .34, .06), new THREE.MeshStandardMaterial({ color: index % 2 ? '#d8c07a' : '#2b2b26', roughness: .7 }));
-    stripe.position.set(-6 + index * 1, 3.5, -5.36);
+  wall([20.2, .9, 1.5], [0, 6.5, -8]).material = trimMaterial;
+  for (let index = 0; index < 17; index++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(.8, .36, .06), new THREE.MeshStandardMaterial({ color: index % 2 ? '#d8c07a' : '#2b2b26', roughness: .7 }));
+    stripe.position.set(-8 + index * 1, 5.6, -7.25);
     compound.add(stripe);
   }
   // Command bunker with a sloped roof.
   const bunker = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(10, 3.4, 7), wallMaterial);
-  body.position.y = 1.7; body.castShadow = true; body.receiveShadow = true; bunker.add(body);
-  const roofShape = new THREE.Shape([new THREE.Vector2(-5.6, 0), new THREE.Vector2(5.6, 0), new THREE.Vector2(4.4, 1.1), new THREE.Vector2(-4.4, 1.1)]);
-  const roofGeometry = new THREE.ExtrudeGeometry(roofShape, { depth: 7.6, bevelEnabled: false });
-  roofGeometry.translate(0, 0, -3.8);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(12, 3.8, 8), wallMaterial);
+  body.position.y = 1.9; body.castShadow = true; body.receiveShadow = true; bunker.add(body);
+  const roofShape = new THREE.Shape([new THREE.Vector2(-6.8, 0), new THREE.Vector2(6.8, 0), new THREE.Vector2(5.4, 1.2), new THREE.Vector2(-5.4, 1.2)]);
+  const roofGeometry = new THREE.ExtrudeGeometry(roofShape, { depth: 8.6, bevelEnabled: false });
+  roofGeometry.translate(0, 0, -4.3);
   const roof = new THREE.Mesh(roofGeometry, wallMaterial);
-  roof.position.y = 4.2; roof.castShadow = true; bunker.add(roof);
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(6, .5, .08), new THREE.MeshStandardMaterial({ color: '#111716' }));
-  slit.position.set(0, 2.2, 3.53); bunker.add(slit);
-  bunker.position.set(0, 0, 6);
+  roof.position.y = 4.7; roof.castShadow = true; bunker.add(roof);
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(7, .55, .08), new THREE.MeshStandardMaterial({ color: '#111716' }));
+  slit.position.set(0, 2.4, 4.03); bunker.add(slit);
+  bunker.position.set(0, 0, 7);
   compound.add(bunker);
   // Flag pole, radar and fuel drums.
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, 8, 8), new THREE.MeshStandardMaterial({ color: '#8c8c80', metalness: .6, roughness: .4 }));
-  pole.position.set(-9, 4, 9); pole.castShadow = true; compound.add(pole);
+  pole.position.set(-13, 4, 11); pole.castShadow = true; compound.add(pole);
   const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.7, 14, 6), new THREE.MeshStandardMaterial({ color: destroyed ? '#4a3a32' : '#a5432f', side: THREE.DoubleSide, roughness: .9 }));
-  flag.position.set(-7.4, 7.1, 9);
+  flag.position.set(-11.4, 7.1, 11);
   compound.add(flag);
   const radar = new THREE.Group();
   const dish = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, .12, 16), new THREE.MeshStandardMaterial({ color: '#9aa39a', metalness: .5, roughness: .5, flatShading: true }));
   dish.rotation.x = Math.PI / 2.4; dish.castShadow = true; radar.add(dish);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(.12, .16, 3.4, 8), new THREE.MeshStandardMaterial({ color: '#5a5f55', metalness: .5, roughness: .5 }));
   mast.position.y = -1.6; radar.add(mast);
-  radar.position.set(9, 5.4, 6);
+  radar.position.set(13, 5.4, 7);
   compound.add(radar);
   for (let index = 0; index < 5; index++) {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, 1.1, 10), new THREE.MeshStandardMaterial({ color: index % 2 ? '#5f6a4a' : '#7a5c3a', roughness: .85, metalness: .2 }));
-    drum.position.set(-12 + (index % 3) * .9, .55, 10 + Math.floor(index / 3) * .9);
+    drum.position.set(-16 + (index % 3) * .9, .55, 12 + Math.floor(index / 3) * .9);
     drum.castShadow = true;
     compound.add(drum);
   }
   // Searchlights.
   for (const side of [-1, 1]) {
     const tower = new THREE.Mesh(new THREE.BoxGeometry(.9, 5, .9), wallMaterial);
-    tower.position.set(side * 14, 2.5, -2); tower.castShadow = true; compound.add(tower);
+    tower.position.set(side * 19, 3, -4); tower.castShadow = true; compound.add(tower);
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.4, .8, .8), new THREE.MeshStandardMaterial({ color: '#d9d2a8', emissive: '#ffd27a', emissiveIntensity: destroyed ? 0 : .9, roughness: .5 }));
-    lamp.position.set(side * 14, 5.2, -2); compound.add(lamp);
+    lamp.position.set(side * 19, 6.2, -4); compound.add(lamp);
   }
   compound.position.set(x, 0, z - 2);
   group.add(compound);
@@ -495,8 +546,10 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
   player.name = 'player-tank';
   group.add(player);
   if (combat) units.player = { object: player, ...rigPlayerTank(player) };
-  ring(group, [spawn.x, 0, spawn.z], 2.4, '#b9d38f', .5);
-  focus.set('player', { position: new THREE.Vector3(spawn.x, 1.6, spawn.z), radius: 4.2, label: '玩家坦克', view: { distance: 13.5, height: 3.4 } });
+  // Planning annotations (position rings) are for the static level view; in battle the tank
+  // itself is the marker and a bright disc under the camera is just noise.
+  if (!combat) ring(group, [spawn.x, 0, spawn.z], 3.4, '#b9d38f', .32);
+  focus.set('player', { position: new THREE.Vector3(spawn.x, 1.6, spawn.z), radius: 5, label: '玩家坦克', view: { distance: 20, height: 5.2 } });
 
   level.enemies.forEach((enemy, index) => {
     const defeated = run.defeatedEnemies.includes(enemy.id);
@@ -514,7 +567,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       wreck.position.set(enemy.position[0], 0, enemy.position[2]);
       wreck.rotation.y = yaw;
       group.add(wreck);
-      ring(group, enemy.position, 3, '#6b3a2a', .35);
+      if (!combat) ring(group, enemy.position, 4.2, '#6b3a2a', .35);
       updates.push(smokeColumn(group, [enemy.position[0], .4, enemy.position[2]], { count: 20, size: 2.8, map: smokeMap }));
       const label = labelSprite('已摧毁 · ' + (index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`), '#a9846a');
       if (label) { label.scale.set(4.2, 1.05, 1); label.position.set(enemy.position[0], 4.4, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
@@ -525,7 +578,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       tank.name = `enemy-${enemy.id}`;
       group.add(tank);
       if (combat) units.enemies.set(enemy.id, tank);
-      ring(group, enemy.position, 3, guard ? '#c24a32' : '#b4543a', .5);
+      if (!combat) ring(group, enemy.position, 4.2, guard ? '#c24a32' : '#b4543a', .5);
       const roles = ['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'];
       const label = labelSprite(index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`, guard ? '#e0896f' : '#e2a184', roles[index]);
       if (label) { label.scale.set(4.4, 1.1, 1); label.position.set(enemy.position[0], 5.2, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
@@ -534,11 +587,11 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
         const baseYaw = tank.rotation.y;
         updates.push(() => { tank.rotation.y = baseYaw + Math.sin(performance.now() * .00035 + index) * .04; });
       }
-      focus.set(enemy.id, { position: new THREE.Vector3(enemy.position[0], 1.6, enemy.position[2]), radius: 4.5, label: roles[index], view: { distance: 11, height: 4.2 } });
+      focus.set(enemy.id, { position: new THREE.Vector3(enemy.position[0], 1.6, enemy.position[2]), radius: 5, label: roles[index], view: { distance: 17, height: 6.5 } });
     }
   });
-  focus.set('base', { position: new THREE.Vector3(level.base.position[0], 2.4, level.base.position[2]), radius: 14, label: '敌方基地', view: { distance: 46, height: 22 } });
-  focus.set('overview', { position: new THREE.Vector3(0, 6, 82), radius: 105, label: '第一关全景', view: { distance: 215, height: 145, azimuth: -1.0 } });
+  focus.set('base', { position: new THREE.Vector3(level.base.position[0], 2.4, level.base.position[2]), radius: 20, label: '敌方基地', view: { distance: 64, height: 30 } });
+  focus.set('overview', { position: new THREE.Vector3(0, 6, 116), radius: 140, label: '第一关全景', view: { distance: 205, height: 125, azimuth: -1.0 } });
   const baseLabel = labelSprite('敌方基地', '#e8d08a', '需摧毁');
   if (baseLabel) { baseLabel.scale.set(5, 1.25, 1); baseLabel.position.set(level.base.position[0] + 9, 10, level.base.position[2]); group.add(baseLabel); units.labels.set('base', baseLabel); }
   return units;
@@ -584,7 +637,7 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
       });
     }
   } else {
-    updates.push(smokeColumn(group, [0, 2, 174], { color: '#6b625a', count: 40, size: 5, speed: 2.2, map: smokeMap }));
+    updates.push(smokeColumn(group, [0, 2, 231], { color: '#6b625a', count: 40, size: 5, speed: 2.2, map: smokeMap }));
   }
   const units = addTanks(group, run, focus, updates, smokeMap, { combat, playerPose });
   units.base = base.compound;

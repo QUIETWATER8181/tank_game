@@ -603,6 +603,47 @@ check("炮台遗骸和坦克遗骸不是同一套画法", function () {
     "炮台遗骸的焦土应该明显更大（" + turretScorch.args[2].toFixed(1) + " vs " + tankScorch.args[2].toFixed(1) + "）");
 });
 
+check("BOSS 图墙体走 2.5D 立面，不再画平面栅栏", function () {
+  var context = makeContext("boss-wall");
+  context.scale(1, K);
+  var bossMap = { cells: [["#"], ["B"]], isBossMap: true, seed: 7 };
+  var obstacle = { x: 0, y: 0, column: 0, row: 0, kind: "#", width: 60, height: 60 };
+  TankGame.Battlefield.drawObstacle(context, obstacle, bossMap, true);
+  var clips = context.calls.filter(function (call) { return call.name === "rect"; })
+    .map(function (call) { return call.args[3]; });
+  assert.ok(clips.some(function (height) { return height > 0; }), "BOSS 墙应有朝南立面 clip");
+  var images = context.calls.filter(function (call) { return call.name === "drawImage"; });
+  assert.ok(images.length > 0, "BOSS 墙应画出顶面/立面贴图");
+  assert.ok(TankGame.Battlefield.patterns.wasteland, "BOSS 图应使用独立荒地材质");
+  TankGame.Battlefield.drawObstacle(context, obstacle, bossMap, false);
+  var bossCacheKeys = Object.keys(TankGame.Battlefield.wallSpriteCache || {})
+    .filter(function (key) { return key.indexOf("boss|") === 0; });
+  assert.ok(bossCacheKeys.length > 0, "BOSS 墙体应进入独立的贴图缓存");
+});
+
+check("BOSS 图 Map.drawObstacle 委派给 2.5D 墙体", function () {
+  var original = TankGame.Battlefield.drawObstacle;
+  var called = 0;
+  TankGame.Battlefield.ready = true;
+  TankGame.Battlefield.drawObstacle = function () { called += 1; };
+  try {
+    var context = makeContext("boss-delegate");
+    TankGame.Map.drawObstacle(context,
+      { x: 0, y: 0, column: 0, row: 0, kind: "#", width: 60, height: 60 },
+      { isBossMap: true, cells: [["#"]] });
+    assert.strictEqual(called, 1, "BOSS 墙应委派给 battlefield.drawObstacle");
+  } finally {
+    TankGame.Battlefield.drawObstacle = original;
+  }
+});
+
+check("开场动画远景背景板可以预渲染", function () {
+  var worldMap = TankGame.Map.create({ seed: 0x51ED270B, level: 10, mode: "brave" });
+  var backdrop = TankGame.Battlefield.buildMapBackdrop(worldMap, 0.2);
+  assert.ok(backdrop, "应返回背景板画布");
+  assert.ok(backdrop.width > 0 && backdrop.height > 0, "背景板尺寸应大于 0");
+});
+
 if (failures > 0) {
   console.error(failures + " 个 2.5D 比例用例失败");
   process.exit(1);

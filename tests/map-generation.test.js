@@ -22,6 +22,8 @@ for (var level = 1; level <= 100; level += 1) {
   assert.strictEqual(worldMap.usedFallback, false, "normal generation should pass at level " + level);
   assert.strictEqual(worldMap.bossArena.width, 14 * TankGame.Map.tileSize);
   assert.strictEqual(worldMap.bossArena.height, 10 * TankGame.Map.tileSize);
+  // 无尽每 10 关与勇者全部关卡共用 BOSS 图；2.5D 重绘必须覆盖这些 ×10 关卡。
+  assert.strictEqual(worldMap.isBossMap, level % 10 === 0, "BOSS 图应覆盖无尽第 10/20/… 关");
   assert.strictEqual(TankGame.Map.queryObstacles(
     worldMap,
     worldMap.bossArena.x,

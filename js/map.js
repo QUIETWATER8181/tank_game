@@ -143,6 +143,25 @@
     return canvas;
   }
 
+  // BOSS 图的干涸河床同样是静态地面：按水体拆块缓存，避免每帧重画几十个格子。
+  function renderDriedBody(mapObject, worldMap, body) {
+    // 河床岸壁在 2.5D 下按 1/k 拉高，pad 要比水面更大，否则高俯仰角时岸壁会被裁掉；
+    // 外围还要画一圈冲刷土/砾石过渡带，所以留 160px。
+    var pad = 160;
+    body.driedPad = pad;
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.ceil(body.maxX - body.minX + pad * 2));
+    canvas.height = Math.max(1, Math.ceil(body.maxY - body.minY + pad * 2));
+    var g = canvas.getContext("2d");
+    if (!g) { return canvas; }
+    g.translate(-body.minX + pad, -body.minY + pad);
+    var k = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+    mapObject.paintDriedRiverbed(g, worldMap, body.cells, body.minX, body.minY, body.maxX, body.maxY, k);
+    body.driedCanvas = canvas;
+    body.driedK = k;
+    return canvas;
+  }
+
   var Map = {
     tileSize: Config.tileSize,
     columns: Config.worldWidth / Config.tileSize,
@@ -316,6 +335,38 @@
           kind: decorationKinds[Math.floor(random() * decorationKinds.length)],
           scale: 0.72 + random() * 0.42
         });
+      }
+
+      if (bossMap) {
+        // 干涸河床两岸补一圈枯草/石头/焦根/碎瓦：让河床和荒地之间有一层“岸上植被”，
+        // 而不是一条硬切出来的暗色格子。只做视觉装饰，不参与碰撞。
+        var riparianSeen = Object.create(null);
+        var riparianCount = 0;
+        var riparianKinds = ["deadGrass", "rock", "scorchedRoot", "rubble"];
+        var riparianDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (var riparianRow = 3; riparianRow < rows - 3 && riparianCount < 56; riparianRow += 1) {
+          for (var riparianColumn = 2; riparianColumn < columns - 2 && riparianCount < 56; riparianColumn += 1) {
+            if (cells[riparianRow][riparianColumn] !== "W") { continue; }
+            for (var directionIndex = 0; directionIndex < riparianDirections.length && riparianCount < 56; directionIndex += 1) {
+              var nextColumn = riparianColumn + riparianDirections[directionIndex][0];
+              var nextRow = riparianRow + riparianDirections[directionIndex][1];
+              var riparianKey = nextColumn + "," + nextRow;
+              if (riparianSeen[riparianKey]) { continue; }
+              if (nextRow < 2 || nextRow >= rows - 2 || nextColumn < 2 || nextColumn >= columns - 2) { continue; }
+              if (cells[nextRow][nextColumn] !== ".") { continue; }
+              if (reserved[nextRow][nextColumn]) { continue; }
+              if (random() > 0.22) { continue; }
+              riparianSeen[riparianKey] = true;
+              decorations.push({
+                x: (nextColumn + 0.5) * this.tileSize,
+                y: (nextRow + 0.5) * this.tileSize,
+                kind: riparianKinds[Math.floor(random() * riparianKinds.length)],
+                scale: 0.72 + random() * 0.4
+              });
+              riparianCount += 1;
+            }
+          }
+        }
       }
 
       var firePatches = [];
@@ -499,9 +550,18 @@
       var self = this;
       this.drawWater(context, worldMap, bounds);
       this.drawDriedGround(context, worldMap, bounds);
-      if (!skipObstacles) { this.drawDecorations(context, worldMap, bounds); }
+      // BOSS 图即使处于平铺镜头（开场动画/按 V 切 2D）也使用 2.5D 立牌装饰，
+      // 和勇者模式的墙体/地面保持同一套画风。
+      if (!skipObstacles) { this.drawDecorations(context, worldMap, bounds, Boolean(worldMap.isBossMap)); }
       // 2.5D 的石台由 js/battlefield.js 画（石板路 + 台基 + 投影），这里只管平铺。
-      if (!skipObstacles) { this.drawStonePlatform(context, worldMap); }
+      if (!skipObstacles) {
+        if (worldMap.isBossMap && TankGame.Battlefield && TankGame.Battlefield.ready &&
+            TankGame.Battlefield.drawStonePlatform) {
+          TankGame.Battlefield.drawStonePlatform(context, worldMap);
+        } else {
+          this.drawStonePlatform(context, worldMap);
+        }
+      }
       if (!skipObstacles) {
         var obstacles = bounds ? this.queryObstacles(worldMap, bounds.left, bounds.top, bounds.right, bounds.bottom) : worldMap.obstacles;
         obstacles.forEach(function (obstacle) {
@@ -543,20 +603,50 @@
 
     drawFirePatches: function (context, worldMap, bounds) {
       if (!worldMap.isBossMap) { return; }
+      var now = performance.now() / 1000;
+      var battlefield = TankGame.Battlefield;
       (worldMap.firePatches || []).forEach(function (patch) {
         if (bounds && (patch.x + patch.radius < bounds.left || patch.x - patch.radius > bounds.right || patch.y + patch.radius < bounds.top || patch.y - patch.radius > bounds.bottom)) { return; }
-        var now = performance.now();
+        var pulse = 0.9 + Math.sin(now * 6.6 + patch.seed) * 0.08;
         context.save();
-        context.globalAlpha = 0.42; context.fillStyle = "#7a2419"; context.shadowColor = "#ff4d1f"; context.shadowBlur = 18;
-        context.beginPath(); context.arc(patch.x, patch.y, patch.radius * (0.9 + Math.sin(now / 150 + patch.seed) * 0.08), 0, Math.PI * 2); context.fill();
-        for (var flameIndex = 0; flameIndex < 9; flameIndex += 1) {
-          var angle = flameIndex * 0.73 + patch.seed; var distance = patch.radius * (0.22 + (flameIndex % 4) * 0.15);
-          var flameX = patch.x + Math.cos(angle) * distance; var flameY = patch.y + Math.sin(angle) * distance;
-          var flameHeight = 10 + (flameIndex % 3) * 5 + Math.sin(now / 110 + flameIndex) * 3;
-          context.globalAlpha = 0.72; context.fillStyle = flameIndex % 2 ? "#ff9a32" : "#ffd166"; context.beginPath();
-          context.moveTo(flameX, flameY + 9); context.quadraticCurveTo(flameX - 8, flameY - flameHeight * 0.1, flameX - 1, flameY - flameHeight); context.quadraticCurveTo(flameX + 8, flameY - flameHeight * 0.35, flameX, flameY + 9); context.fill();
-        }
+        context.globalAlpha = 0.42;
+        context.fillStyle = "#7a2419";
+        context.beginPath();
+        context.arc(patch.x, patch.y, patch.radius * pulse, 0, Math.PI * 2);
+        context.fill();
         context.restore();
+        // 预渲染火苗：每处火堆只画 2 张图 + 1 个焦土圈，不再逐帧画 9 条火舌和 shadowBlur。
+        if (battlefield && battlefield.drawCachedFire) {
+          battlefield.drawCachedFire(context, patch.x, patch.y + patch.radius * 0.16, {
+            size: patch.radius * 1.45,
+            alpha: 0.9,
+            seed: patch.seed,
+            time: now
+          });
+          battlefield.drawCachedFire(context, patch.x + patch.radius * 0.34, patch.y + patch.radius * 0.06, {
+            size: patch.radius * 0.82,
+            alpha: 0.72,
+            seed: patch.seed + 7.3,
+            time: now + 0.13
+          });
+          return;
+        }
+        for (var flameIndex = 0; flameIndex < 6; flameIndex += 1) {
+          var angle = flameIndex * 0.73 + patch.seed;
+          var distance = patch.radius * (0.22 + (flameIndex % 4) * 0.15);
+          var flameX = patch.x + Math.cos(angle) * distance;
+          var flameY = patch.y + Math.sin(angle) * distance;
+          var flameHeight = 10 + (flameIndex % 3) * 5 + Math.sin(now * 9 + flameIndex) * 3;
+          context.save();
+          context.globalAlpha = 0.72;
+          context.fillStyle = flameIndex % 2 ? "#ff9a32" : "#ffd166";
+          context.beginPath();
+          context.moveTo(flameX, flameY + 9);
+          context.quadraticCurveTo(flameX - 8, flameY - flameHeight * 0.1, flameX - 1, flameY - flameHeight);
+          context.quadraticCurveTo(flameX + 8, flameY - flameHeight * 0.35, flameX, flameY + 9);
+          context.fill();
+          context.restore();
+        }
       });
     },
 
@@ -592,24 +682,31 @@
         return obstacle.kind === "W";
       });
       if (!waterCells.length) { return; }
-      if (worldMap.isBossMap) { this.drawDriedRiverbed(context, worldMap, waterCells, bounds); return; }
 
-      var murky = Boolean(TankGame.View && TankGame.View.isPitched());
+      var boss = Boolean(worldMap.isBossMap);
       var viewK = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+      var murky = Boolean(TankGame.View && TankGame.View.isPitched());
       var bodies = waterBodiesFor(worldMap, waterCells);
       var view = bounds || { left: 0, top: 0, right: Config.worldWidth, bottom: Config.worldHeight };
       for (var index = 0; index < bodies.length; index += 1) {
         var body = bodies[index];
-        var pad = body.pad;
+        var pad = boss ? (body.driedPad || 160) : body.pad;
         var left = body.minX - pad;
         var top = body.minY - pad;
         if (body.maxX + pad < view.left || body.minX - pad > view.right ||
             body.maxY + pad < view.top || body.minY - pad > view.bottom) {
           continue;
         }
-        var canvas = body.canvas && body.canvasMurky === murky && body.canvasK === viewK
-          ? body.canvas
-          : renderWaterBody(this, worldMap, body, murky);
+        var canvas;
+        if (boss) {
+          canvas = body.driedCanvas && body.driedK === viewK
+            ? body.driedCanvas
+            : renderDriedBody(this, worldMap, body);
+        } else {
+          canvas = body.canvas && body.canvasMurky === murky && body.canvasK === viewK
+            ? body.canvas
+            : renderWaterBody(this, worldMap, body, murky);
+        }
         var sx = Math.max(0, Math.floor(view.left - left));
         var sy = Math.max(0, Math.floor(view.top - top));
         var sw = Math.min(canvas.width - sx, Math.ceil(view.right - left) - sx);
@@ -760,115 +857,618 @@
       context.restore();
     },
 
-    drawDriedRiverbed: function (context, worldMap, waterCells, bounds) {
+    paintDriedRiverbed: function (context, worldMap, waterCells, minX, minY, maxX, maxY, viewK) {
       var size = this.tileSize;
       var cells = worldMap.cells;
       var isRiver = function (column, row) { return cells[row] && cells[row][column] === "W"; };
-      var hash = function (column, row, salt) { return hash2(column, row, worldMap.seed + salt); };
-      var minX = waterCells[0].x;
-      var minY = waterCells[0].y;
-      var maxX = waterCells[0].x + size;
-      var maxY = waterCells[0].y + size;
-      waterCells.forEach(function (cell) {
-        minX = Math.min(minX, cell.x); minY = Math.min(minY, cell.y);
-        maxX = Math.max(maxX, cell.x + size); maxY = Math.max(maxY, cell.y + size);
-      });
+      var hash = function (column, row, salt) { return hash2(column, row, (worldMap.seed || 0) + salt); };
+      // 河床是地面，但岸壁是竖直面：2.5D 下按 1/k 补回纵向高度，不然岸壁会被压成一条线。
+      var detail = viewK && viewK < 0.999 ? 1 / Math.max(0.25, viewK) : 1;
+      var width = maxX - minX;
+      var height = maxY - minY;
+      var seed = (worldMap.seed || 0) % 97;
 
-      // Fill the connected riverbed as one clipped surface. Internal cell edges
-      // never receive a border, so neighboring cells remain visually seamless.
+      // 1) 外圈软阴影：宽描边把河床“压”进地面，避免看起来像一块浮起来的木板。
+      context.save();
+      context.lineJoin = "round";
+      context.beginPath();
+      waterCells.forEach(function (cell) { context.rect(cell.x, cell.y, size, size); });
+      context.strokeStyle = "rgba(6, 5, 4, 0.10)";
+      context.lineWidth = 24;
+      context.stroke();
+      context.strokeStyle = "rgba(6, 5, 4, 0.06)";
+      context.lineWidth = 42;
+      context.stroke();
+      context.restore();
+
+      // 1.5) 河岸外围过渡带：冲刷土、砾石、泥斑、小石子和岸顶枯草。
+      //      河床本身是格子硬边，靠这一圈把边界“化开”，和荒地接上。
+      context.save();
+      waterCells.forEach(function (cell) {
+        var edges = [];
+        if (!isRiver(cell.column, cell.row - 1)) { edges.push([0, -1]); }
+        if (!isRiver(cell.column, cell.row + 1)) { edges.push([0, 1]); }
+        if (!isRiver(cell.column - 1, cell.row)) { edges.push([-1, 0]); }
+        if (!isRiver(cell.column + 1, cell.row)) { edges.push([1, 0]); }
+        edges.forEach(function (edge, edgeIndex) {
+          // 宽而软的土色光斑
+          for (var halo = 0; halo < 3; halo += 1) {
+            var along = hash(cell.column * 7 + halo, cell.row * 5 - edgeIndex, 1101) * size;
+            var reach = 24 + hash(cell.column + halo, cell.row + halo, 1102) * 58;
+            var haloX = cell.x + (edge[0] === 0 ? along : (edge[0] > 0 ? size + reach : -reach));
+            var haloY = cell.y + (edge[1] === 0 ? along : (edge[1] > 0 ? size + reach : -reach));
+            var haloRadius = 24 + hash(cell.column - halo, cell.row + halo, 1103) * 52;
+            var haloGradient = context.createRadialGradient(haloX, haloY, haloRadius * 0.08, haloX, haloY, haloRadius);
+            haloGradient.addColorStop(0, halo % 2 ? "rgba(52, 44, 36, 0.1)" : "rgba(96, 82, 64, 0.07)");
+            haloGradient.addColorStop(0.55, "rgba(66, 57, 47, 0.05)");
+            haloGradient.addColorStop(1, "rgba(66, 57, 47, 0)");
+            context.fillStyle = haloGradient;
+            context.fillRect(haloX - haloRadius, haloY - haloRadius, haloRadius * 2, haloRadius * 2);
+          }
+          // 砾石/泥斑
+          for (var patch = 0; patch < 3; patch += 1) {
+            var patchAlong = hash(cell.column * 3 + patch, cell.row * 7 - edgeIndex, 1104) * size;
+            var patchReach = 8 + hash(cell.column + patch, cell.row + patch, 1105) * 38;
+            var patchX = cell.x + (edge[0] === 0 ? patchAlong : (edge[0] > 0 ? size + patchReach : -patchReach));
+            var patchY = cell.y + (edge[1] === 0 ? patchAlong : (edge[1] > 0 ? size + patchReach : -patchReach));
+            var patchRadius = 4 + hash(cell.column - patch, cell.row + patch, 1106) * 14;
+            context.fillStyle = hash(cell.column + patch, cell.row - patch, 1107) > 0.5
+              ? "rgba(112, 98, 78, 0.12)" : "rgba(54, 46, 38, 0.14)";
+            context.beginPath();
+            context.ellipse(patchX, patchY, patchRadius, patchRadius * 0.62, 0, 0, Math.PI * 2);
+            context.fill();
+          }
+          // 小石子
+          for (var stone = 0; stone < 4; stone += 1) {
+            var stoneAlong = hash(cell.column * 11 + stone, cell.row * 13 - edgeIndex, 1108) * size;
+            var stoneReach = 4 + hash(cell.column + stone, cell.row + stone, 1109) * 30;
+            var stoneX = cell.x + (edge[0] === 0 ? stoneAlong : (edge[0] > 0 ? size + stoneReach : -stoneReach));
+            var stoneY = cell.y + (edge[1] === 0 ? stoneAlong : (edge[1] > 0 ? size + stoneReach : -stoneReach));
+            var stoneRadius = 0.8 + hash(cell.column - stone, cell.row + stone, 1110) * 2.2;
+            context.fillStyle = "rgba(10, 8, 6, 0.28)";
+            context.beginPath();
+            context.ellipse(stoneX + 0.6, stoneY + 0.7, stoneRadius, stoneRadius * 0.6, 0, 0, Math.PI * 2);
+            context.fill();
+            context.fillStyle = hash(cell.column + stone, cell.row - stone, 1111) > 0.5
+              ? "rgba(148, 134, 110, 0.32)" : "rgba(92, 80, 64, 0.3)";
+            context.beginPath();
+            context.ellipse(stoneX, stoneY, stoneRadius, stoneRadius * 0.55, 0, 0, Math.PI * 2);
+            context.fill();
+          }
+          // 岸顶枯草：只在上岸外侧
+          if (edge[1] < 0) {
+            for (var tuft = 0; tuft < 3; tuft += 1) {
+              var tuftX = cell.x + 6 + hash(cell.column * 17 + tuft, cell.row - edgeIndex, 1112) * (size - 12);
+              var tuftHeight = 4 + hash(cell.column + tuft, cell.row + tuft, 1113) * 7;
+              context.strokeStyle = "rgba(92, 78, 58, 0.38)";
+              context.lineWidth = 0.9;
+              context.lineCap = "round";
+              context.beginPath();
+              context.moveTo(tuftX, cell.y - 2);
+              context.quadraticCurveTo(tuftX + 2, cell.y - 2 - tuftHeight * 0.5, tuftX + 3, cell.y - 2 - tuftHeight);
+              context.stroke();
+            }
+          }
+        });
+      });
+      context.restore();
+
+      // 2) 河床表面：整体压暗的湿泥/灰烬，不再用亮棕色和方格面板。
       context.save();
       context.beginPath();
       waterCells.forEach(function (cell) { context.rect(cell.x, cell.y, size, size); });
       context.clip();
-      context.fillStyle = "#28221f";
-      context.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
-      context.fillStyle = "#896b4f";
-      context.fillRect(minX, minY, maxX - minX, maxY - minY);
-      waterCells.forEach(function (cell) {
-        context.fillStyle = hash(cell.column, cell.row, 817) > 0.5 ? "#a88763" : "#795b45";
-        context.fillRect(cell.x + 1, cell.y + 1, size - 2, size - 2);
-        context.strokeStyle = "rgba(67, 45, 34, 0.78)";
-        context.lineWidth = 2;
-        context.beginPath();
-        context.moveTo(cell.x + 7, cell.y + 25);
-        context.lineTo(cell.x + 18, cell.y + 19);
-        context.lineTo(cell.x + 28, cell.y + 31);
-        context.lineTo(cell.x + 39, cell.y + 21);
-        context.lineTo(cell.x + 52, cell.y + 29);
-        context.moveTo(cell.x + 18, cell.y + 52);
-        context.lineTo(cell.x + 25, cell.y + 40);
-        context.lineTo(cell.x + 37, cell.y + 43);
-        context.stroke();
-        if (hash(cell.column, cell.row, 881) > 0.42) {
-          context.fillStyle = "#4b382d";
-          context.beginPath();
-          context.moveTo(cell.x + 8, cell.y + 48);
-          context.lineTo(cell.x + 19, cell.y + 38);
-          context.lineTo(cell.x + 27, cell.y + 49);
-          context.lineTo(cell.x + 42, cell.y + 39);
-          context.lineTo(cell.x + 52, cell.y + 51);
-          context.closePath();
-          context.fill();
+      // 河床不是另一套材质：直接复用荒地的碎石/土块底纹，再压一层冷湿泥色。
+      // 这样近看有同样的颗粒，远看只是“同一种土被水冲低了一块”。
+      var groundPattern = TankGame.Battlefield && TankGame.Battlefield.patterns
+        ? TankGame.Battlefield.patterns.wasteland
+        : null;
+      if (groundPattern) {
+        context.fillStyle = groundPattern;
+        context.fillRect(minX - 2, minY - 2, width + 4, height + 4);
+        context.fillStyle = "rgba(26, 30, 32, 0.42)";
+        context.fillRect(minX - 2, minY - 2, width + 4, height + 4);
+        context.fillStyle = "rgba(60, 52, 42, 0.12)";
+        context.fillRect(minX - 2, minY - 2, width + 4, height + 4);
+      } else {
+        context.fillStyle = "#34312c";
+        context.fillRect(minX - 2, minY - 2, width + 4, height + 4);
+      }
+
+      // 整体压暗：上沿和近岸都收一点，河床才不会出现一条亮边。
+      var surfaceShade = context.createLinearGradient(0, minY, 0, maxY);
+      surfaceShade.addColorStop(0, "rgba(10, 8, 6, 0.22)");
+      surfaceShade.addColorStop(0.25, "rgba(10, 8, 6, 0.08)");
+      surfaceShade.addColorStop(0.7, "rgba(10, 8, 6, 0.04)");
+      surfaceShade.addColorStop(1, "rgba(10, 8, 6, 0.14)");
+      context.fillStyle = surfaceShade;
+      context.fillRect(minX, minY, width, height);
+
+      // 大块泥斑/灰烬：低频色块，和荒地的焦土同一色域。
+      for (var patch = 0; patch < 24; patch += 1) {
+        var patchX = minX + hash(patch, 1, 1001) * width;
+        var patchY = minY + hash(patch, 2, 1001) * height;
+        var patchRadius = 18 + hash(patch, 3, 1001) * 54;
+        var patchTone = hash(patch, 4, 1001);
+        var patchGradient = context.createRadialGradient(patchX, patchY, patchRadius * 0.08, patchX, patchY, patchRadius);
+        if (patchTone > 0.58) {
+          patchGradient.addColorStop(0, "rgba(78, 66, 52, 0.24)");
+          patchGradient.addColorStop(1, "rgba(78, 66, 52, 0)");
+        } else if (patchTone > 0.3) {
+          patchGradient.addColorStop(0, "rgba(28, 23, 18, 0.3)");
+          patchGradient.addColorStop(1, "rgba(28, 23, 18, 0)");
+        } else {
+          patchGradient.addColorStop(0, "rgba(104, 100, 92, 0.13)");
+          patchGradient.addColorStop(1, "rgba(104, 100, 92, 0)");
         }
+        context.fillStyle = patchGradient;
+        context.fillRect(patchX - patchRadius, patchY - patchRadius, patchRadius * 2, patchRadius * 2);
+      }
+
+      // 河心：沿长轴一条更暗的湿痕，读成“水走过后留下的沟”。
+      var horizontal = width >= height;
+      var span = horizontal ? width : height;
+      var across = horizontal ? height : width;
+      var center = horizontal ? (minY + maxY) / 2 : (minX + maxX) / 2;
+      var steps = Math.max(10, Math.floor(span / 32));
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      for (var pass = 0; pass < 3; pass += 1) {
+        context.strokeStyle = pass === 0 ? "rgba(14, 11, 9, 0.1)" :
+          (pass === 1 ? "rgba(10, 8, 6, 0.06)" : "rgba(6, 5, 4, 0.16)");
+        context.lineWidth = Math.max(6, across * (pass === 0 ? 0.46 : (pass === 1 ? 0.24 : 0.1)));
+        context.beginPath();
+        for (var step = 0; step <= steps; step += 1) {
+          var t = step / steps;
+          var along = (horizontal ? minX : minY) + t * span;
+          var wobble = Math.sin(t * Math.PI * 2.4 + seed * 0.7 + pass) * across * 0.12 +
+            (hash(step, pass, 1002) - 0.5) * across * 0.06;
+          var x = horizontal ? along : center + wobble;
+          var y = horizontal ? center + wobble : along;
+          if (step === 0) { context.moveTo(x, y); } else { context.lineTo(x, y); }
+        }
+        context.stroke();
+      }
+
+      // 河心窄沟北侧受光：让最深的那条沟有一道细亮边，层次更清楚。
+      context.strokeStyle = "rgba(120, 104, 84, 0.08)";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      for (var edgeStep = 0; edgeStep <= steps; edgeStep += 1) {
+        var edgeT = edgeStep / steps;
+        var edgeAlong = (horizontal ? minX : minY) + edgeT * span;
+        var edgeWobble = Math.sin(edgeT * Math.PI * 2.4 + seed * 0.7 + 2) * across * 0.12 +
+          (hash(edgeStep, 2, 1002) - 0.5) * across * 0.06;
+        var edgeX = horizontal ? edgeAlong : center + edgeWobble;
+        var edgeY = horizontal ? center + edgeWobble - 1.6 : edgeAlong - 1.6;
+        if (edgeStep === 0) { context.moveTo(edgeX, edgeY); } else { context.lineTo(edgeX, edgeY); }
+      }
+      context.stroke();
+
+      // 河床里的浅色沉积条：和深色主沟拉开明度，读成“沟里有滩”。
+      for (var bar = 0; bar < 5; bar += 1) {
+        var barX = minX + width * (0.18 + hash(bar, 1, 1040) * 0.64);
+        var barY = minY + height * (0.22 + hash(bar, 2, 1040) * 0.56);
+        var barLength = (horizontal ? width : height) * (0.1 + hash(bar, 3, 1040) * 0.16);
+        var barWidth = (horizontal ? height : width) * (0.035 + hash(bar, 4, 1040) * 0.045);
+        context.save();
+        context.translate(barX, barY);
+        if (!horizontal) { context.rotate(Math.PI / 2); }
+        context.fillStyle = "rgba(118, 102, 82, 0.08)";
+        context.beginPath();
+        context.ellipse(0, 0, barLength, barWidth, 0, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = "rgba(6, 5, 4, 0.1)";
+        context.lineWidth = 1;
+        context.stroke();
+        context.restore();
+      }
+
+      // 干裂泥板：不规则多边形，替代原来“木纹”式的长折线。
+      var plateCount = Math.max(8, Math.min(28, Math.floor(width * height / 9000)));
+      for (var plate = 0; plate < plateCount; plate += 1) {
+        var plateX = minX + hash(plate, 11, 1003) * width;
+        var plateY = minY + hash(plate, 12, 1003) * height;
+        var plateRadius = 14 + hash(plate, 13, 1003) * 26;
+        var sides = 5 + Math.floor(hash(plate, 14, 1003) * 3);
+        context.beginPath();
+        for (var side = 0; side < sides; side += 1) {
+          var angle = (side / sides) * Math.PI * 2 + hash(plate, 20 + side, 1003) * 0.4;
+          var radius = plateRadius * (0.68 + hash(plate, 30 + side, 1003) * 0.5);
+          var platePointX = plateX + Math.cos(angle) * radius;
+          var platePointY = plateY + Math.sin(angle) * radius * 0.72;
+          if (side === 0) { context.moveTo(platePointX, platePointY); } else { context.lineTo(platePointX, platePointY); }
+        }
+        context.closePath();
+        context.fillStyle = "rgba(70, 58, 45, 0.08)";
+        context.fill();
+        context.strokeStyle = "rgba(12, 9, 7, 0.34)";
+        context.lineWidth = 1.3;
+        context.stroke();
+      }
+
+      // 短裂纹：从泥板缝隙里分叉，深色主缝 + 一侧浅色断口。
+      var crackCount = Math.max(14, Math.min(56, Math.floor(width * height / 5000)));
+      for (var crack = 0; crack < crackCount; crack += 1) {
+        var crackX = minX + hash(crack, 41, 1004) * width;
+        var crackY = minY + hash(crack, 42, 1004) * height;
+        var crackAngle = hash(crack, 43, 1004) * Math.PI * 2;
+        var crackSegments = 2 + Math.floor(hash(crack, 44, 1004) * 3);
+        var crackPoints = [{ x: crackX, y: crackY }];
+        for (var segment = 1; segment <= crackSegments; segment += 1) {
+          crackAngle += (hash(crack, 50 + segment, 1004) - 0.5) * 1.6;
+          var segmentLength = 5 + hash(crack, 60 + segment, 1004) * 12;
+          crackX += Math.cos(crackAngle) * segmentLength;
+          crackY += Math.sin(crackAngle) * segmentLength * 0.72;
+          crackPoints.push({ x: crackX, y: crackY });
+        }
+        context.strokeStyle = "rgba(10, 8, 6, 0.38)";
+        context.lineWidth = 1.1 + hash(crack, 45, 1004) * 0.9;
+        context.beginPath();
+        crackPoints.forEach(function (point, index) {
+          if (index === 0) { context.moveTo(point.x, point.y); } else { context.lineTo(point.x, point.y); }
+        });
+        context.stroke();
+        context.strokeStyle = "rgba(132, 116, 94, 0.12)";
+        context.lineWidth = 0.8;
+        context.beginPath();
+        crackPoints.forEach(function (point, index) {
+          if (index === 0) { context.moveTo(point.x + 0.9, point.y + 0.9); } else { context.lineTo(point.x + 0.9, point.y + 0.9); }
+        });
+        context.stroke();
+      }
+
+      // 碎石/灰渣：暗影 + 受光面。
+      var pebbleCount = Math.max(18, Math.min(80, Math.floor(width * height / 3200)));
+      for (var pebble = 0; pebble < pebbleCount; pebble += 1) {
+        var pebbleX = minX + hash(pebble, 71, 1005) * width;
+        var pebbleY = minY + hash(pebble, 72, 1005) * height;
+        var pebbleRadius = 0.9 + hash(pebble, 73, 1005) * 2.6;
+        context.fillStyle = "rgba(10, 8, 6, 0.36)";
+        context.beginPath();
+        context.ellipse(pebbleX + 0.7, pebbleY + 0.8, pebbleRadius, pebbleRadius * 0.62, 0, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = hash(pebble, 74, 1005) > 0.5 ? "rgba(132, 118, 96, 0.3)" : "rgba(78, 68, 55, 0.34)";
+        context.beginPath();
+        context.ellipse(pebbleX, pebbleY, pebbleRadius, pebbleRadius * 0.56, 0, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      // 四边内圈 AO + 中心微亮：边缘暗、中心亮，凹陷感才立得住。
+      var northAO = context.createLinearGradient(0, minY, 0, minY + 38 * detail);
+      northAO.addColorStop(0, "rgba(4, 3, 2, 0.34)");
+      northAO.addColorStop(0.55, "rgba(4, 3, 2, 0.12)");
+      northAO.addColorStop(1, "rgba(4, 3, 2, 0)");
+      context.fillStyle = northAO;
+      context.fillRect(minX, minY, width, 38 * detail);
+
+      var southAO = context.createLinearGradient(0, maxY, 0, maxY - 24 * detail);
+      southAO.addColorStop(0, "rgba(4, 3, 2, 0.28)");
+      southAO.addColorStop(0.55, "rgba(4, 3, 2, 0.1)");
+      southAO.addColorStop(1, "rgba(4, 3, 2, 0)");
+      context.fillStyle = southAO;
+      context.fillRect(minX, maxY - 24 * detail, width, 24 * detail);
+
+      var westAO = context.createLinearGradient(minX, 0, minX + 22 * detail, 0);
+      westAO.addColorStop(0, "rgba(4, 3, 2, 0.24)");
+      westAO.addColorStop(1, "rgba(4, 3, 2, 0)");
+      context.fillStyle = westAO;
+      context.fillRect(minX, minY, 22 * detail, height);
+
+      var eastAO = context.createLinearGradient(maxX, 0, maxX - 22 * detail, 0);
+      eastAO.addColorStop(0, "rgba(4, 3, 2, 0.24)");
+      eastAO.addColorStop(1, "rgba(4, 3, 2, 0)");
+      context.fillStyle = eastAO;
+      context.fillRect(maxX - 22 * detail, minY, 22 * detail, height);
+
+      var centerLight = context.createRadialGradient(
+        (minX + maxX) / 2, (minY + maxY) / 2, 0,
+        (minX + maxX) / 2, (minY + maxY) / 2, Math.max(width, height) * 0.38);
+      centerLight.addColorStop(0, "rgba(120, 104, 82, 0.07)");
+      centerLight.addColorStop(0.6, "rgba(110, 94, 74, 0.03)");
+      centerLight.addColorStop(1, "rgba(100, 86, 68, 0)");
+      context.fillStyle = centerLight;
+      context.fillRect(minX, minY, width, height);
+      context.restore();
+
+      // 2.5) 岸边侵蚀：在格子边缘外侧撒一圈不规则泥/灰，打散矩形的硬轮廓。
+      context.save();
+      waterCells.forEach(function (cell) {
+        var edges = [];
+        if (!isRiver(cell.column, cell.row - 1)) { edges.push([0, -1]); }
+        if (!isRiver(cell.column, cell.row + 1)) { edges.push([0, 1]); }
+        if (!isRiver(cell.column - 1, cell.row)) { edges.push([-1, 0]); }
+        if (!isRiver(cell.column + 1, cell.row)) { edges.push([1, 0]); }
+        edges.forEach(function (edge, edgeIndex) {
+          var blobCount = 2 + Math.floor(hash(cell.column + edgeIndex, cell.row - edgeIndex, 1011) * 3);
+          for (var blob = 0; blob < blobCount; blob += 1) {
+            var along = hash(cell.column * 7 + blob, cell.row * 5 - blob, 1012) * size;
+            var outward = 6 + hash(cell.column + blob, cell.row + blob, 1013) * 20;
+            var blobX = cell.x + (edge[0] === 0 ? along : (edge[0] > 0 ? size + outward : -outward));
+            var blobY = cell.y + (edge[1] === 0 ? along : (edge[1] > 0 ? size + outward : -outward));
+            var blobRadius = 10 + hash(cell.column - blob, cell.row + blob, 1014) * 16;
+            context.fillStyle = "rgba(40, 33, 27, 0.26)";
+            context.beginPath();
+            context.ellipse(blobX, blobY, blobRadius, blobRadius * 0.62, 0, 0, Math.PI * 2);
+            context.fill();
+            if (hash(cell.column + blob, cell.row - blob, 1015) > 0.55) {
+              context.fillStyle = "rgba(108, 96, 78, 0.08)";
+              context.beginPath();
+              context.ellipse(blobX - 1, blobY - 1, blobRadius * 0.7, blobRadius * 0.4, 0, 0, Math.PI * 2);
+              context.fill();
+            }
+          }
+        });
       });
       context.restore();
 
-      // Only the outside perimeter gets the recessed vertical bank.
+      // 3) 河岸：北岸是相机能看见的远岸，做成有沉积层/冲沟/水线的土坡；
+      //    南/东/西只做窄的侵蚀土坎，避免又变成一圈硬边框。
       context.save();
       context.lineJoin = "round";
+
+      // 3.1 南/东/西：内侧压一道近岸阴影，外侧只留 1px 土唇。
+      //    这样能看出“岸边有落差”，又不会像浅色土坡那样连成木框。
       waterCells.forEach(function (cell) {
-        var north = !isRiver(cell.column, cell.row - 1);
-        var east = !isRiver(cell.column + 1, cell.row);
-        var south = !isRiver(cell.column, cell.row + 1);
-        var west = !isRiver(cell.column - 1, cell.row);
-        var drawHorizontalBank = function (top) {
-          var edgeY = cell.y + (top ? 0 : size);
-          var direction = top ? -1 : 1;
-          var depth = 12 + Math.round(hash(cell.column * 7 + 1, cell.row * 5 + 2, top ? 991 : 997) * 7);
-          context.fillStyle = "#2b211c";
+        if (!isRiver(cell.column, cell.row + 1)) {
+          var southGrad = context.createLinearGradient(0, cell.y + size, 0, cell.y + size - 10 * detail);
+          southGrad.addColorStop(0, "rgba(4, 3, 2, 0.4)");
+          southGrad.addColorStop(0.55, "rgba(4, 3, 2, 0.16)");
+          southGrad.addColorStop(1, "rgba(4, 3, 2, 0)");
+          context.fillStyle = southGrad;
+          context.fillRect(cell.x, cell.y + size - 10 * detail, size, 10 * detail);
+          context.strokeStyle = "rgba(4, 3, 2, 0.18)";
+          context.lineWidth = 1.2 * detail;
           context.beginPath();
-          context.moveTo(cell.x, edgeY);
-          context.lineTo(cell.x + size, edgeY);
-          context.lineTo(cell.x + size, edgeY + direction * depth);
-          context.lineTo(cell.x, edgeY + direction * (depth - 3));
-          context.closePath();
-          context.fill();
-          context.strokeStyle = "#9b7653";
-          context.lineWidth = 3;
-          context.beginPath();
-          context.moveTo(cell.x, edgeY + direction * 2);
-          context.lineTo(cell.x + 14, edgeY + direction * 5);
-          context.lineTo(cell.x + 28, edgeY + direction * 3);
-          context.lineTo(cell.x + 44, edgeY + direction * 7);
-          context.lineTo(cell.x + size, edgeY + direction * 4);
+          for (var offsetS = 0; offsetS <= size; offsetS += 8) {
+            var worldXS = cell.x + offsetS;
+            var waveS = (Math.sin(worldXS * 0.11 + seed) * 1.4 +
+              Math.sin(worldXS * 0.041 + 1.2) * 2.4) * detail;
+            var innerYS = cell.y + size - 10 * detail + waveS;
+            if (offsetS === 0) { context.moveTo(worldXS, innerYS); }
+            else { context.lineTo(worldXS, innerYS); }
+          }
           context.stroke();
-        };
-        var drawVerticalBank = function (left) {
-          var edgeX = cell.x + (left ? 0 : size);
-          var direction = left ? -1 : 1;
-          var depth = 12 + Math.round(hash(cell.column * 3 + 4, cell.row * 9 + 3, left ? 1001 : 1007) * 7);
-          context.fillStyle = "#2b211c";
+          context.strokeStyle = "rgba(140, 120, 94, 0.12)";
+          context.lineWidth = 1;
           context.beginPath();
-          context.moveTo(edgeX, cell.y);
-          context.lineTo(edgeX, cell.y + size);
-          context.lineTo(edgeX + direction * depth, cell.y + size);
-          context.lineTo(edgeX + direction * (depth - 3), cell.y);
-          context.closePath();
-          context.fill();
-          context.strokeStyle = "#9b7653";
-          context.lineWidth = 3;
-          context.beginPath();
-          context.moveTo(edgeX + direction * 3, cell.y);
-          context.lineTo(edgeX + direction * 6, cell.y + 14);
-          context.lineTo(edgeX + direction * 3, cell.y + 30);
-          context.lineTo(edgeX + direction * 7, cell.y + 46);
-          context.lineTo(edgeX + direction * 4, cell.y + size);
+          context.moveTo(cell.x, cell.y + size + 1);
+          context.lineTo(cell.x + size, cell.y + size + 1);
           context.stroke();
+        }
+        if (!isRiver(cell.column - 1, cell.row)) {
+          var westGrad = context.createLinearGradient(cell.x, 0, cell.x + 8 * detail, 0);
+          westGrad.addColorStop(0, "rgba(4, 3, 2, 0.34)");
+          westGrad.addColorStop(1, "rgba(4, 3, 2, 0)");
+          context.fillStyle = westGrad;
+          context.fillRect(cell.x, cell.y, 8 * detail, size);
+          context.strokeStyle = "rgba(140, 120, 94, 0.1)";
+          context.lineWidth = 1;
+          context.beginPath();
+          context.moveTo(cell.x - 1, cell.y);
+          context.lineTo(cell.x - 1, cell.y + size);
+          context.stroke();
+        }
+        if (!isRiver(cell.column + 1, cell.row)) {
+          var eastGrad = context.createLinearGradient(cell.x + size, 0, cell.x + size - 8 * detail, 0);
+          eastGrad.addColorStop(0, "rgba(4, 3, 2, 0.34)");
+          eastGrad.addColorStop(1, "rgba(4, 3, 2, 0)");
+          context.fillStyle = eastGrad;
+          context.fillRect(cell.x + size - 8 * detail, cell.y, 8 * detail, size);
+          context.strokeStyle = "rgba(140, 120, 94, 0.1)";
+          context.lineWidth = 1;
+          context.beginPath();
+          context.moveTo(cell.x + size + 1, cell.y);
+          context.lineTo(cell.x + size + 1, cell.y + size);
+          context.stroke();
+        }
+      });
+
+      // 3.2 北岸：可见土坡 + 沉积层 + 冲沟 + 干水线 + 岸脚阴影。
+      waterCells.forEach(function (cell) {
+        if (isRiver(cell.column, cell.row - 1)) { return; }
+        var topPoints = [];
+        var bottomPoints = [];
+        var bandPoints = [[], [], []];
+        var maxDepth = 0;
+        for (var offset = 0; offset <= size; offset += 6) {
+          var worldX = cell.x + offset;
+          var faceDepth = (40 + (Math.sin(worldX * 0.032 + seed * 0.7) * 0.5 + 0.5) * 20) * detail;
+          var wave = (Math.sin(worldX * 0.11 + seed) * 2.2 +
+            Math.sin(worldX * 0.041 + 1.6) * 4.2 +
+            (hash(worldX, 0, 1017) - 0.5) * 2.4) * detail;
+          maxDepth = Math.max(maxDepth, faceDepth);
+          topPoints.push({ x: worldX, y: cell.y });
+          bottomPoints.push({ x: worldX, y: cell.y + faceDepth + wave });
+          for (var band = 0; band < 3; band += 1) {
+            var bandT = 0.28 + band * 0.22;
+            bandPoints[band].push({
+              x: worldX,
+              y: cell.y + (faceDepth + wave) * bandT + Math.sin(worldX * 0.09 + band * 1.7) * 1.6 * detail
+            });
+          }
+        }
+        var traceBank = function () {
+          context.beginPath();
+          context.moveTo(topPoints[0].x, topPoints[0].y);
+          topPoints.forEach(function (point) { context.lineTo(point.x, point.y); });
+          for (var pointIndex = bottomPoints.length - 1; pointIndex >= 0; pointIndex -= 1) {
+            context.lineTo(bottomPoints[pointIndex].x, bottomPoints[pointIndex].y);
+          }
+          context.closePath();
         };
-        if (north) { drawHorizontalBank(true); }
-        if (east) { drawVerticalBank(false); }
-        if (south) { drawHorizontalBank(false); }
-        if (west) { drawVerticalBank(true); }
+        var bankGradient = context.createLinearGradient(0, cell.y, 0, cell.y + maxDepth + 8 * detail);
+        bankGradient.addColorStop(0, "#6a5945");
+        bankGradient.addColorStop(0.08, "#4a3b2d");
+        bankGradient.addColorStop(0.45, "#241c16");
+        bankGradient.addColorStop(1, "#0f0b08");
+        context.fillStyle = bankGradient;
+        traceBank();
+        context.fill();
+
+        // 沉积层/冲沟/水线/碎石都裁在岸坡里。
+        context.save();
+        traceBank();
+        context.clip();
+        var bandColors = ["rgba(170, 148, 112, 0.14)", "rgba(96, 76, 54, 0.18)", "rgba(40, 30, 22, 0.22)"];
+        for (var bandIndex = 0; bandIndex < 3; bandIndex += 1) {
+          context.strokeStyle = bandColors[bandIndex];
+          context.lineWidth = (2 + bandIndex) * detail;
+          context.beginPath();
+          bandPoints[bandIndex].forEach(function (point, pointIndex) {
+            if (pointIndex === 0) { context.moveTo(point.x, point.y); }
+            else { context.lineTo(point.x, point.y); }
+          });
+          context.stroke();
+        }
+        for (var rill = 0; rill < 4; rill += 1) {
+          var startX = cell.x + 6 + hash(cell.column, cell.row * 7 + rill, 1018) * (size - 12);
+          var drift = (hash(cell.column + rill, cell.row, 1019) - 0.5) * 10 * detail;
+          context.strokeStyle = "rgba(8, 6, 5, 0.26)";
+          context.lineWidth = 1 + hash(cell.column, cell.row + rill, 1020) * 1.2;
+          context.beginPath();
+          context.moveTo(startX, cell.y + 1);
+          context.quadraticCurveTo(startX + drift * 0.4, cell.y + maxDepth * 0.5, startX + drift, cell.y + maxDepth * 0.95);
+          context.stroke();
+          context.strokeStyle = "rgba(150, 130, 100, 0.09)";
+          context.lineWidth = 0.7;
+          context.beginPath();
+          context.moveTo(startX + 0.8, cell.y + 1);
+          context.quadraticCurveTo(startX + drift * 0.4 + 0.8, cell.y + maxDepth * 0.5, startX + drift + 0.8, cell.y + maxDepth * 0.95);
+          context.stroke();
+        }
+        context.strokeStyle = "rgba(178, 168, 148, 0.11)";
+        context.lineWidth = 1.2 * detail;
+        context.beginPath();
+        bandPoints[1].forEach(function (point, pointIndex) {
+          var lineY = point.y - 1.5 * detail;
+          if (pointIndex === 0) { context.moveTo(point.x, lineY); }
+          else { context.lineTo(point.x, lineY); }
+        });
+        context.stroke();
+        for (var stone = 0; stone < 4; stone += 1) {
+          var stoneX = cell.x + 8 + hash(cell.column, cell.row * 11 + stone, 1021) * (size - 16);
+          var stoneT = 0.3 + hash(cell.column + stone, cell.row, 1022) * 0.55;
+          var stoneY = cell.y + maxDepth * stoneT;
+          var stoneR = 1.4 + hash(cell.column - stone, cell.row + stone, 1023) * 2.6;
+          context.fillStyle = "rgba(12, 9, 7, 0.34)";
+          context.beginPath();
+          context.ellipse(stoneX + 0.6, stoneY + 0.7, stoneR, stoneR * 0.6, 0, 0, Math.PI * 2);
+          context.fill();
+          context.fillStyle = "rgba(140, 124, 100, 0.32)";
+          context.beginPath();
+          context.ellipse(stoneX, stoneY, stoneR, stoneR * 0.55, 0, 0, Math.PI * 2);
+          context.fill();
+        }
+        // 岸脚暗带：土坡底和河床地面之间有一道更深的湿泥。
+        context.strokeStyle = "rgba(4, 3, 2, 0.22)";
+        context.lineWidth = 6 * detail;
+        context.beginPath();
+        bottomPoints.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { context.moveTo(point.x, point.y); }
+          else { context.lineTo(point.x, point.y); }
+        });
+        context.stroke();
+        context.restore();
+
+        // 岸顶：地面侧的薄阴影 + 极淡的受光边 + 几根枯草，打散直线。
+        context.fillStyle = "rgba(8, 6, 5, 0.16)";
+        context.fillRect(cell.x, cell.y - 2 * detail, size, 2 * detail);
+        context.strokeStyle = "rgba(140, 120, 94, 0.14)";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(cell.x, cell.y + 0.5);
+        context.lineTo(cell.x + size, cell.y + 0.5);
+        context.stroke();
+
+        // 岸顶不规则的地面唇：用荒地同材质盖住直线岸顶，下缘做成波浪，
+        // 读成被水冲塌的土唇，而不是一条笔直的亮边。
+        var lipPoints = [];
+        for (var lipOffset = 0; lipOffset <= size; lipOffset += 6) {
+          var lipX = cell.x + lipOffset;
+          var lipWave = (Math.sin(lipX * 0.09 + seed * 1.3) * 1.4 +
+            Math.sin(lipX * 0.033 + 2.1) * 2.2 +
+            (hash(lipX, cell.row, 1038) - 0.5) * 1.4) * detail;
+          lipPoints.push({ x: lipX, y: cell.y + 1.5 * detail + lipWave });
+        }
+        context.save();
+        context.beginPath();
+        context.moveTo(cell.x, cell.y - 3 * detail);
+        context.lineTo(cell.x + size, cell.y - 3 * detail);
+        for (var lipIndex = lipPoints.length - 1; lipIndex >= 0; lipIndex -= 1) {
+          context.lineTo(lipPoints[lipIndex].x, lipPoints[lipIndex].y);
+        }
+        context.closePath();
+        context.clip();
+        context.fillStyle = groundPattern || "#4a3b2d";
+        context.fillRect(cell.x, cell.y - 4 * detail, size, 10 * detail);
+        context.restore();
+        context.strokeStyle = "rgba(8, 6, 5, 0.24)";
+        context.lineWidth = 1.2 * detail;
+        context.beginPath();
+        lipPoints.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { context.moveTo(point.x, point.y); }
+          else { context.lineTo(point.x, point.y); }
+        });
+        context.stroke();
+
+        for (var tuft = 0; tuft < 2; tuft += 1) {
+          var tuftX = cell.x + 6 + hash(cell.column, cell.row * 13 + tuft, 1028) * (size - 12);
+          var tuftHeight = 4 + hash(cell.column + tuft, cell.row, 1029) * 6;
+          context.strokeStyle = "rgba(92, 78, 58, 0.42)";
+          context.lineWidth = 0.9;
+          context.lineCap = "round";
+          context.beginPath();
+          context.moveTo(tuftX, cell.y + 1);
+          context.quadraticCurveTo(tuftX + 2, cell.y - tuftHeight * 0.5, tuftX + 3, cell.y - tuftHeight);
+          context.stroke();
+        }
+
+        // 岸顶碎土：沿直线撒几块小土块，打断笔直的岸线。
+        for (var clod = 0; clod < 5; clod += 1) {
+          var clodX = cell.x + 4 + hash(cell.column * 19 + clod, cell.row, 1030) * (size - 8);
+          var clodY = cell.y + (hash(cell.column + clod, cell.row + clod, 1031) - 0.5) * 3 * detail;
+          var clodRadius = 1.5 + hash(cell.column - clod, cell.row + clod, 1032) * 3;
+          context.fillStyle = "rgba(10, 8, 6, 0.3)";
+          context.beginPath();
+          context.ellipse(clodX + 0.6, clodY + 0.7, clodRadius, clodRadius * 0.6, 0, 0, Math.PI * 2);
+          context.fill();
+          context.fillStyle = hash(cell.column + clod, cell.row - clod, 1033) > 0.5
+            ? "rgba(122, 104, 82, 0.5)" : "rgba(82, 70, 54, 0.5)";
+          context.beginPath();
+          context.ellipse(clodX, clodY, clodRadius, clodRadius * 0.55, 0, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        // 岸脚碎石：让土坡底边和河床地面之间有过渡，不是一条硬切线。
+        for (var gravel = 0; gravel < 3; gravel += 1) {
+          var gravelIndex = Math.floor(hash(cell.column * 23 + gravel, cell.row, 1034) * bottomPoints.length);
+          var gravelBase = bottomPoints[gravelIndex] || bottomPoints[0];
+          var gravelX = gravelBase.x + (hash(cell.column + gravel, cell.row + gravel, 1035) - 0.5) * 8;
+          var gravelY = gravelBase.y + 1 + hash(cell.column - gravel, cell.row + gravel, 1036) * 4 * detail;
+          var gravelRadius = 0.9 + hash(cell.column + gravel, cell.row - gravel, 1037) * 2;
+          context.fillStyle = "rgba(10, 8, 6, 0.28)";
+          context.beginPath();
+          context.ellipse(gravelX + 0.5, gravelY + 0.6, gravelRadius, gravelRadius * 0.6, 0, 0, Math.PI * 2);
+          context.fill();
+          context.fillStyle = "rgba(132, 116, 94, 0.3)";
+          context.beginPath();
+          context.ellipse(gravelX, gravelY, gravelRadius, gravelRadius * 0.55, 0, 0, Math.PI * 2);
+          context.fill();
+        }
+
+        // 岸脚阴影：沿不规则底边压两条软边。
+        context.strokeStyle = "rgba(6, 5, 4, 0.26)";
+        context.lineWidth = 10 * detail;
+        context.beginPath();
+        bottomPoints.forEach(function (point, pointIndex) {
+          if (pointIndex === 0) { context.moveTo(point.x, point.y); }
+          else { context.lineTo(point.x, point.y); }
+        });
+        context.stroke();
+        context.strokeStyle = "rgba(6, 5, 4, 0.14)";
+        context.lineWidth = 20 * detail;
+        context.stroke();
       });
       context.restore();
     },
@@ -928,12 +1528,12 @@
 
     decorationSpriteCache: {},
 
-    drawDecorations: function (context, worldMap, bounds) {
+    drawDecorations: function (context, worldMap, bounds, billboard) {
       var self = this;
       (worldMap.decorations || []).forEach(function (decoration) {
         if (bounds && (decoration.x < bounds.left - 48 || decoration.x > bounds.right + 48 ||
             decoration.y < bounds.top - 48 || decoration.y > bounds.bottom + 48)) { return; }
-        self.drawDecoration(context, decoration, worldMap, false);
+        self.drawDecoration(context, decoration, worldMap, Boolean(billboard));
       });
     },
 
@@ -1198,6 +1798,13 @@
       var size = this.tileSize;
       context.save();
       if (worldMap && worldMap.isBossMap && ["#", "B", "I"].indexOf(obstacle.kind) !== -1) {
+        // BOSS 图不再画平面栅栏：和普通/挑战/无尽一样走 battlefield 的 2.5D 墙体
+        // （顶面 + 朝南立面 + 墙脚枯根 + 接地投影）。battlefield 未就绪时保留旧画法兜底。
+        if (TankGame.Battlefield && TankGame.Battlefield.ready && TankGame.Battlefield.drawObstacle) {
+          context.restore();
+          TankGame.Battlefield.drawObstacle(context, obstacle, worldMap);
+          return;
+        }
         context.restore();
         this.drawBossFence(context, obstacle, obstacle.kind === "B");
         return;

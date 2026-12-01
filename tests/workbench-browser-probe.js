@@ -85,7 +85,7 @@
 
   await click('[data-action="camOverview"]');
   await wait(1400);
-  check(Math.abs(info().target[2] - 82) < 2, 'overview camera did not target the corridor');
+  check(Math.abs(info().target[2] - 116) < 2, 'overview camera did not target the corridor');
   await click('[data-action="camPlayer"]');
   await wait(900);
   check(Math.abs(info().target[2] - 8) < 2, 'player camera did not target the tank');

@@ -7,12 +7,25 @@ import { smokeColumn, smokeTexture } from './level-scene.mjs';
 // Win/lose is still decided by transitionRun in js/mode/campaign.mjs — the simulation only
 // emits the four events that state machine understands.
 //
-// Aiming model (2026-11-22, third pass):
-// - The gun points where the HULL points. There is no crosshair auto-aim and the turret does
-//   not rotate on its own: you aim by driving (A/D) and by elevating the barrel (Q/E or the
-//   wheel). The mouse only moves the camera.
-// - Every shell is a real projectile: fixed muzzle velocity, gravity 9.8, no exceptions.
-//   Range therefore comes from the launch angle, and the arc is the point of the mechanic.
+// Aiming model (2026-11-23, fifth pass). Fourth pass put the reticle on a ground point that
+// the camera did not look along, so the crosshair wandered over the screen and the vertical
+// axis doubled as a range dial. That reads as "too sensitive" and, worse, the cursor
+// fallback could put the aim point *behind* the hull, where the turret snapped 180° — the
+// "mouse sometimes moves backwards" report.
+//
+// This pass is the conventional third-person tank camera:
+//
+// - The crosshair is the centre of the screen. The camera looks along the gun heading and
+//   pitches to the aim distance, so the centre pixel is always the aim point.
+// - Mouse X rotates the heading (`aimYaw`, world space); mouse Y walks the aim distance on a
+//   log scale with an acceleration curve (slow = fine, fast flick = travel). Zoom is FOV-free
+//   orbit distance and never changes the shot.
+// - A/D turn the hull and add the same delta to `aimYaw`: the view is attached to the tank,
+//   so driving stays readable, but the mouse always owns the heading directly.
+// - The turret slews onto `aimYaw` at `turretSpeed` and the gunner solves the launch
+//   elevation for the aim distance, exactly like the enemy AI does. The impact ring shows
+//   the true landing point while the turret is still catching up.
+// - Every shell is still a real projectile: fixed muzzle velocity, gravity 9.8.
 
 export const COMBAT = Object.freeze({
   tick: 1 / 60,
@@ -21,18 +34,50 @@ export const COMBAT = Object.freeze({
   aimPlaneY: 1.2,
   maxProjectiles: 48,
   tankHalf: [2, 1.3, 4.4],
-  baseHalf: [17, 3, 11],
-  // Barrel elevation control. Holding Q/E runs the gun at 0.30 rad/s (17 deg/s); one wheel
-  // notch is 0.01 rad (0.57 deg). Per-weapon limits live in PROJECTILES.
+  baseHalf: [23, 3, 11],
+  // Reticle range band. The distance itself always comes from the ray under the reticle, so
+  // there is no dial to get out of sync with the shot.
+  aim: Object.freeze({ min: 12, max: 235, fallback: 45, height: .3 }),
+  // Enemies engage on sight, not on a scripted trigger line: a tank 60 m away that just
+  // stands there is the single most "not a real game" thing in the level.
+  engage: Object.freeze({ range: 100, sightHeight: 2.2 }),
+  // Movement intent. Enemies used to drive straight at the player and let the collision
+  // resolver slide them along a berm, which read as "the AI is stuck on the wall". They now
+  // probe a heading, steer around cover, push forward when the sight line is lost, and back
+  // off if the player closes inside `holdNear`.
+  enemy: Object.freeze({ holdFar: 26, holdNear: 14, advance: .55, push: .7, reverse: .45, probe: 9, stuckTime: .8, backoff: .7 }),
+  // Kept for the weapon clamp and for tests: per-weapon limits live in PROJECTILES.
   elevation: Object.freeze({ speed: .3, step: .01, min: -.06, max: 1.2 }),
-  arenaX: 17.4,
-  arenaZ: [-2, 178],
+  arenaX: 31.4,
+  arenaZ: [-2, 236],
   pickup: Object.freeze({ heal: .28, radius: 3.4, life: 26 }),
   strike: Object.freeze({ cooldown: 18, shells: 5, spread: 8, radius: 5.5, damage: 30, first: .8, gap: .34 }),
   camera: Object.freeze({
-    distance: 13.2, height: 6.1, lookAhead: 14, lookHeight: 2,
-    yawLambda: 6.5, positionLambda: 10, targetLambda: 12, entryTime: .6,
-    sensitivity: .0026, pitchRange: [-.35, .45], pitchHeight: 9, shakeDecay: 7
+    // Orbit distance in metres behind the hull; the height is a fixed fraction of it, so the
+    // tank keeps the same screen size across the zoom ladder. One wheel notch (or Q/E) steps
+    // one rung. 55° vertical FOV is what makes a 3.9 m-wide hull read as a vehicle instead of
+    // a wall — the old 42° frame put the tank across a third of the screen.
+    zoom: [26, 21, 17, 14], zoomDefault: 1, heightRatio: .33,
+    yawLambda: 26, positionLambda: 14, pitchLambda: 12, entryTime: .6,
+    // 0.0012 rad/px ≈ one screen width (1400 px) = 96°, i.e. roughly 1:1 with the 55° vertical
+    // / ~85° horizontal frame. The previous 0.0024 was twice that and read as twitchy.
+    sensitivity: .0012, shakeDecay: 7
+  }),
+  // Aiming and camera contract (2026-12-01). The camera rides the gun heading: mouse X turns
+  // the gun in world space, mouse Y tilts the view, and A/D turns only the hull — the turret
+  // counter-rotates at its own traverse speed, so the gun stays on its target while the tank
+  // steers and the view never swings on its own.
+  //
+  // The fifth pass added the hull turn to `aimYaw` as well, which welded the turret to the hull
+  // (the error it chased never changed) and dragged the camera around with every steer. That
+  // coupling is deliberately gone: it was the whole "driving makes aiming impossible" report.
+  control: Object.freeze({
+    // Absolute camera pitch band (radians). The lower edge looks steeply down at the hull, the
+    // upper edge a little above the horizon.
+    pitch: [-1, .16],
+    pitchPerPixel: .0011,
+    // A tap that lands just before the gun is loaded still fires, instead of being swallowed.
+    fireBuffer: .14
   })
 });
 
@@ -65,6 +110,19 @@ export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambd
   const error = wrap(target - current);
   return wrap(current + error * (1 - Math.exp(-lambda * Math.max(0, dt))));
 }
+// Camera pitch that puts the centre pixel on the ground `range` metres ahead of the hull, for
+// an orbit camera `distance` behind and `heightRatio` above it. The free-look models start
+// here and then walk the pitch with the mouse.
+export function defaultLookPitch(distance, range = COMBAT.aim.fallback) {
+  const height = distance * COMBAT.camera.heightRatio;
+  return -Math.atan2(height, Math.max(1, distance + range));
+}
+// Clamp a free-look camera pitch into the band the model allows. Exported so tests can assert
+// the band without constructing a browser camera.
+export function clampLookPitch(value) {
+  const [low, high] = COMBAT.control.pitch;
+  return clamp(Number.isFinite(value) ? value : low, low, high);
+}
 // Enemies aim themselves: solve the angle that lands on the player, then let the sim apply
 // the same gravity every shell gets.
 export function solveShot(weapon, origin, point) {
@@ -90,6 +148,26 @@ function insideBase(point, unit, radius) {
     && Math.abs(point.z - unit.position.z) <= unit.half[2] + radius
     && point.y >= unit.position.y - unit.half[1] - radius
     && point.y <= unit.position.y + unit.half[1] + radius;
+}
+// Ray vs a yawed box (slab test in the box's own frame). The reticle raycast uses it so a
+// cursor aimed at a tank reports the distance to that tank instead of the ground behind it.
+export function rayBoxT(origin, direction, center, half, yaw = 0) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  const ox = (origin.x - center.x) * cos - (origin.z - center.z) * sin;
+  const oz = (origin.x - center.x) * sin + (origin.z - center.z) * cos;
+  const dx = direction.x * cos - direction.z * sin;
+  const dz = direction.x * sin + direction.z * cos;
+  let near = 0, far = Infinity;
+  const axes = [[ox, dx, half[0]], [origin.y - center.y, direction.y, half[1]], [oz, dz, half[2]]];
+  for (const [offset, slope, extent] of axes) {
+    if (Math.abs(slope) < 1e-6) { if (Math.abs(offset) > extent) return null; continue; }
+    let t1 = (-extent - offset) / slope, t2 = (extent - offset) / slope;
+    if (t1 > t2) { const swap = t1; t1 = t2; t2 = swap; }
+    if (t1 > near) near = t1;
+    if (t2 < far) far = t2;
+    if (near > far) return null;
+  }
+  return near;
 }
 // The barrel is 3.5 m out from the turret ring and rises with elevation, so the shell has
 // to leave from the visible muzzle instead of a fixed height inside the hull.
@@ -117,13 +195,13 @@ export function traceShot(hitTest, { origin, angle, pitch, speed, weapon, team, 
   const horizontal = Math.cos(pitch) * speed;
   let vx = Math.sin(angle) * horizontal, vy = Math.sin(pitch) * speed, vz = Math.cos(angle) * horizontal;
   const gravity = weapon.gravity;
-  const step = .04;
+  const step = .02;
   let x = origin.x, y = origin.y, z = origin.z;
   for (let time = 0; time < maxTime; time += step) {
     vy -= gravity * step;
     x += vx * step; y += vy * step; z += vz * step;
     if (y <= COMBAT.groundY) return { x, y: 0, z, kind: 'ground' };
-    if (Math.abs(x) > 60 || z < -20 || z > 210) return { x, y, z, kind: 'air' };
+    if (Math.abs(x) > 120 || z < -30 || z > 280) return { x, y, z, kind: 'air' };
     const hit = hitTest({ position: { x, y, z }, team });
     if (hit) return { x, y, z, kind: hit.kind, unit: hit.unit || null, cover: hit.cover || null };
   }
@@ -148,7 +226,7 @@ export class CombatSim {
     this.player = {
       id: 'player', levelId: null, team: 'player', kind: 'tank',
       position: { x: run.level.playerSpawn[0], y: 0, z: run.level.playerSpawn[2] },
-      yaw: 0, turretYaw: 0, pitch: 0, pitchTarget: 0,
+      yaw: 0, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, aimHeight: COMBAT.aim.height, pitch: 0, pitchTarget: 0, fireBuffer: 0,
       health: stats.maxHealth, maxHealth: stats.maxHealth, defense: stats.defense,
       attack: stats.attack, fireRate: stats.fireRate, moveSpeed: stats.moveSpeed, turnSpeed: stats.turnSpeed,
       turretSpeed: stats.turretSpeed ?? null, weapon: weaponFrom(stats),
@@ -160,11 +238,13 @@ export class CombatSim {
       return {
         id: enemy.id, levelId: enemy.id, team: 'enemy', kind: 'tank',
         position: { x: enemy.position[0], y: 0, z: enemy.position[2] },
-        yaw: Math.PI, turretYaw: 0, pitch: 0, pitchTarget: 0,
+        yaw: Math.PI, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, pitch: 0, pitchTarget: 0,
         health: enemyStats.maxHealth, maxHealth: enemyStats.maxHealth, defense: enemyStats.defense,
         attack: enemyStats.attack, fireRate: enemyStats.fireRate, moveSpeed: enemyStats.moveSpeed,
         turnSpeed: enemyStats.turnSpeed, turretSpeed: null, weapon: weaponFrom(enemyStats),
-        reload: 0, alive: true, speed: 0, engaged: false,
+        // A tank that opens fire the instant it is spotted gives the player no time to react
+        // now that engagement is sight-based rather than a scripted line.
+        reload: 1.2 + this.random() * 1.4, alive: true, speed: 0, engaged: false,
         behavior: enemy.behavior, triggerZ: enemy.triggerZ, half: COMBAT.tankHalf
       };
     });
@@ -177,7 +257,8 @@ export class CombatSim {
     };
     this.units = [this.player, ...this.enemies, this.base];
     this.cover = (run.level.map?.cover || []).filter(entry => entry.solid !== false).map(entry => {
-      const health = entry.explosive ? 40 : entry.kind === 'sandbag' ? 80 : entry.kind === 'crate' ? 55 : entry.kind === 'wreck' ? 130 : Infinity;
+      const health = entry.explosive ? 40 : entry.kind === 'sandbag' ? 80 : entry.kind === 'crate' ? 55
+        : entry.kind === 'wreck' ? 130 : entry.kind === 'wall' ? 240 : Infinity;
       return {
         id: entry.id, kind: entry.kind, x: entry.position[0], z: entry.position[2],
         half: [entry.size[0] / 2, entry.size[1] / 2, entry.size[2] / 2],
@@ -186,6 +267,10 @@ export class CombatSim {
       };
     });
     this.zones = run.level.map?.zones || [];
+    // Arena bounds come from the map plan, so widening the corridor never leaves an invisible
+    // wall in the middle of the field.
+    const halfWidth = (run.level.map?.width || 64) / 2;
+    this.limits = { x: Math.max(8, halfWidth - 1.2), z: [COMBAT.arenaZ[0], COMBAT.arenaZ[1]] };
     // Where the barrel is pointing right now. The HUD range, the impact ring and the barrage
     // all read this, so they can never disagree with the gun.
     this.playerAim = { x: this.player.position.x, y: 0, z: this.player.position.z + 40, kind: 'ground' };
@@ -244,17 +329,87 @@ export class CombatSim {
     }
     return points;
   }
-  // One wheel notch = one fixed elevation step. Called straight from the event handler so a
-  // fast wheel is not multiplied by the fixed-step catch-up loop.
-  nudgeElevation(step) {
+  // ---------------------------------------------------------------- aim
+  // Mouse X (pointer locked): rotate the gun heading in WORLD space. In `gun` / `hull` nothing
+  // here is relative to the hull, so a mouse move can never be undone by a hull turn, and
+  // there is no wrap boundary to fall through (the turret takes the short way round itself).
+  turnAim(delta) {
     const player = this.player;
-    if (!player.alive) return;
-    const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
-    player.pitchTarget = clamp(player.pitchTarget + step, limits[0], limits[1]);
+    if (!player.alive || !Number.isFinite(delta)) return;
+    player.aimYaw = wrap(player.aimYaw + delta);
+  }
+  // Update only the range and height of the reticle. The heading stays with the mouse, so a
+  // solved range can never spin the turret.
+  setAimPoint(distance, height = COMBAT.aim.height) {
+    if (Number.isFinite(distance)) this.player.aimDistance = clamp(distance, COMBAT.aim.min, COMBAT.aim.max);
+    this.player.aimHeight = clamp(Number.isFinite(height) ? height : COMBAT.aim.height, 0, 9);
+  }
+  // Point the gun along a world heading at a range. The cursor fallback uses the RAY heading,
+  // not the heading to the hit point: the camera sits 21 m behind the hull, so a cursor near
+  // the bottom of the screen hits the ground *behind* the tank, and deriving the yaw from
+  // that point made the turret spin 180° — the reported "mouse moves backwards".
+  aimAlong(yaw, distance, height = COMBAT.aim.height) {
+    const player = this.player;
+    if (!player.alive || !Number.isFinite(yaw)) return;
+    player.aimYaw = wrap(yaw);
+    if (Number.isFinite(distance)) player.aimDistance = clamp(distance, COMBAT.aim.min, COMBAT.aim.max);
+    player.aimHeight = clamp(Number.isFinite(height) ? height : COMBAT.aim.height, 0, 9);
+  }
+  // Convenience for tests and the dev console: aim at a world point.
+  aimAt(x, z, y = COMBAT.aim.height) {
+    const player = this.player;
+    if (!player.alive || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    this.aimAlong(Math.atan2(x - player.position.x, z - player.position.z), Math.hypot(x - player.position.x, z - player.position.z), y);
+  }
+  recenter() { this.player.aimYaw = this.player.yaw; }
+  // Where does an aim ray meet the world? Ground, tanks, the base and solid cover all count,
+  // so the reticle distance is the distance to the thing under the crosshair.
+  aimPointAt(origin, direction, maxDistance = COMBAT.aim.max * 1.6) {
+    let nearest = null;
+    const consider = t => { if (t !== null && t > 0 && t < maxDistance && (nearest === null || t < nearest)) nearest = t; };
+    if (direction.y < -1e-4) consider((0 - origin.y) / direction.y);
+    for (const unit of this.units) {
+      // Never aim at your own hull: the camera sits behind it, so a low cursor would otherwise
+      // "hit" the tank it is attached to and aim at point-blank range.
+      if (!unit.alive || unit === this.player) continue;
+      const center = unit.kind === 'base'
+        ? { x: unit.position.x, y: unit.position.y, z: unit.position.z }
+        : { x: unit.position.x, y: unit.half[1], z: unit.position.z };
+      consider(rayBoxT(origin, direction, center, unit.half, unit.kind === 'base' ? 0 : unit.yaw));
+    }
+    for (const cover of this.cover) {
+      if (!cover.alive) continue;
+      consider(rayBoxT(origin, direction, { x: cover.x, y: cover.top - cover.half[1], z: cover.z }, cover.half));
+    }
+    const distance = Math.min(nearest ?? maxDistance, maxDistance);
+    // Nothing hit: the ray is pointing at the sky, so report ground level and let the caller
+    // fall back to the default aim height.
+    return {
+      x: origin.x + direction.x * distance,
+      y: nearest === null ? 0 : Math.max(0, origin.y + direction.y * distance),
+      z: origin.z + direction.z * distance,
+      distance, hit: nearest !== null
+    };
+  }
+  // Elevation that lands the shell on flat ground `aimDistance` away. Two iterations because
+  // the muzzle rises with the elevation it is solving for.
+  solveAimPitch() {
+    const player = this.player;
+    const limits = player.weapon?.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
+    if (!player.weapon) return 0;
+    // The reticle is measured from the hull centre; the ballistics run from the muzzle 3.5 m
+    // further out, so the solve works on the remaining distance.
+    const reach = Math.max(1, player.aimDistance - 3.5);
+    let pitch = clamp(player.pitchTarget, limits[0], limits[1]);
+    for (let pass = 0; pass < 2; pass++) {
+      const muzzle = muzzleOf(player, pitch);
+      pitch = clamp(solveLaunchPitch(reach, player.weapon.launchSpeed, player.weapon.gravity, player.aimHeight - muzzle.y), limits[0], limits[1]);
+    }
+    return pitch;
   }
   moveUnit(unit, dx, dz) {
-    let x = clamp(unit.position.x + dx, -COMBAT.arenaX, COMBAT.arenaX);
-    let z = clamp(unit.position.z + dz, COMBAT.arenaZ[0], COMBAT.arenaZ[1]);
+    let x = clamp(unit.position.x + dx, -this.limits.x, this.limits.x);
+    let z = clamp(unit.position.z + dz, this.limits.z[0], this.limits.z[1]);
     const radius = unit.half[0];
     for (let pass = 0; pass < 2; pass++) {
       for (const cover of this.cover) {
@@ -274,8 +429,47 @@ export class CombatSim {
         }
       }
     }
-    unit.position.x = clamp(x, -COMBAT.arenaX, COMBAT.arenaX);
-    unit.position.z = clamp(z, COMBAT.arenaZ[0], COMBAT.arenaZ[1]);
+    unit.position.x = clamp(x, -this.limits.x, this.limits.x);
+    unit.position.z = clamp(z, this.limits.z[0], this.limits.z[1]);
+  }
+  // Clearance from a point to the nearest solid footprint, minus the tank radius. Negative
+  // means the probe point is inside cover (or outside the arena).
+  clearanceAt(x, z, radius = 0) {
+    let best = Math.min(this.limits.x - Math.abs(x) - radius, z - this.limits.z[0] - radius, this.limits.z[1] - z - radius);
+    for (const cover of this.cover) {
+      if (!cover.alive) continue;
+      const px = Math.max(Math.abs(x - cover.x) - cover.half[0], 0);
+      const pz = Math.max(Math.abs(z - cover.z) - cover.half[2], 0);
+      best = Math.min(best, Math.hypot(px, pz) - radius);
+    }
+    return best;
+  }
+  // Is the first `probe` metres along `angle` clear of cover for this hull? Three samples, so
+  // a thin wall cannot slip between two probe points.
+  pathClear(unit, angle, probe) {
+    const radius = unit.half[0] + .35;
+    for (const reach of [probe * .35, probe * .7, probe]) {
+      if (this.clearanceAt(unit.position.x + Math.sin(angle) * reach, unit.position.z + Math.cos(angle) * reach, radius) < .2) return false;
+    }
+    return true;
+  }
+  // Pick a heading that gets the tank past cover. Driving straight at the player and letting
+  // the collision resolver push back is a stable dead end (head-on at a wall the push is
+  // exactly opposite the throttle), which is why enemies used to grind against a berm forever.
+  // When the direct line is blocked, hold a 72° detour to one side: the forward component is
+  // small enough that the resolver only cancels it, while the lateral component slides the hull
+  // along the face until the corner clears. The side is chosen once per obstacle by probing
+  // 8 m to either side, and flipped if the tank still makes no progress.
+  steerAround(unit, desired, probe = COMBAT.enemy.probe) {
+    if (this.pathClear(unit, desired, probe)) { unit.detourSign = 0; return desired; }
+    if (!unit.detourSign) {
+      const radius = unit.half[0] + .35;
+      const room = sign => this.clearanceAt(
+        unit.position.x + Math.sin(desired + sign * 1.25) * 8,
+        unit.position.z + Math.cos(desired + sign * 1.25) * 8, radius);
+      unit.detourSign = room(1) >= room(-1) ? 1 : -1;
+    }
+    return desired + unit.detourSign * 1.25;
   }
   updatePlayer(dt, input) {
     const player = this.player;
@@ -289,47 +483,106 @@ export class CombatSim {
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
     const limit = player.turnSpeed * factor * dt;
-    // The hull is turned by A/D and by nothing else. The camera heading is not an input: the
-    // mouse only moves the view, so turning the view never drags the tank around.
-    const turn = steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
-    player.yaw = wrap(player.yaw + clamp(turn, -limit, limit));
+    // The hull is turned by A/D and by nothing else. `aimYaw` stays in world space, so the
+    // turret has to counter-rotate: steering never drags the gun or the view off its target.
+    const turn = clamp(steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip), -limit, limit);
+    player.yaw = wrap(player.yaw + turn);
     this.moveUnit(player, Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt);
-    // Barrel elevation is the whole aiming mechanic: the shell is a projectile, so range is
-    // bought with angle. Holding Q/E runs the gun; the wheel gives a single notch.
+    // The turret chases the world heading at its own traverse speed; a hull without a turret
+    // keeps the gun welded forward.
+    if (player.turretSpeed) {
+      const rate = player.turretSpeed * dt;
+      player.turretYaw = wrap(player.turretYaw + clamp(wrap(player.aimYaw - player.yaw - player.turretYaw), -rate, rate));
+    } else player.turretYaw = 0;
+    // Elevation is solved, not dialled: the gunner puts the shell where the reticle is.
     const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
-    const rate = clamp(input.elevate || 0, -1, 1) * COMBAT.elevation.speed * dt;
-    if (rate) player.pitchTarget = clamp(player.pitchTarget + rate, limits[0], limits[1]);
+    player.pitchTarget = this.solveAimPitch();
     player.pitch = damp(player.pitch, clamp(player.pitchTarget, limits[0], limits[1]), 9, dt);
     player.reload = Math.max(0, player.reload - dt);
-    if (input.fire && player.reload <= 0) {
-      // Fire along the barrel as it is actually drawn, not along a solved aim line.
-      this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw, player.pitch);
+    // A tap that lands a fraction of a second before the gun is loaded still counts: the click
+    // is buffered for `fireBuffer` seconds instead of being swallowed by the reload timer.
+    if (input.firePressed) player.fireBuffer = COMBAT.control.fireBuffer;
+    if (player.fireBuffer > 0) player.fireBuffer = Math.max(0, player.fireBuffer - dt);
+    if ((input.fire || player.fireBuffer > 0) && player.reload <= 0) {
+      // Fire along the barrel as it is actually drawn, turret included.
+      this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw + player.turretYaw, player.pitch);
       player.reload = 1 / Math.max(player.fireRate, .2);
+      player.fireBuffer = 0;
       this.shots++;
     }
     this.refreshAim();
   }
+  // Does a tall enough obstacle stand between two points? Used for the "engage on sight"
+  // rule; low sandbags do not block a 2.9 m tank's optics.
+  hasLineOfSight(from, to) {
+    const x0 = from.position.x, z0 = from.position.z, x1 = to.position.x, z1 = to.position.z;
+    const dx = x1 - x0, dz = z1 - z0;
+    const lengthSq = dx * dx + dz * dz;
+    for (const cover of this.cover) {
+      if (!cover.alive || cover.top < COMBAT.engage.sightHeight) continue;
+      // 2D slab test of the segment against the cover footprint.
+      let near = 0, far = 1;
+      for (const [origin, delta, centre, half] of [[x0, dx, cover.x, cover.half[0]], [z0, dz, cover.z, cover.half[2]]]) {
+        if (Math.abs(delta) < 1e-6) { if (Math.abs(origin - centre) > half) { near = 2; break; } continue; }
+        let t1 = (centre - half - origin) / delta, t2 = (centre + half - origin) / delta;
+        if (t1 > t2) { const swap = t1; t1 = t2; t2 = swap; }
+        near = Math.max(near, t1); far = Math.min(far, t2);
+        if (near > far) break;
+      }
+      if (near <= far && near <= 1 && far >= 0 && lengthSq > 0) return false;
+    }
+    return true;
+  }
   updateEnemies(dt) {
+    const player = this.player;
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
-      const dx = this.player.position.x - enemy.position.x, dz = this.player.position.z - enemy.position.z;
+      const dx = player.position.x - enemy.position.x, dz = player.position.z - enemy.position.z;
       const distance = Math.hypot(dx, dz);
       if (!enemy.engaged) {
-        if (this.player.position.z >= enemy.triggerZ || distance <= 26) enemy.engaged = true;
+        // Engage on sight: within range and with a clear line. The trigger line stays as a
+        // fallback for the far end of the corridor, where a tank may be hidden behind a berm.
+        const spotted = distance <= COMBAT.engage.range && this.hasLineOfSight(enemy, player);
+        if (spotted || player.position.z >= enemy.triggerZ || distance <= 26) enemy.engaged = true;
         else { enemy.reload = Math.max(0, enemy.reload - dt); continue; }
       }
       const desired = Math.atan2(dx, dz);
-      const delta = wrap(desired - enemy.yaw);
+      const sees = this.hasLineOfSight(enemy, player);
+      // Intent: close to the holding range, hold there, or back off if the player is on top of
+      // us. Losing the sight line (player slipped behind a berm) means push forward until the
+      // line is back — that is the "drive around the obstacle" behaviour the level lacked.
+      let throttle = 0;
+      if (player.alive && enemy.behavior !== 'guard') {
+        if (!sees) throttle = COMBAT.enemy.push;
+        else if (distance > COMBAT.enemy.holdFar) throttle = COMBAT.enemy.advance;
+        else if (distance < COMBAT.enemy.holdNear) throttle = -COMBAT.enemy.reverse;
+      }
+      if (enemy.reverseTimer > 0) { enemy.reverseTimer -= dt; throttle = -COMBAT.enemy.reverse; }
+      // Steer around cover only while driving forward; reversing keeps the current heading.
+      const heading = throttle > 0 ? this.steerAround(enemy, desired) : desired;
       const turn = enemy.turnSpeed * 1.35 * dt;
-      enemy.yaw = wrap(enemy.yaw + clamp(delta, -turn, turn));
-      if (enemy.behavior !== 'guard' && distance > 22 && Math.abs(delta) < .6 && this.player.alive) {
+      enemy.yaw = wrap(enemy.yaw + clamp(wrap(heading - enemy.yaw), -turn, turn));
+      if (throttle) {
         const factor = this.zoneFactorAt(enemy.position.x, enemy.position.z);
-        this.moveUnit(enemy, Math.sin(enemy.yaw) * enemy.moveSpeed * .55 * factor * dt, Math.cos(enemy.yaw) * enemy.moveSpeed * .55 * factor * dt);
+        const speed = enemy.moveSpeed * Math.abs(throttle) * factor * Math.sign(throttle);
+        const beforeX = enemy.position.x, beforeZ = enemy.position.z;
+        this.moveUnit(enemy, Math.sin(enemy.yaw) * speed * dt, Math.cos(enemy.yaw) * speed * dt);
+        const moved = Math.hypot(enemy.position.x - beforeX, enemy.position.z - beforeZ);
+        // No progress for most of a second means the hull is against something. Back off, flip
+        // the avoidance side, and try the other way round instead of grinding in place.
+        if (throttle > 0 && moved < speed * dt * .25) enemy.stuck = (enemy.stuck || 0) + dt;
+        else enemy.stuck = Math.max(0, (enemy.stuck || 0) - dt * 2);
+        if (enemy.stuck > COMBAT.enemy.stuckTime) {
+          enemy.stuck = 0;
+          enemy.reverseTimer = COMBAT.enemy.backoff;
+          enemy.detourSign = -(enemy.detourSign || 1);
+        }
       }
       enemy.reload = Math.max(0, enemy.reload - dt);
-      if (Math.abs(delta) < .16 && distance < 62 && enemy.reload <= 0 && this.player.alive) {
+      const aimError = Math.abs(wrap(desired - enemy.yaw));
+      if (aimError < .16 && distance < 78 && enemy.reload <= 0 && player.alive) {
         const muzzle = muzzleOf(enemy);
-        const targetPoint = { x: this.player.position.x, y: COMBAT.aimPlaneY, z: this.player.position.z };
+        const targetPoint = { x: player.position.x, y: COMBAT.aimPlaneY, z: player.position.z };
         const solution = solveShot(enemy.weapon, muzzle, targetPoint);
         // Enemies aim at the hull centre with a little human error; without it a stationary
         // player is hit by every single shell and the four-enemy level is unwinnable.
@@ -400,7 +653,7 @@ export class CombatSim {
     const point = { x: shot.position.x, y: Math.max(shot.position.y, 0), z: shot.position.z };
     if (hit.kind === 'unit' || hit.kind === 'base') {
       if (shot.team === 'player') this.hits++;
-      this.damageUnit(hit.unit, shot.damage);
+      this.damageUnit(hit.unit, shot.damage, point);
     } else if (hit.kind === 'cover') {
       if (hit.cover.explosive) this.explodeCover(hit.cover);
       else this.damageCover(hit.cover, shot.damage);
@@ -416,12 +669,13 @@ export class CombatSim {
     cover.alive = false;
     this.events.push({ type: 'cover-destroyed', id: cover.id, position: { x: cover.x, y: cover.top, z: cover.z } });
   }
-  blast(point, radius, team, damage, exclude) {
+  blast(point, radius, team, damage, exclude, { friendlyFire = false } = {}) {
     for (const unit of this.units) {
-      if (!unit.alive || unit.team === team || unit === exclude) continue;
+      if (!unit.alive || unit === exclude) continue;
+      if (unit.team === team && !friendlyFire) continue;
       const distance = unit.kind === 'base' ? footprintDistance(point.x, point.z, unit) : Math.hypot(unit.position.x - point.x, unit.position.z - point.z);
       if (distance > radius) continue;
-      this.damageUnit(unit, damage * clamp(1 - distance / (radius + 1), .25, 1));
+      this.damageUnit(unit, damage * clamp(1 - distance / (radius + 1), .25, 1), point);
     }
     for (const cover of this.cover) {
       if (!cover.alive || cover.explosive || !Number.isFinite(cover.health)) continue;
@@ -437,7 +691,7 @@ export class CombatSim {
       if (!unit.alive) continue;
       const distance = Math.hypot(unit.position.x - cover.x, unit.position.z - cover.z);
       if (distance > cover.explosive.radius) continue;
-      this.damageUnit(unit, cover.explosive.damage * clamp(1 - distance / cover.explosive.radius, .3, 1));
+      this.damageUnit(unit, cover.explosive.damage * clamp(1 - distance / cover.explosive.radius, .3, 1), { x: cover.x, y: cover.top, z: cover.z });
     }
     for (const other of this.cover) {
       if (other === cover || !other.alive || !other.explosive) continue;
@@ -446,13 +700,16 @@ export class CombatSim {
       if (other.health <= 0) this.explodeCover(other);
     }
   }
-  damageUnit(unit, raw) {
+  damageUnit(unit, raw, from = null) {
     if (!unit.alive || !(raw > 0)) return;
     const damage = damageAfterDefense(raw, unit.defense);
     unit.health = Math.max(0, unit.health - damage);
     this.events.push({
       type: 'hit', unit: unit.id, damage,
-      position: { x: unit.position.x, y: unit.kind === 'base' ? 5 : 2.4, z: unit.position.z }
+      position: { x: unit.position.x, y: unit.kind === 'base' ? 5 : 2.4, z: unit.position.z },
+      // Where the damage came from. The HUD turns this into the hit-facing diagram; the
+      // simulation itself never reads it, so a null is harmless.
+      from: from ? { x: from.x, z: from.z } : null
     });
     if (unit.health > 0) return;
     unit.alive = false;
@@ -475,8 +732,8 @@ export class CombatSim {
       const angle = this.random() * Math.PI * 2, radius = Math.sqrt(this.random()) * config.spread;
       this.strikes.push({
         timer: config.first + index * config.gap + this.random() * .12,
-        x: clamp(aim.x + Math.cos(angle) * radius, -COMBAT.arenaX, COMBAT.arenaX),
-        z: clamp(aim.z + Math.sin(angle) * radius, COMBAT.arenaZ[0], COMBAT.arenaZ[1]),
+        x: clamp(aim.x + Math.cos(angle) * radius, -this.limits.x, this.limits.x),
+        z: clamp(aim.z + Math.sin(angle) * radius, this.limits.z[0], this.limits.z[1]),
         radius: config.radius, damage: config.damage, team: 'player'
       });
     }
@@ -490,7 +747,9 @@ export class CombatSim {
       strike.timer -= dt;
       if (strike.timer > 0) { pending.push(strike); continue; }
       const point = { x: strike.x, y: 0, z: strike.z };
-      this.blast(point, strike.radius, strike.team, strike.damage, null);
+      // Off-map artillery does not distinguish friend from foe: standing in your own barrage
+      // hurts. The HUD warns while the shells are inbound (see the strike rings).
+      this.blast(point, strike.radius, strike.team, strike.damage, null, { friendlyFire: true });
       this.events.push({ type: 'strike-impact', position: point, radius: strike.radius });
     }
     this.strikes = pending;
@@ -513,6 +772,9 @@ export class CombatSim {
   previewShot() {
     return this.preview || this.refreshAim();
   }
+  // Outcome priority inside one tick: player death wins over everything else, then victory.
+  // A shell that levels the base and the last enemy in the same tick the player dies is a
+  // defeat — the player is the only thing the run cannot continue without.
   checkOutcome() {
     if (!this.active) return;
     if (!this.player.alive) { this.finish('defeat'); return; }
@@ -608,6 +870,20 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   strikeRing.rotation.x = -Math.PI / 2;
   strikeRing.visible = false;
   effects.add(strikeRing);
+  // Inbound barrage warnings: one ring per pending shell, brightening as it lands. `strikeRing`
+  // only marks where a barrage *would* be called; these show where it is actually about to hit,
+  // which matters now that off-map artillery can hurt the player.
+  const strikeWarnings = [];
+  for (let index = 0; index < COMBAT.strike.shells; index++) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1, 1.16, 40),
+      new THREE.MeshBasicMaterial({ color: '#ff6a3d', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.visible = false;
+    effects.add(ring);
+    strikeWarnings.push(ring);
+  }
   // Dotted trajectory preview: the arc the shell will actually fly, sampled from the sim.
   // Dots read far better than a 1 px line, especially when the shot is aimed away from the
   // camera and the arc foreshortens into a near-vertical line.
@@ -639,16 +915,91 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     root: $('#combatUi'), name: $('#cuName'), health: $('#cuHealth'), healthText: $('#cuHp'),
     reload: $('#cuReload'), objective: $('#cuObjective'), timer: $('#cuTimer'),
     skill: $('#cuSkill'), gun: $('#cuGun'), hint: $('#cuHint'), feed: $('#cuFeed'),
-    damage: $('#cuDamage'), banner: $('#cuBanner'), map: $('#cuMap'), locked: $('#cuLocked')
+    damage: $('#cuDamage'), banner: $('#cuBanner'), map: $('#cuMap'), locked: $('#cuLocked'),
+    // Paper-slip HUD (2026-12-01): the armour diagram, the gun-solution ring and the
+    // damage-direction arc are new; every one of them reads live simulation state.
+    state: $('#cuState'), note: $('#cuNote'), mapScale: $('#cuMapScale'),
+    gunRing: $('#cuGunRing'), link: $('#cuLink'), linkLine: $('#cuLinkLine'),
+    arc: $('#cuArc'), arcPath: $('#cuArcPath'),
+    faces: { front: $('#cuFaceFront'), rear: $('#cuFaceRear'), left: $('#cuFaceLeft'), right: $('#cuFaceRight') }
   };
-  // Chase camera state. cameraYaw is the hull heading plus the player's look offset, so a
-  // hull turn carries the view with it while the mouse still orbits freely.
-  let cameraYaw = sim.player.yaw, cameraEntry = 0, cameraReady = false;
-  let lookOffset = 0, lookPitch = 0, shake = 0, locked = false;
+  // Chase camera state. `cameraYaw` rides the gun heading while the pointer is locked and falls
+  // back to the hull heading when it is not.
+  let cameraYaw = sim.player.aimYaw, cameraEntry = 0, cameraReady = false;
+  let zoomIndex = COMBAT.camera.zoomDefault, shake = 0, locked = false;
+  // Headless Chrome never grants pointer lock, so the probes can force the locked branch on.
+  // It is diagnostic only: nothing in normal play sets it.
+  let forcedLock = false;
+  let cameraPitch = 0, cursorAim = null, ignoreNextMove = false;
+  // `lookPitch` is the absolute camera pitch the mouse walks while locked; `cursorAim` is the
+  // reticle position in host-local pixels, which only the unlocked fallback uses.
+  let lookPitch = defaultLookPitch(COMBAT.camera.zoom[zoomIndex]);
+  let firePressed = false;
   const feedItems = [];
   const damageItems = [];
+  // Damage taken, split by the hull face the shell came from. The diagram on the HUD is a
+  // read-out of this, not a decoration: no hit, no red.
+  const facingDamage = { front: 0, rear: 0, left: 0, right: 0 };
+  const FACING_LABEL = { front: '正面', rear: '车尾', left: '左侧', right: '右侧' };
+  let lastHit = null;
+  // Damage-direction arc: `rel` is the bearing of the incoming shot relative to the hull
+  // (0 = straight ahead, + = to the right), `amount` scales the arc length.
+  let hitArc = { rel: 0, amount: 0, life: 0 };
+  // Minimap event pings: {"x","z","life","tone"}. Expanding rings where something happened.
+  const mapPings = [];
+  let gunGap = 0;
+  const raycaster = new THREE.Raycaster();
+  const aimNdc = new THREE.Vector2();
+  const aimDirection = new THREE.Vector3();
+  const hostRect = () => host.getBoundingClientRect();
+  const cursorCentre = () => { const rect = hostRect(); return { x: rect.width * .5, y: rect.height * .5 }; };
+  const setLookPitch = value => { lookPitch = clampLookPitch(value); };
+  // While locked the camera looks down the gun, so the screen centre IS the aim; without the
+  // lock the reticle follows the real cursor.
+  const centreReticle = () => locked;
+  function updateHint() {
+    if (!ui.hint) return;
+    ui.hint.textContent = locked
+      ? '移动鼠标瞄准 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援'
+      : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标转向';
+  }
+  // Push the reticle from the camera onto the world. Locked: the centre ray sets the range and
+  // height while the mouse owns the heading. Unlocked: the cursor ray sets both, which is the
+  // path an embedded pane and the probes take.
+  function applyAimFromCamera() {
+    const player = sim.player;
+    if (!player.alive) return;
+    const rect = hostRect();
+    if (!rect.width || !rect.height) return;
+    let origin, direction;
+    if (locked) {
+      origin = runtime.camera.position;
+      direction = runtime.camera.getWorldDirection(aimDirection);
+    } else {
+      const point = cursorAim || cursorCentre();
+      aimNdc.set((point.x / rect.width) * 2 - 1, -((point.y / rect.height) * 2 - 1));
+      raycaster.setFromCamera(aimNdc, runtime.camera);
+      origin = raycaster.ray.origin;
+      direction = raycaster.ray.direction;
+    }
+    const hit = sim.aimPointAt(origin, direction);
+    const heading = Math.atan2(direction.x, direction.z);
+    const dx = hit.x - player.position.x, dz = hit.z - player.position.z;
+    const distance = Math.hypot(dx, dz);
+    const height = hit.hit ? clamp(hit.y, 0, 4) : COMBAT.aim.height;
+    if (locked) {
+      // The heading is already the mouse's; only the range and height come from the centre ray.
+      sim.setAimPoint(distance, height);
+      return;
+    }
+    // Cursor: use the exact bearing to the point under the reticle when it is in front of the
+    // hull, otherwise the ray heading. Deriving the bearing from a point behind the tank is the
+    // old "the turret spins 180°" bug.
+    const forward = dx * Math.sin(heading) + dz * Math.cos(heading);
+    sim.aimAlong(forward > 0 ? Math.atan2(dx, dz) : heading, distance, height);
+  }
 
-  const isLocked = () => typeof document !== 'undefined' && document.pointerLockElement === host;
+  const isLocked = () => forcedLock || (typeof document !== 'undefined' && document.pointerLockElement === host);
   const onPointerDown = event => {
     if (event.button !== 0) return;
     if (!locked && host.requestPointerLock) {
@@ -660,39 +1011,75 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       } catch { /* no pointer lock in this context */ }
     }
     fireHeld = true;
+    firePressed = true;
   };
   const onPointerUp = () => { fireHeld = false; };
+  // One browser event must not be able to throw the gun across the map: trackpad momentum and
+  // the pointer-lock warp both produce huge deltas. 140 px is ~12° at the current sensitivity.
+  const clampDelta = value => clamp(Number(value) || 0, -140, 140);
   const onMouseMove = event => {
     if (!locked) return;
-    // The mouse moves the CAMERA and nothing else. It never touches the hull, the turret or
-    // the barrel, so the shell always leaves along the hull heading.
-    lookOffset = wrap(lookOffset + (event.movementX || 0) * COMBAT.camera.sensitivity);
-    lookPitch = clamp(lookPitch - (event.movementY || 0) * COMBAT.camera.sensitivity, COMBAT.camera.pitchRange[0], COMBAT.camera.pitchRange[1]);
+    // The first event after the lock is granted carries the warp to the screen centre. Eating
+    // it is what stops the "view snaps backwards as soon as I click" report.
+    if (ignoreNextMove) { ignoreNextMove = false; return; }
+    const dx = clampDelta(event.movementX), dy = clampDelta(event.movementY);
+    if (!dx && !dy) return;
+    // The mouse owns the gun heading and the view pitch; A/D never touches either.
+    sim.turnAim(dx * COMBAT.camera.sensitivity);
+    setLookPitch(lookPitch - dy * COMBAT.control.pitchPerPixel);
+  };
+  // Cursor fallback: without pointer lock (embedded pane, or a headless probe) the turret
+  // chases the world point under the real cursor, the way the reference build falls back. The
+  // actual aiming happens per frame in applyAimFromCamera, so the reticle also tracks the
+  // camera while the tank drives.
+  const onPointerMove = event => {
+    if (locked || disposed) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    cursorAim = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+  const stepZoom = step => {
+    const before = defaultLookPitch(COMBAT.camera.zoom[zoomIndex], sim.player.aimDistance);
+    zoomIndex = clamp(zoomIndex + step, 0, COMBAT.camera.zoom.length - 1);
+    // Keep the aim distance stable across the zoom ladder: the camera moves closer, so the view
+    // angle moves with it and the centre ray keeps landing where it did.
+    setLookPitch(lookPitch + (defaultLookPitch(COMBAT.camera.zoom[zoomIndex], sim.player.aimDistance) - before));
   };
   const onWheel = event => {
     if (disposed) return;
     event.preventDefault();
-    sim.nudgeElevation((event.deltaY < 0 ? 1 : -1) * COMBAT.elevation.step);
+    stepZoom(event.deltaY < 0 ? -1 : 1);
   };
   const onLockChange = () => {
     const next = isLocked();
     if (next === locked) return;
     locked = next;
-    if (locked) feed('鼠标已锁定 · 鼠标只转相机 · A/D 转车体 · Q/E 抬炮管 · Esc 解锁');
-    else feed('鼠标已解锁 · 点击画面重新锁定相机');
+    if (locked) {
+      ignoreNextMove = true;
+      if (!cursorAim) cursorAim = cursorCentre();
+      feed('鼠标已锁定 · 左键开火 · A/D 转车体 · Esc 解锁');
+    } else {
+      cursorAim = null;
+      feed('鼠标已解锁 · 移动光标仍可瞄准 · 点击画面锁定视角');
+    }
     if (ui.locked) ui.locked.hidden = !locked;
-    if (ui.hint) ui.hint.textContent = locked ? '鼠标转相机 · Q/E 调炮管 · F 炮火支援' : '点击画面锁定鼠标';
+    updateHint();
   };
   const isEditable = target => target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
   const onKeyDown = event => {
     if (isEditable(event.target)) return;
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
-    if (event.code === 'Space') { fireHeld = true; event.preventDefault(); }
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
+    if (event.code === 'Space') { fireHeld = true; firePressed = true; event.preventDefault(); }
     if (event.code === 'KeyF') { strikePressed = true; event.preventDefault(); }
+    // Q/E and the wheel are camera zoom, the standard tank-game ladder.
+    if (event.code === 'KeyQ') { stepZoom(1); event.preventDefault(); }
+    if (event.code === 'KeyE') { stepZoom(-1); event.preventDefault(); }
+    if (event.code === 'KeyC') { sim.recenter(); event.preventDefault(); }
   };
   const onKeyUp = event => { keys.delete(event.code); if (event.code === 'Space') fireHeld = false; };
-  const onBlur = () => { keys.clear(); fireHeld = false; };
+  const onBlur = () => { keys.clear(); fireHeld = false; firePressed = false; };
   host.addEventListener('pointerdown', onPointerDown);
+  host.addEventListener('pointermove', onPointerMove);
   host.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('pointerup', onPointerUp);
   document.addEventListener('mousemove', onMouseMove);
@@ -709,8 +1096,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   if (ui.root) ui.root.hidden = false;
   if (ui.locked) ui.locked.hidden = true;
   if (ui.name && run.tank?.blueprint?.name) ui.name.textContent = run.tank.blueprint.name;
-  if (ui.hint) ui.hint.textContent = '点击画面锁定鼠标';
-  if (ui.banner) { ui.banner.hidden = false; ui.banner.textContent = '战斗开始 · A/D 转车体 · Q/E 调炮管'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { if (ui.banner) ui.banner.hidden = true; }, 2800); }
+  updateHint();
+  if (ui.banner) { ui.banner.hidden = false; ui.banner.textContent = '战斗开始 · 左键开火 · A/D 转车体'; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { if (ui.banner) ui.banner.hidden = true; }, 2800); }
 
   function feed(text, tone = '') {
     if (!ui.feed) return;
@@ -738,6 +1125,66 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     element.textContent = text;
     ui.damage.append(element);
     damageItems.push({ element, life: 1.15, position: { ...position }, rise: 0 });
+  }
+  // A shell that lands on the player is the one moment the HUD has to answer "from where?".
+  // The sim reports the impact point, so the facing is derived, never guessed.
+  function registerPlayerHit(event) {
+    const player = sim.player;
+    let facing = 'front';
+    const from = event.from;
+    if (from) {
+      const bearing = wrap(Math.atan2(from.x - player.position.x, from.z - player.position.z) - player.yaw);
+      const absolute = Math.abs(bearing);
+      facing = absolute < Math.PI * .25 ? 'front' : absolute > Math.PI * .75 ? 'rear' : bearing > 0 ? 'right' : 'left';
+      hitArc.rel = bearing;
+    } else {
+      hitArc.rel = 0;
+    }
+    hitArc.amount = clamp(event.damage / Math.max(1, player.maxHealth) * 2.4, .2, 1);
+    hitArc.life = .85;
+    facingDamage[facing] += event.damage;
+    lastHit = { facing, label: FACING_LABEL[facing], damage: Math.round(event.damage), at: sim.elapsed };
+    pushPing(player.position.x, player.position.z, 'bad', .8);
+  }
+  function pushPing(x, z, tone, life = .7) {
+    if (mapPings.length > 14) mapPings.shift();
+    mapPings.push({ x, z, tone, life });
+  }
+  // Segment level 0..3 from each face's share of the total damage taken.
+  function updateArmor() {
+    if (!ui.faces.front) return;
+    const total = facingDamage.front + facingDamage.rear + facingDamage.left + facingDamage.right;
+    for (const [key, node] of Object.entries(ui.faces)) {
+      if (!node) continue;
+      const share = total ? facingDamage[key] / total : 0;
+      const level = share < .02 ? 0 : share < .18 ? 1 : share < .34 ? 2 : 3;
+      node.dataset.level = String(level);
+    }
+    if (ui.note) {
+      const health = sim.player.health / Math.max(1, sim.player.maxHealth);
+      const tag = health > .66 ? '轻损' : health > .33 ? '受损' : '重损';
+      ui.note.innerHTML = total
+        ? `上次受击 <b>${lastHit ? lastHit.label : '未知'}</b> · −${lastHit ? lastHit.damage : 0} · 累计 ${Math.round(total)} · ${tag}`
+        : '尚无受击记录 · 装甲完好';
+    }
+  }
+  // Screen-space arc around the reticle pointing at where the shot came from.
+  function arcPath(cx, cy, radius, centre, halfWidth) {
+    const start = centre - halfWidth, end = centre + halfWidth;
+    const x0 = cx + Math.sin(start) * radius, y0 = cy - Math.cos(start) * radius;
+    const x1 = cx + Math.sin(end) * radius, y1 = cy - Math.cos(end) * radius;
+    const large = halfWidth * 2 > Math.PI ? 1 : 0;
+    return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${radius} ${radius} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  }
+  function updateHitArc(delta, cx, cy) {
+    if (!ui.arc || !ui.arcPath) return;
+    hitArc.life = Math.max(0, hitArc.life - delta);
+    if (hitArc.life <= 0) { ui.arc.hidden = true; return; }
+    const half = .16 + hitArc.amount * .3;
+    ui.arc.hidden = false;
+    ui.arcPath.setAttribute('d', arcPath(cx, cy, 96, hitArc.rel, half));
+    ui.arcPath.style.strokeOpacity = String(clamp(hitArc.life / .85, 0, 1) * (.35 + hitArc.amount * .65));
+    ui.arcPath.style.strokeWidth = String(6 + hitArc.amount * 6);
   }
   // Zero the instance range of one cover so a destroyed sandbag really disappears from the
   // scene the collision list already stopped using.
@@ -774,11 +1221,20 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       else if (event.type === 'fired') { spawnBurst(event.position, 1.1, '#ffe7b8'); shake = Math.min(1, shake + .18); }
       else if (event.type === 'hit') {
         addDamage('-' + Math.round(event.damage), event.position, event.unit === 'player' ? 'bad' : 'good');
-        if (event.unit === 'player') shake = Math.min(1, shake + .5);
-        else if (crosshair) { crosshair.classList.remove('hit'); void crosshair.offsetWidth; crosshair.classList.add('hit'); }
+        if (event.unit === 'player') {
+          shake = Math.min(1, shake + .5);
+          registerPlayerHit(event);
+        } else {
+          if (crosshair) { crosshair.classList.remove('hit'); void crosshair.offsetWidth; crosshair.classList.add('hit'); }
+          const target = sim.units.find(entry => entry.id === event.unit);
+          if (target) pushPing(target.position.x, target.position.z, 'good', .55);
+        }
       }
       else if (event.type === 'cover-destroyed') { hideCover(event.id); spawnBurst(event.position, 3, '#c8a271'); }
-      else if (event.type === 'strike-called') feed('炮火支援已呼叫', 'warn');
+      else if (event.type === 'strike-called') {
+        feed('炮火支援：' + COMBAT.strike.shells + ' 发覆盖，注意落点', 'warn');
+        if (Math.hypot(sim.player.position.x - event.position.x, sim.player.position.z - event.position.z) < COMBAT.strike.spread + COMBAT.strike.radius) feed('警告：你就在覆盖区内', 'bad');
+      }
       else if (event.type === 'strike-impact') { spawnBurst(event.position, 6, '#ffb457'); shake = Math.min(1, shake + .35); }
       else if (event.type === 'pickup') { addDamage('+' + event.amount, event.position, 'heal'); feed('拾取维修箱 +' + event.amount + ' 生命', 'good'); }
       else if (event.type === 'destroyed') {
@@ -858,8 +1314,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     for (let index = smokeUpdates.length - 1; index >= 0; index--) smokeUpdates[index](delta);
     syncPickups();
   }
-  // Aim feedback: the landing ring plus the sampled arc. Both come from the simulation, so
-  // the player can learn the angle-to-range relationship instead of guessing.
+  // Aim feedback: the reticle (where the player is pointing) and the impact ring (where the
+  // shell will actually land, which lags while the turret slews). Both are projected from the
+  // live simulation, so neither can lie about the shot.
   function updateAimVisuals(delta) {
     markerTimer += delta;
     if (markerTimer < .05) return;
@@ -887,42 +1344,82 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     pathLine.visible = count > 1 && sim.player.alive;
     strikeRing.visible = sim.strikeCooldown <= 0 && sim.player.alive;
     if (strikeRing.visible) strikeRing.position.set(sim.playerAim.x, .08, sim.playerAim.z);
+    // Inbound shells: ring per pending strike, scaled by its radius and brightening as the
+    // timer runs out. Five rings walking across the ground is the readable "get out" signal.
+    const warnWindow = COMBAT.strike.first + COMBAT.strike.gap * COMBAT.strike.shells;
+    for (let index = 0; index < strikeWarnings.length; index++) {
+      const strike = sim.strikes[index], ring = strikeWarnings[index];
+      if (!strike) { ring.visible = false; continue; }
+      const urgency = clamp(1 - strike.timer / warnWindow, 0, 1);
+      ring.visible = true;
+      ring.position.set(strike.x, .09, strike.z);
+      ring.scale.setScalar(strike.radius * (1.35 - .35 * urgency));
+      ring.material.opacity = .2 + .6 * urgency;
+      ring.material.color.set(urgency > .75 ? '#ff3b24' : '#ff6a3d');
+    }
+  }
+  // Pull the orbit camera in when scenery sits between it and the hull. A 21 m orbit next to a
+  // berm otherwise parks the camera inside the geometry, which reads as the view "clipping
+  // through the wall".
+  function cameraPullIn(from, to) {
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const length = Math.hypot(dx, dy, dz);
+    if (length < 1e-3) return 1;
+    const direction = { x: dx / length, y: dy / length, z: dz / length };
+    let fraction = 1;
+    for (const cover of sim.cover) {
+      if (!cover.alive) continue;
+      const t = rayBoxT(from, direction, { x: cover.x, y: cover.top - cover.half[1], z: cover.z }, cover.half);
+      if (t !== null && t > 0 && t < length) fraction = Math.min(fraction, Math.max(.16, (t - .5) / length));
+    }
+    return fraction;
   }
   function updateCamera(delta) {
     const player = sim.player;
     const cam = COMBAT.camera;
+    const distance = cam.zoom[zoomIndex];
+    const height = distance * cam.heightRatio;
+    // While locked the camera rides the gun heading and pitches with the mouse, so the centre
+    // pixel is the aim. Without the lock there is no free-look, so it parks behind the hull and
+    // the cursor picks the target while the gun slews off-centre.
+    const anchorYaw = locked ? player.aimYaw : player.yaw;
+    const hullPitch = -Math.atan2(height, distance + COMBAT.aim.fallback);
     if (!cameraReady) {
       // Start from wherever the player left the free camera, so entering the battle eases in
       // instead of snapping to a new angle.
       const dx = runtime.camera.position.x - player.position.x;
       const dz = runtime.camera.position.z - player.position.z;
-      const offsetYaw = Math.hypot(dx, dz) > 2 ? wrap(Math.atan2(-dx, -dz)) : player.yaw;
-      cameraYaw = Math.abs(wrap(player.yaw - offsetYaw)) < Math.PI * .5 ? player.yaw : offsetYaw;
+      const offsetYaw = Math.hypot(dx, dz) > 2 ? wrap(Math.atan2(-dx, -dz)) : anchorYaw;
+      cameraYaw = Math.abs(wrap(anchorYaw - offsetYaw)) < Math.PI * .5 ? anchorYaw : offsetYaw;
+      cameraPitch = locked ? lookPitch : hullPitch;
       cameraReady = true;
     }
     cameraEntry = Math.min(1, cameraEntry + delta / cam.entryTime);
     const ease = cameraEntry * cameraEntry * (3 - 2 * cameraEntry);
-    if (!locked) lookOffset = damp(lookOffset, 0, 3, delta);
-    // The camera is hull-relative: turning the hull turns the view with it (that is the whole
-    // point of keyboard steering), and the mouse adds a free-look offset on top.
-    const target = wrap(player.yaw + lookOffset);
-    cameraYaw = followYaw(cameraYaw, target, delta, { lambda: locked ? 14 : cam.yawLambda * (.7 + .3 * ease) });
-    lookPitch = damp(lookPitch, 0, locked ? 0 : 1.2, delta);
-    const height = cam.height + lookPitch * cam.pitchHeight;
+    cameraYaw = followYaw(cameraYaw, anchorYaw, delta, { lambda: cam.yawLambda * (.35 + .65 * ease) });
+    const wantPitch = locked ? lookPitch : hullPitch;
+    cameraPitch = damp(cameraPitch, wantPitch, cam.pitchLambda, delta);
+    const pivot = { x: player.position.x, y: 1.7, z: player.position.z };
+    const want = {
+      x: player.position.x - Math.sin(cameraYaw) * distance,
+      y: player.position.y + height,
+      z: player.position.z - Math.cos(cameraYaw) * distance
+    };
+    const pull = cameraPullIn(pivot, want);
     const desired = new THREE.Vector3(
-      player.position.x - Math.sin(cameraYaw) * cam.distance,
-      player.position.y + height,
-      player.position.z - Math.cos(cameraYaw) * cam.distance
+      pivot.x + (want.x - pivot.x) * pull,
+      Math.max(1.15, pivot.y + (want.y - pivot.y) * pull),
+      pivot.z + (want.z - pivot.z) * pull
     );
-    runtime.camera.position.lerp(desired, 1 - Math.exp(-cam.positionLambda * (.12 + .88 * ease) * delta));
-    // Look ahead along the camera's own heading: the tank then stays near the screen centre
-    // even while the chase heading trails the hull through a turn.
-    const lookAt = new THREE.Vector3(
-      player.position.x + Math.sin(cameraYaw) * cam.lookAhead,
-      player.position.y + cam.lookHeight + lookPitch * cam.pitchHeight * .8,
-      player.position.z + Math.cos(cameraYaw) * cam.lookAhead
+    runtime.camera.position.lerp(desired, 1 - Math.exp(-cam.positionLambda * (.2 + .8 * ease) * delta));
+    // Look straight down the camera's own forward vector. No "look-ahead point" any more: a
+    // fixed look target is what made the crosshair drift off the aim point.
+    const cos = Math.cos(cameraPitch);
+    cameraTarget.set(
+      runtime.camera.position.x + Math.sin(cameraYaw) * cos * 40,
+      runtime.camera.position.y + Math.sin(cameraPitch) * 40,
+      runtime.camera.position.z + Math.cos(cameraYaw) * cos * 40
     );
-    cameraTarget.lerp(lookAt, 1 - Math.exp(-cam.targetLambda * delta));
     // Impact shake decays quickly so it adds punch without making aiming impossible.
     if (shake > .001) {
       shake = Math.max(0, shake - delta * COMBAT.camera.shakeDecay);
@@ -934,12 +1431,82 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     runtime.controls.target.copy(cameraTarget);
     runtime.camera.lookAt(cameraTarget);
+    // The renderer refreshes these, but the reticle raycast and the HUD projection run before
+    // the next draw; a stale matrix would aim at last frame's view.
+    runtime.camera.updateMatrixWorld();
+    applyAimFromCamera();
+    updateCrosshair(delta);
   }
   function projectPoint(point) {
     const rect = host.getBoundingClientRect();
     const vector = new THREE.Vector3(point.x, point.y, point.z).project(runtime.camera);
     if (vector.z > 1) return null;
     return { x: (vector.x * .5 + .5) * rect.width, y: (-vector.y * .5 + .5) * rect.height };
+  }
+  // The reticle is drawn where the player is actually pointing, not pinned to the middle of
+  // the screen: with a solved ballistic the reticle has to move up the screen as the range
+  // grows. Gold means the turret has caught up and the shot is on a target.
+  //
+  // The second ring is the GUN's solution — the point the shell would actually reach right
+  // now. When the turret is still slewing the two rings separate and a dashed line joins them,
+  // so "the turret is turning" can never be mistaken for "I aimed wrong".
+  function updateCrosshair(delta = 0) {
+    if (!crosshair) return;
+    const player = sim.player;
+    if (!player.alive) {
+      crosshair.hidden = true;
+      if (ui.gunRing) ui.gunRing.hidden = true;
+      if (ui.link) ui.link.hidden = true;
+      if (ui.arc) ui.arc.hidden = true;
+      return;
+    }
+    crosshair.hidden = false;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    let cx, cy;
+    if (centreReticle() || !cursorAim) {
+      // Locked: the camera looks down the gun, so the screen centre IS the aim.
+      crosshair.style.left = '50%';
+      crosshair.style.top = '50%';
+      cx = rect.width * .5; cy = rect.height * .5;
+    } else {
+      cx = clamp(cursorAim.x, 16, rect.width - 16);
+      cy = clamp(cursorAim.y, 16, rect.height - 16);
+      crosshair.style.left = cx.toFixed(1) + 'px';
+      crosshair.style.top = cy.toFixed(1) + 'px';
+    }
+    const aligned = Math.abs(wrap(player.aimYaw - player.yaw - player.turretYaw)) < .035;
+    const preview = sim.preview;
+    const onTarget = Boolean(preview && (preview.kind === 'unit' || preview.kind === 'base'));
+    crosshair.classList.toggle('locked', aligned && onTarget);
+    crosshair.classList.toggle('aiming', aligned && !onTarget);
+
+    // Gun-solution ring + link line.
+    const solution = preview ? projectPoint({ x: preview.x, y: Math.max(preview.y, .2), z: preview.z }) : null;
+    if (ui.gunRing && ui.link && ui.linkLine) {
+      if (!solution) {
+        ui.gunRing.hidden = true; ui.link.hidden = true;
+      } else {
+        const gx = clamp(solution.x, 10, rect.width - 10), gy = clamp(solution.y, 10, rect.height - 10);
+        ui.gunRing.hidden = false;
+        ui.gunRing.style.left = gx.toFixed(1) + 'px';
+        ui.gunRing.style.top = gy.toFixed(1) + 'px';
+        gunGap = Math.hypot(gx - cx, gy - cy);
+        // Once the rings overlap the link is noise; keep it only while there is a real gap.
+        const joined = gunGap > 9 && !aligned;
+        ui.link.hidden = !joined;
+        ui.gunRing.classList.toggle('aligned', aligned);
+        ui.gunRing.style.opacity = aligned ? '1' : String(clamp(.45 + gunGap / 120, .45, .9));
+        if (joined) {
+          ui.linkLine.setAttribute('x1', cx.toFixed(1));
+          ui.linkLine.setAttribute('y1', cy.toFixed(1));
+          ui.linkLine.setAttribute('x2', gx.toFixed(1));
+          ui.linkLine.setAttribute('y2', gy.toFixed(1));
+          ui.link.classList.remove('aligned');
+        } else if (aligned) ui.link.classList.add('aligned');
+      }
+    }
+    updateHitArc(delta, cx, cy);
   }
   function updateDamageItems(delta) {
     if (!ui.damage) return;
@@ -954,51 +1521,147 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       item.element.style.transform = 'translate(' + screen.x.toFixed(1) + 'px, ' + (screen.y - item.rise).toFixed(1) + 'px)';
     }
   }
+  // The minimap is a battle map on paper, in the same visual language as the dossier: warm
+  // ground, blue survey grid, hatched obstacles, hand-inked markers. Event pings expand where
+  // something happened, the way a commander marks a report on a printed map.
   function drawMinimap() {
     const canvas = ui.map;
+    if (!canvas) return;
     const context = canvas.getContext('2d');
     if (!context) return;
     const width = canvas.width, height = canvas.height;
-    const minZ = -2, maxZ = 178;
-    const toX = x => (x / 18 * .5 + .5) * width;
-    const toY = z => height - ((z - minZ) / (maxZ - minZ)) * height;
+    const minZ = sim.limits.z[0], maxZ = sim.limits.z[1];
+    const span = Math.max(1, maxZ - minZ), halfX = Math.max(1, sim.limits.x);
+    const toX = x => ((x / halfX) * .5 + .5) * width;
+    const toY = z => height - ((z - minZ) / span) * height;
+    const scaleX = width / (halfX * 2), scaleY = height / span;
     context.clearRect(0, 0, width, height);
-    context.fillStyle = 'rgba(20,30,26,.55)';
+    // Paper + survey grid.
+    context.fillStyle = '#efe6cf';
     context.fillRect(0, 0, width, height);
-    context.strokeStyle = 'rgba(214,201,168,.35)';
+    context.strokeStyle = 'rgba(47,79,122,.13)';
     context.lineWidth = 1;
-    context.strokeRect(.5, .5, width - 1, height - 1);
+    for (let x = 0; x < width; x += 28) { context.beginPath(); context.moveTo(x + .5, 0); context.lineTo(x + .5, height); context.stroke(); }
+    for (let y = 0; y < height; y += 28) { context.beginPath(); context.moveTo(0, y + .5); context.lineTo(width, y + .5); context.stroke(); }
+    // The road: a pale band down the middle of the corridor.
+    context.fillStyle = 'rgba(221,208,180,.85)';
+    const roadHalf = 10 * scaleX;
+    context.fillRect(width / 2 - roadHalf, 0, roadHalf * 2, height);
+    context.strokeStyle = 'rgba(138,124,99,.55)';
+    context.beginPath();
+    context.moveTo(width / 2 - roadHalf + .5, 0); context.lineTo(width / 2 - roadHalf + .5, height);
+    context.moveTo(width / 2 + roadHalf + .5, 0); context.lineTo(width / 2 + roadHalf + .5, height);
+    context.stroke();
+    // Cover: hatched boxes, explosive stores in red ink.
     for (const cover of sim.cover) {
       if (!cover.alive) continue;
-      context.fillStyle = cover.explosive ? 'rgba(226,150,90,.75)' : 'rgba(150,140,110,.5)';
-      context.fillRect(toX(cover.x - cover.half[0]), toY(cover.z + cover.half[2]), Math.max(1.5, cover.half[0] * 2 / 36 * width), Math.max(1.5, cover.half[2] * 2 / (maxZ - minZ) * height));
+      const x = toX(cover.x - cover.half[0]), y = toY(cover.z + cover.half[2]);
+      const w = Math.max(2, cover.half[0] * 2 * scaleX), h = Math.max(2, cover.half[2] * 2 * scaleY);
+      if (cover.explosive) {
+        context.fillStyle = 'rgba(165,51,42,.35)';
+        context.fillRect(x, y, w, h);
+        context.strokeStyle = 'rgba(165,51,42,.8)';
+        context.lineWidth = 1;
+        context.strokeRect(x + .5, y + .5, w - 1, h - 1);
+      } else {
+        context.fillStyle = 'rgba(139,124,99,.28)';
+        context.fillRect(x, y, w, h);
+        context.strokeStyle = 'rgba(90,78,60,.6)';
+        context.lineWidth = .8;
+        context.strokeRect(x + .4, y + .4, w - .8, h - .8);
+        // Cross-hatch the footprint the way a printed map fills an obstacle.
+        context.save();
+        context.beginPath(); context.rect(x, y, w, h); context.clip();
+        context.strokeStyle = 'rgba(90,78,60,.4)';
+        context.beginPath();
+        for (let offset = -h; offset < w; offset += 5) {
+          context.moveTo(x + offset, y + h);
+          context.lineTo(x + offset + h, y);
+        }
+        context.stroke();
+        context.restore();
+      }
     }
+    // Enemy base.
     if (sim.base.alive) {
-      context.fillStyle = 'rgba(232,208,138,.85)';
-      context.fillRect(toX(-17), toY(181), width, 6);
+      const bx = toX(sim.base.position.x - sim.base.half[0]), by = toY(sim.base.position.z + sim.base.half[2]);
+      const bw = Math.max(6, sim.base.half[0] * 2 * scaleX), bh = Math.max(4, sim.base.half[2] * 2 * scaleY);
+      context.fillStyle = 'rgba(165,51,42,.18)';
+      context.fillRect(bx, by, bw, bh);
+      context.strokeStyle = '#a5332a';
+      context.lineWidth = 1.4;
+      context.strokeRect(bx + .7, by + .7, bw - 1.4, bh - 1.4);
     }
+    // Pickups.
+    for (const pickup of sim.pickups) {
+      context.fillStyle = '#3f5a35';
+      context.fillRect(toX(pickup.x) - 2, toY(pickup.z) - 2, 4, 4);
+    }
+    // Enemies: red dots with a thin ring so they read on the hatched ground.
     for (const enemy of sim.enemies) {
       if (!enemy.alive) continue;
-      context.fillStyle = enemy.behavior === 'guard' ? '#e07a5f' : '#c86a4a';
+      context.fillStyle = enemy.behavior === 'guard' ? '#8c2a1f' : '#a5332a';
       context.beginPath();
-      context.arc(toX(enemy.position.x), toY(enemy.position.z), 3, 0, Math.PI * 2);
+      context.arc(toX(enemy.position.x), toY(enemy.position.z), 3.4, 0, Math.PI * 2);
       context.fill();
+      context.strokeStyle = 'rgba(242,233,211,.85)';
+      context.lineWidth = 1;
+      context.stroke();
     }
-    for (const pickup of sim.pickups) {
-      context.fillStyle = '#7fd6a0';
-      context.fillRect(toX(pickup.x) - 1.5, toY(pickup.z) - 1.5, 3, 3);
+    // Event pings.
+    for (let index = mapPings.length - 1; index >= 0; index--) {
+      const ping = mapPings[index];
+      ping.life -= .05;
+      if (ping.life <= 0) { mapPings.splice(index, 1); continue; }
+      const progress = 1 - ping.life / .8;
+      context.strokeStyle = ping.tone === 'bad' ? `rgba(165,51,42,${(.8 * (1 - progress)).toFixed(2)})` : `rgba(63,90,53,${(.8 * (1 - progress)).toFixed(2)})`;
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.arc(toX(ping.x), toY(ping.z), 4 + progress * 16, 0, Math.PI * 2);
+      context.stroke();
     }
+    // Player: hull chevron plus a view fan showing what the gun can cover.
     const player = sim.player;
     if (player.alive) {
+      const px = toX(player.position.x), py = toY(player.position.z);
+      const heading = player.yaw + player.turretYaw;
       context.save();
-      context.translate(toX(player.position.x), toY(player.position.z));
-      context.rotate(-player.yaw);
-      context.fillStyle = '#b9d38f';
+      context.translate(px, py);
+      context.rotate(-heading);
+      context.fillStyle = 'rgba(63,90,53,.16)';
       context.beginPath();
-      context.moveTo(0, -6); context.lineTo(4, 5); context.lineTo(0, 2.5); context.lineTo(-4, 5);
+      context.moveTo(0, 0);
+      context.arc(0, 0, 34, -Math.PI / 2 - .5, -Math.PI / 2 + .5);
       context.closePath();
       context.fill();
+      context.fillStyle = '#3f5a35';
+      context.beginPath();
+      context.moveTo(0, -7); context.lineTo(4.6, 6); context.lineTo(0, 3); context.lineTo(-4.6, 6);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = '#f2e9d3';
+      context.lineWidth = 1;
+      context.stroke();
       context.restore();
+    }
+    // North mark + scale bar, drawn last so they sit on top.
+    context.strokeStyle = 'rgba(43,38,32,.7)';
+    context.fillStyle = 'rgba(43,38,32,.8)';
+    context.lineWidth = 1;
+    context.beginPath(); context.moveTo(12, 26); context.lineTo(12, 12); context.stroke();
+    context.beginPath(); context.moveTo(8.5, 18); context.lineTo(12, 8.5); context.lineTo(15.5, 18); context.closePath(); context.fill();
+    context.font = '9px KaiTi, serif';
+    context.fillText('北', 8, 36);
+    const barMetres = 50, barPixels = barMetres * scaleY;
+    context.beginPath();
+    context.moveTo(12, height - 12.5); context.lineTo(12 + barPixels, height - 12.5);
+    context.moveTo(12, height - 16); context.lineTo(12, height - 9);
+    context.moveTo(12 + barPixels, height - 16); context.lineTo(12 + barPixels, height - 9);
+    context.stroke();
+    context.fillText(barMetres + ' m', 12 + barPixels / 2 - 12, height - 18);
+    if (ui.mapScale) {
+      const ticks = Math.ceil(span / 50);
+      ui.mapScale.textContent = '1:' + (ticks * 50).toString() + ' m';
     }
   }
   function hudSnapshot() {
@@ -1010,7 +1673,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       baseHealth: sim.base.health, baseMax: sim.base.maxHealth,
       baseDestroyed: !sim.base.alive,
       elapsed: sim.elapsed, strikeCooldown: sim.strikeCooldown,
-      elevation: sim.player.pitch, range: sim.rangeNow(), locked, outcome: sim.outcome
+      elevation: sim.player.pitch, range: sim.rangeNow(), aimDistance: sim.player.aimDistance,
+      turretYaw: sim.player.turretYaw, aimYaw: sim.player.aimYaw,
+      zoom: COMBAT.camera.zoom[zoomIndex], locked, outcome: sim.outcome,
+      facing: { ...facingDamage }, lastHit: lastHit ? { ...lastHit } : null,
+      gunGap: Number(gunGap.toFixed(1)), hitArc: hitArc.life > 0 ? { ...hitArc } : null
     };
   }
   function updateHud() {
@@ -1018,15 +1685,21 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ui.health) ui.health.style.width = String(Math.max(0, state.health / state.maxHealth) * 100) + '%';
     if (ui.healthText) ui.healthText.textContent = Math.max(0, Math.round(state.health)) + ' / ' + Math.round(state.maxHealth);
     if (ui.reload) ui.reload.style.width = String(Math.max(0, Math.min(1, 1 - state.reload / state.reloadMax)) * 100) + '%';
-    if (ui.objective) ui.objective.innerHTML = '敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
+    if (ui.objective) ui.objective.innerHTML = '剩余敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
     if (ui.timer) ui.timer.textContent = String(Math.floor(state.elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(state.elapsed % 60)).padStart(2, '0');
-    if (ui.gun) ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m';
+    if (ui.gun) ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m · 视距 ' + Math.round(state.zoom) + ' m';
     if (ui.skill) {
       const ready = state.strikeCooldown <= 0;
       ui.skill.classList.toggle('ready', ready);
-      ui.skill.innerHTML = '炮火支援 <b>F</b>' + (ready ? '' : ' <i>' + state.strikeCooldown.toFixed(1) + 's</i>');
+      ui.skill.innerHTML = '炮火支援<b>F</b><i>' + (ready ? '就绪 · 5 发' : state.strikeCooldown.toFixed(1) + 's') + '</i>';
+    }
+    if (ui.state) {
+      const ratio = state.health / state.maxHealth;
+      ui.state.textContent = ratio > .66 ? '轻损' : ratio > .33 ? '受损' : '重损';
+      ui.state.style.color = ratio > .66 ? '#3f5a35' : '#a5332a';
     }
     if (ui.root) ui.root.classList.toggle('hurt', state.health / state.maxHealth < .35);
+    updateArmor();
     if (ui.map) drawMinimap();
     renderFeed();
   }
@@ -1035,9 +1708,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0),
-        elevate: (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0),
-        fire: fireHeld
+        fire: fireHeld,
+        // Edge flag: the sim buffers a tap for a fraction of a second instead of dropping it
+        // when the reload timer has not quite finished.
+        firePressed
       });
+      firePressed = false;
       if (strikePressed) { strikePressed = false; if (!sim.callStrike()) feed('炮火支援装填中', 'warn'); }
     },
     update(delta) {
@@ -1066,6 +1742,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     disposed = true;
     detach?.();
     host.removeEventListener('pointerdown', onPointerDown);
+    host.removeEventListener('pointermove', onPointerMove);
     host.removeEventListener('wheel', onWheel);
     window.removeEventListener('pointerup', onPointerUp);
     document.removeEventListener('mousemove', onMouseMove);
@@ -1075,7 +1752,16 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     window.removeEventListener('blur', onBlur);
     if (isLocked()) document.exitPointerLock?.();
     host.style.cursor = '';
-    if (crosshair) crosshair.classList.remove('hit');
+    if (crosshair) {
+      crosshair.classList.remove('hit', 'locked', 'aiming');
+      crosshair.style.left = '';
+      crosshair.style.top = '';
+      crosshair.hidden = true;
+    }
+    // Overlay elements live outside the battle closure, so they have to be parked here or
+    // they would stay on screen after the level is rebuilt.
+    for (const node of [ui.gunRing, ui.link, ui.arc, ui.locked, ui.banner]) if (node) node.hidden = true;
+    if (ui.arcPath) ui.arcPath.setAttribute('d', '');
     for (const item of damageItems) item.element.remove();
     damageItems.length = 0;
     if (ui.root) ui.root.hidden = true;
@@ -1092,5 +1778,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     runtime.controls.update();
     runtime.invalidate();
   }
-  return { sim, stop, state: sim, hud: hudSnapshot };
+  return {
+    sim, stop, state: sim, hud: hudSnapshot,
+    locked: () => locked,
+    // Diagnostic only: force the pointer-locked branch so a headless probe can exercise the
+    // real camera path. Never wired to a real input.
+    forceLock: value => { forcedLock = Boolean(value); onLockChange(); return locked; }
+  };
 }

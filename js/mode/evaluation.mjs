@@ -82,6 +82,10 @@ export function evaluateTank(blueprint, unlocked) {
     return { instanceId: item.id, partId: item.partId, position: [...item.position], yaw: item.yaw, onTurret: Boolean(turret && item.parentId === turret.id), attack: round(part.damage * type.attack * fitFactor), fireRate: round(part.rate * type.rate), projectile: { kind: part.projectile, ...PROJECTILES[part.projectile] } };
   });
   const primary = weapons.find(weapon => weapon.instanceId === blueprint.primaryWeaponId);
+  // The reference target is a stock infantry tank: the same 140 HP / 10 defence the first
+  // level's road tanks use. Time-to-kill is measured against it so the workbench answers the
+  // question a player actually asks ("will this kill?") instead of only showing hull numbers.
+  const REFERENCE_TARGET = Object.freeze({ health: 140, defense: 10 });
   const stats = {
     maxHealth: round(total('health') * type.health),
     moveSpeed: round(clamp(total('power') / mass * type.speed * stability * fitFactor * ARCADE.speed, BALANCE.minSpeed, BALANCE.maxSpeed)),
@@ -90,11 +94,38 @@ export function evaluateTank(blueprint, unlocked) {
     ...(turret ? { turretSpeed: round(clamp(3.2 * type.turn * stability / (1 + PARTS[turret.partId].mass * .08 + mass * .01) * ARCADE.turret, .15, 3)) } : {}),
     ...primary.projectile
   };
+  const projectile = primary.projectile;
+  const perShot = primary.attack * 100 / (100 + REFERENCE_TARGET.defense);
+  const shotsToKill = Math.max(1, Math.ceil(REFERENCE_TARGET.health / perShot));
+  // Maximum flat-ground range: the barrel is fired at its highest elevation (capped at 45°,
+  // where a ballistic projectile peaks) from the 2.35 m muzzle. This is the number behind the
+  // "最大射程" row; the reticle can still be pushed past it, the shell simply falls short.
+  const maxPitch = Math.min(projectile.elevation?.[1] ?? .32, Math.PI / 4);
+  const muzzleHeight = 2.35;
+  const vx = Math.cos(maxPitch) * projectile.launchSpeed, vy = Math.sin(maxPitch) * projectile.launchSpeed;
+  const maxRange = vx * (vy + Math.sqrt(vy * vy + 2 * projectile.gravity * muzzleHeight)) / projectile.gravity;
+  const combat = {
+    alpha: primary.attack,
+    dps: round(primary.attack * primary.fireRate),
+    dpsVsReference: round(perShot * primary.fireRate),
+    reload: round(1 / Math.max(primary.fireRate, .01)),
+    effectiveHealth: round(stats.maxHealth * (100 + stats.defense) / 100),
+    shotsToKill,
+    ttk: round((shotsToKill - 1) / Math.max(primary.fireRate, .01)),
+    maxRange: round(maxRange),
+    kind: projectile.kind,
+    direct: projectile.kind === 'shell',
+    reference: REFERENCE_TARGET
+  };
   const warnings = ['原型评估：使用部件包围盒近似结构，尚未验证炮口遮挡、承重与真实碰撞。'];
   if (!turret) warnings.push('无炮塔：武器直接固定在车体上，转向时无法独立瞄准。');
   return { valid: true, rulesVersion: RULES_VERSION, blueprintRevision: blueprint.revision, errors: [],
-    warnings, stats, weapons,
+    warnings, stats, combat, weapons,
     metrics: { mass, centerOfMass: center.map(round), size: size.map(round), stability: round(stability), typeFit: round(fit), hasTurret: Boolean(turret) },
-    explanation: { moveSpeed: '引擎功率 / 总质量 × 类型系数 × 稳定性 × 适配修正 × 街机系数（面板值与战场实际一致）', turnSpeed: '受质量、水平尺寸和重心稳定性影响，再乘街机系数', defense: '车体与硬装甲评分之和 × 类型系数', attack: '主武器基础伤害 × 类型系数 × 适配修正', health: '车体与装甲生命之和 × 类型系数', turretSpeed: '炮塔质量与总质量越大，炮塔转动越慢；再乘街机系数，无炮塔时没有独立瞄准' }
+    explanation: { moveSpeed: '引擎功率 / 总质量 × 类型系数 × 稳定性 × 适配修正 × 街机系数（面板值与战场实际一致）', turnSpeed: '受质量、水平尺寸和重心稳定性影响，再乘街机系数', defense: '车体与硬装甲评分之和 × 类型系数', attack: '主武器基础伤害 × 类型系数 × 适配修正', health: '车体与装甲生命之和 × 类型系数', turretSpeed: '炮塔质量与总质量越大，炮塔转动越慢；再乘街机系数，无炮塔时没有独立瞄准',
+      dps: '单发伤害 × 射速（只统计主武器，多武器不叠加）',
+      effectiveHealth: '生命 ÷ (100 / (100 + 防御))，即这辆车能承受的原始伤害总量',
+      ttk: '对 140 生命 / 10 防御的标准靶，从第一发命中到击毁所需时间',
+      maxRange: '主武器最大仰角下的平地射程（含 2.35 m 炮口高度；超过这个距离的射击会落在目标前）' }
   };
 }

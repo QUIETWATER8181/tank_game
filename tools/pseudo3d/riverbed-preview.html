@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>干涸河床 2.5D 预览</title>
+  <style>
+    html, body { margin: 0; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="preview" width="1000" height="700"></canvas>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/view.js"></script>
+  <script src="../../js/collision.js"></script>
+  <script src="../../js/map.js"></script>
+  <script src="../../js/battlefield.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("preview");
+      var context = canvas.getContext("2d");
+      TankGame.View.setPitch(48, false);
+      var world = TankGame.Map.create({ seed: 37, level: 10, mode: "brave" });
+      var waterCells = world.obstacles.filter(function (obstacle) { return obstacle.kind === "W"; });
+      // seed 37 的河床在玩家出生点西北侧（列 50–56 / 行 66–70）
+      var near = waterCells.filter(function (cell) {
+        return cell.column >= 48 && cell.column <= 58 && cell.row >= 64 && cell.row <= 72;
+      });
+      var source = near.length ? near : waterCells;
+      var centerX = source.reduce(function (sum, cell) { return sum + cell.x + 30; }, 0) / source.length;
+      var centerY = source.reduce(function (sum, cell) { return sum + cell.y + 30; }, 0) / source.length;
+      var k = TankGame.View.k;
+      var viewWidth = canvas.width;
+      var viewHeight = canvas.height / k;
+      var cameraX = centerX - viewWidth / 2;
+      var cameraY = centerY - viewHeight / 2;
+      var bounds = {
+        left: cameraX,
+        top: cameraY,
+        right: cameraX + viewWidth,
+        bottom: cameraY + viewHeight
+      };
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.save();
+      context.scale(1, k);
+      context.translate(-cameraX, -cameraY);
+      TankGame.Battlefield.drawGround(context, world, bounds);
+      TankGame.Map.drawWater(context, world, bounds);
+      var obstacles = TankGame.Map.queryObstacles(world, bounds.left, bounds.top, bounds.right, bounds.bottom);
+      TankGame.Battlefield.drawGroundShadows(context, world, obstacles);
+      obstacles.forEach(function (obstacle) {
+        if (obstacle.kind !== "W") { TankGame.Battlefield.drawObstacle(context, obstacle, world); }
+      });
+      TankGame.Map.queryDecorations(world, bounds).forEach(function (decoration) {
+        TankGame.Map.drawDecoration(context, decoration, world, true);
+      });
+      TankGame.Map.drawFirePatches(context, world, bounds);
+      context.restore();
+      context.fillStyle = "rgba(0, 0, 0, 0.62)";
+      context.fillRect(0, 0, 300, 30);
+      context.fillStyle = "#d8f3e6";
+      context.font = "14px Consolas, monospace";
+      context.fillText("dry riverbed preview · seed 37 · 48°", 10, 20);
+    }());
+  </script>
+</body>
+</html>

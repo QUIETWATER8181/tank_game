@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=9">
-  <script defer src="js/mode/core.bundle.js?v=7"></script>
-  <script defer src="js/three/scene.bundle.js?v=10"></script>
+  <link rel="stylesheet" href="css/mode3d.css?v=10">
+  <script defer src="js/mode/core.bundle.js?v=8"></script>
+  <script defer src="js/three/scene.bundle.js?v=11"></script>
 </head>
 <body>
   <div class="page">
@@ -55,26 +55,63 @@
         <div class="shot">
           <main id="viewport" aria-label="3D 场景"></main>
           <div class="combat-ui" id="combatUi" hidden aria-hidden="true">
-            <div class="cu-top">
-              <div class="cu-vitals">
-                <span class="cu-name" id="cuName">坦克</span>
-                <span class="cu-hp" id="cuHp">0 / 0</span>
-                <div class="cu-bar hp"><i id="cuHealth"></i></div>
-              </div>
-              <div class="cu-objective" id="cuObjective"></div>
-              <div class="cu-timer" id="cuTimer">00:00</div>
+            <!-- 左上：车体状况纸签。装甲图按受击方位分段着色，不是装饰。 -->
+            <div class="cu-slip cu-vitals">
+              <div class="cu-v-head"><span class="cu-name" id="cuName">坦克</span><span class="cu-tag">车体状况</span></div>
+              <div class="cu-v-hp"><span class="cu-hp" id="cuHp">0 / 0</span><em class="cu-state" id="cuState">完好</em></div>
+              <div class="cu-bar hp"><i id="cuHealth"></i></div>
+              <svg class="cu-plan" id="cuPlan" viewBox="0 0 240 74" aria-hidden="true">
+                <defs>
+                  <pattern id="cuHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <line x1="0" y1="0" x2="0" y2="5" stroke="#a5332a" stroke-width="1.2" opacity=".8"/>
+                  </pattern>
+                </defs>
+                <g fill="none" stroke="#2b2620" stroke-width="1.2">
+                  <rect x="74" y="9" width="14" height="56" rx="3"/>
+                  <rect x="152" y="9" width="14" height="56" rx="3"/>
+                  <path d="M90,14 L150,14 L154,22 L154,62 L150,68 L90,68 L86,62 L86,22 Z"/>
+                  <path d="M104,28 L136,28 L140,36 L136,50 L104,50 L100,36 Z"/>
+                  <line x1="120" y1="28" x2="120" y2="4" stroke-width="2"/>
+                </g>
+                <g stroke="#2b2620" stroke-width=".55" opacity=".45">
+                  <line x1="74" y1="17" x2="88" y2="17"/><line x1="74" y1="25" x2="88" y2="25"/>
+                  <line x1="74" y1="33" x2="88" y2="33"/><line x1="74" y1="41" x2="88" y2="41"/>
+                  <line x1="74" y1="49" x2="88" y2="49"/><line x1="74" y1="57" x2="88" y2="57"/>
+                  <line x1="152" y1="17" x2="166" y2="17"/><line x1="152" y1="25" x2="166" y2="25"/>
+                  <line x1="152" y1="33" x2="166" y2="33"/><line x1="152" y1="41" x2="166" y2="41"/>
+                  <line x1="152" y1="49" x2="166" y2="49"/><line x1="152" y1="57" x2="166" y2="57"/>
+                </g>
+                <g class="cu-faces">
+                  <rect id="cuFaceFront" class="cu-face" data-level="0" x="90" y="14" width="60" height="13"/>
+                  <rect id="cuFaceRear" class="cu-face" data-level="0" x="90" y="55" width="60" height="13"/>
+                  <rect id="cuFaceLeft" class="cu-face" data-level="0" x="90" y="27" width="30" height="28"/>
+                  <rect id="cuFaceRight" class="cu-face" data-level="0" x="120" y="27" width="30" height="28"/>
+                </g>
+                <g font-family="KaiTi, serif" font-size="8" fill="#8a7c63" text-anchor="middle">
+                  <text x="120" y="7">前</text><text x="120" y="73">后</text>
+                  <text x="66" y="41">左</text><text x="176" y="41">右</text>
+                </g>
+              </svg>
+              <div class="cu-v-note" id="cuNote">尚无受击记录</div>
             </div>
-            <div class="cu-side">
-              <canvas class="cu-map" id="cuMap" width="132" height="216" aria-label="战场小地图"></canvas>
-              <div class="cu-feed" id="cuFeed"></div>
+            <div class="cu-slip cu-objective" id="cuObjective"></div>
+            <div class="cu-slip cu-timer"><b id="cuTimer">00:00</b><span>作战时间</span></div>
+            <div class="cu-slip cu-mapwrap">
+              <i class="cu-pin"></i>
+              <canvas class="cu-map" id="cuMap" width="168" height="252" aria-label="战场小地图"></canvas>
+              <div class="cu-map-cap"><span>图 4-1</span><span id="cuMapScale">态势</span></div>
             </div>
-            <div class="cu-bottom">
+            <div class="cu-feed" id="cuFeed"></div>
+            <div class="cu-slip cu-bottom">
               <div class="cu-reload"><span>装填</span><div class="cu-bar"><i id="cuReload"></i></div></div>
               <div class="cu-gun" id="cuGun">仰角 0.0° · 射程 40 m</div>
-              <div class="cu-skill" id="cuSkill">炮火支援 <b>F</b></div>
               <div class="cu-hint" id="cuHint">点击画面锁定鼠标以转动相机</div>
             </div>
+            <div class="cu-slip cu-skill" id="cuSkill">炮火支援 <b>F</b></div>
+            <svg class="cu-link" id="cuLink" hidden aria-hidden="true"><line id="cuLinkLine" x1="0" y1="0" x2="0" y2="0"/></svg>
             <div class="crosshair" id="crosshair" hidden aria-hidden="true"></div>
+            <div class="cu-gun-ring" id="cuGunRing" hidden aria-hidden="true"></div>
+            <svg class="cu-arc" id="cuArc" hidden aria-hidden="true"><path id="cuArcPath" d=""/></svg>
             <div class="cu-damage" id="cuDamage"></div>
             <div class="cu-locked" id="cuLocked" hidden>鼠标锁定</div>
             <div class="cu-banner" id="cuBanner" hidden></div>

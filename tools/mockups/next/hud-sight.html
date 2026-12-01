@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>样张 · 观测记录（战斗 HUD 方向）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; height: 900px; overflow: hidden; background: #0b1113; }
+  body { font-family: "KaiTi", "STKaiti", serif; color: #2b2620; }
+  .stage { position: relative; width: 1440px; height: 900px; overflow: hidden; }
+  .photo { position: absolute; inset: 0; background: url("../battle-clean.png") center / cover no-repeat; }
+  /* 战场照片调色：压一点饱和、加暖，让纸签不显得像贴纸 */
+  .grade {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(120% 90% at 50% 42%, rgba(20,26,24,0) 38%, rgba(16,22,20,.42) 100%),
+      linear-gradient(180deg, rgba(214,196,150,.10), rgba(20,26,24,.10));
+    mix-blend-mode: multiply;
+  }
+  /* 低血量：纸边渗红 */
+  .lowhp {
+    position: absolute; inset: 0; pointer-events: none;
+    box-shadow: inset 0 0 150px 30px rgba(140,38,30,.30), inset 0 0 40px 8px rgba(120,30,24,.20);
+  }
+
+  /* ── 纸签通用 ───────────────────────────── */
+  .slip {
+    position: absolute; background: #f2e9d3;
+    box-shadow: 0 3px 12px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.3), 0 0 0 1px rgba(43,38,32,.10) inset;
+    color: #2b2620;
+  }
+  .slip::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+  }
+  .wavy { height: 5px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='5'%3E%3Cpath d='M0,2.6C16,2 28,3.2 44,2.6S74,2 90,3S110,2.2 120,2.7' fill='none' stroke='%239c8d72' stroke-width='1'/%3E%3C/svg%3E"); background-repeat: repeat-x; }
+  .hand { font-family: "Ink Free", "Segoe Print", "KaiTi", serif; }
+
+  /* 套准线（印刷裁切标记） */
+  .crop { position: absolute; width: 16px; height: 16px; opacity: .5; pointer-events: none; }
+  .crop::before, .crop::after { content: ""; position: absolute; background: #f2e9d3; }
+  .crop::before { width: 16px; height: 1px; }
+  .crop::after { width: 1px; height: 16px; }
+  .c1 { left: 14px; top: 14px; } .c1::before { top: 0; left: 0; } .c1::after { top: 0; left: 0; }
+  .c2 { right: 14px; top: 14px; } .c2::before { top: 0; right: 0; } .c2::after { top: 0; right: 0; }
+  .c3 { left: 14px; bottom: 14px; } .c3::before { bottom: 0; left: 0; } .c3::after { bottom: 0; left: 0; }
+  .c4 { right: 14px; bottom: 14px; } .c4::before { bottom: 0; right: 0; } .c4::after { bottom: 0; right: 0; }
+
+  /* ── 左上：车体状况 ─────────────────────── */
+  .vitals { left: 26px; top: 24px; width: 300px; padding: 11px 14px 9px; transform: rotate(-.35deg); }
+  .v-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .v-name { font-family: "STXingkai", "KaiTi", serif; font-size: 19px; letter-spacing: .06em; }
+  .v-tag { font-size: 10.5px; letter-spacing: .16em; color: #8a7c63; }
+  .v-hp { display: flex; align-items: baseline; gap: 5px; margin: 2px 0 0; }
+  .v-hp b { font-family: "Ink Free", serif; font-weight: 400; font-size: 38px; line-height: 1; color: #a5332a; }
+  .v-hp span { font-family: "Ink Free", serif; font-size: 15px; color: #5b5142; }
+  .v-hp em { font-style: normal; font-size: 10.5px; letter-spacing: .14em; color: #a5332a; margin-left: auto; }
+  .v-note { font-size: 11px; color: #5b5142; margin-top: 3px; letter-spacing: .04em; }
+  .v-note b { color: #a5332a; font-weight: 400; }
+  svg.plan { display: block; width: 100%; height: 92px; margin-top: 4px; }
+
+  /* ── 中上：任务签 ───────────────────────── */
+  .objective {
+    left: 50%; top: 22px; transform: translateX(-50%) rotate(.25deg);
+    display: flex; align-items: center; gap: 14px; padding: 6px 16px 7px;
+  }
+  .obj-label { font-size: 10.5px; letter-spacing: .18em; color: #8a7c63; }
+  .obj-num { font-family: "Ink Free", serif; font-size: 21px; }
+  .obj-num b { color: #a5332a; font-weight: 400; }
+  .obj-sep { width: 1px; height: 22px; background: #c3b393; }
+  .stamp {
+    font-family: "STXingkai", "KaiTi", serif; font-size: 13px; letter-spacing: .18em; color: #a5332a;
+    border: 1.5px solid #a5332a; padding: 1px 6px 0; transform: rotate(-7deg); opacity: .82;
+  }
+
+  /* ── 右上：计时 + 小地图 ────────────────── */
+  .timer { right: 26px; top: 24px; padding: 4px 12px 5px; text-align: right; transform: rotate(.3deg); }
+  .timer b { display: block; font-family: "Ink Free", serif; font-weight: 400; font-size: 23px; letter-spacing: .08em; line-height: 1.1; }
+  .timer span { font-size: 10px; letter-spacing: .2em; color: #8a7c63; }
+  .mapwrap { right: 26px; top: 92px; padding: 7px 7px 5px; transform: rotate(.4deg); }
+  .mapwrap svg { display: block; width: 168px; height: 246px; }
+  .map-cap { display: flex; justify-content: space-between; font-size: 9.5px; color: #8a7c63; letter-spacing: .1em; padding-top: 3px; }
+  .pin {
+    position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e8b6a8, #a5332a 62%, #6e1f18);
+    box-shadow: 0 2px 3px rgba(0,0,0,.5);
+  }
+
+  /* ── 右侧：战报 ─────────────────────────── */
+  .feed { position: absolute; right: 26px; top: 400px; width: 182px; display: grid; gap: 5px; justify-items: end; }
+  .feed .f {
+    position: relative; background: #f2e9d3; padding: 3px 8px 4px 10px; font-size: 11.5px; line-height: 1.45;
+    box-shadow: 0 2px 7px rgba(0,0,0,.4); transform-origin: right center;
+  }
+  .feed .f::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #a5332a; }
+  .feed .f.good::before { background: #3f5a35; }
+  .feed .f.warn::before { background: #b4762c; }
+  .feed .f:nth-child(1) { transform: rotate(-.6deg); }
+  .feed .f:nth-child(2) { transform: rotate(.5deg); }
+  .feed .f:nth-child(3) { transform: rotate(-.3deg); }
+  .feed .f b { font-family: "Ink Free", serif; font-weight: 400; color: #a5332a; }
+
+  /* ── 中心：油性笔准星 ───────────────────── */
+  .reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .reticle svg { position: absolute; left: -120px; top: -170px; width: 240px; height: 340px; overflow: visible; }
+  .range-tag {
+    position: absolute; left: 50px; top: 16px; white-space: nowrap; transform: rotate(-2deg);
+    font-family: "Ink Free", serif; font-size: 20px; color: #a5332a;
+    background: rgba(242,233,211,.92); padding: 0 5px 1px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.55);
+  }
+  .range-tag span { font-size: 12px; letter-spacing: .1em; }
+  .range-tag::after {
+    content: ""; position: absolute; left: 3px; right: 3px; bottom: -2px; height: 3px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='4'%3E%3Cpath d='M0,2.2C14,1.6 26,2.8 40,2.1S54,1.8 60,2.3' fill='none' stroke='%23a5332a' stroke-width='1.3'/%3E%3C/svg%3E");
+    background-repeat: repeat-x;
+  }
+  .align-note {
+    position: absolute; left: -168px; top: -14px; transform: rotate(-1.5deg); white-space: nowrap;
+    font-size: 11px; letter-spacing: .12em; color: #f0e2c4; text-shadow: 0 1px 4px #000;
+  }
+
+  /* 命中飘字 */
+  .dmg {
+    position: absolute; left: 700px; top: 470px; transform: rotate(-3deg);
+    font-family: "Ink Free", serif; font-size: 30px; color: #ffd08a;
+    text-shadow: 0 2px 8px rgba(0,0,0,.9), 0 0 18px rgba(255,150,60,.35);
+  }
+  .dmg small { font-family: "KaiTi", serif; font-size: 12px; letter-spacing: .12em; display: block; margin-top: -4px; color: #ffcaa0; }
+
+  /* ── 左下：弹药架 ───────────────────────── */
+  .ammo { left: 26px; bottom: 150px; padding: 8px 10px 7px; width: 108px; transform: rotate(.4deg); }
+  .ammo .a-title { font-size: 10px; letter-spacing: .2em; color: #8a7c63; margin-bottom: 4px; }
+  .ammo .shell { display: flex; align-items: center; gap: 7px; padding: 3px 0 4px; position: relative; }
+  .ammo .shell svg { width: 13px; height: 34px; flex: none; }
+  .ammo .shell .nm { font-size: 12px; letter-spacing: .06em; }
+  .ammo .shell .ct { margin-left: auto; font-family: "Ink Free", serif; font-size: 13px; color: #5b5142; }
+  .ammo .shell.cur .nm { color: #a5332a; }
+  .ammo .shell.cur::after {
+    content: ""; position: absolute; left: -7px; right: -4px; top: -2px; bottom: -1px;
+    border: 1.6px solid #a5332a; border-radius: 50% / 44%; transform: rotate(-2deg); opacity: .8;
+  }
+  .ammo .shell + .shell { border-top: 0; }
+
+  /* ── 中下：炮术条 ───────────────────────── */
+  .gunnery {
+    left: 50%; bottom: 42px; transform: translateX(-50%) rotate(-.2deg);
+    display: flex; align-items: stretch; padding: 7px 4px 6px;
+  }
+  .g-cell { padding: 0 15px; text-align: center; border-right: 1px solid #cbbca0; }
+  .g-cell:last-child { border-right: 0; }
+  .g-cell span { display: block; font-size: 9.5px; letter-spacing: .18em; color: #8a7c63; margin-bottom: 1px; }
+  .g-cell b { font-family: "Ink Free", serif; font-weight: 400; font-size: 19px; }
+  .g-cell b i { font-style: normal; font-size: 11px; color: #5b5142; }
+  .g-load { display: flex; align-items: center; gap: 8px; padding: 0 15px 0 14px; border-right: 1px solid #cbbca0; }
+  .g-load span { font-size: 9.5px; letter-spacing: .18em; color: #8a7c63; }
+  .g-bar { position: relative; width: 96px; height: 9px; border: 1px solid #9c8d72; background: rgba(255,252,242,.5); overflow: hidden; }
+  .g-bar i {
+    display: block; height: 100%; width: 62%;
+    background-image: repeating-linear-gradient(115deg, #a5332a 0 2px, transparent 2px 5px);
+    opacity: .75;
+  }
+  .g-load b { font-family: "Ink Free", serif; font-weight: 400; font-size: 13px; color: #5b5142; }
+
+  /* ── 右下：技能印章 ─────────────────────── */
+  .skill {
+    position: absolute; right: 26px; bottom: 44px; width: 118px; padding: 7px 6px 6px; text-align: center;
+    border: 2.5px solid #a5332a; color: #a5332a; background: rgba(242,233,211,.93);
+    transform: rotate(-5deg); box-shadow: 0 4px 12px rgba(0,0,0,.45), 0 0 0 1px #a5332a inset, 0 0 22px rgba(165,51,42,.28);
+  }
+  .skill .k { font-family: "STXingkai", "KaiTi", serif; font-size: 17px; letter-spacing: .1em; line-height: 1.15; }
+  .skill .f { font-family: "Ink Free", serif; font-size: 20px; line-height: 1.1; }
+  .skill .cd { font-size: 10px; letter-spacing: .16em; color: #7a2b23; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="photo"></div>
+  <div class="grade"></div>
+  <div class="lowhp"></div>
+
+  <i class="crop c1"></i><i class="crop c2"></i><i class="crop c3"></i><i class="crop c4"></i>
+
+  <!-- 左上：车体状况 + 命中方位 -->
+  <div class="slip vitals">
+    <div class="v-head"><span class="v-name">步坦原型</span><span class="v-tag">车体状况</span></div>
+    <div class="v-hp"><b>13</b><span>/ 140</span><em>重损</em></div>
+    <svg class="plan" viewBox="0 0 300 92" aria-hidden="true">
+      <defs>
+        <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="5" stroke="#a5332a" stroke-width="1.1" opacity=".75"/>
+        </pattern>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="#a5332a"/>
+        </marker>
+      </defs>
+      <!-- 指针 / 方位 -->
+      <g opacity=".55">
+        <circle cx="150" cy="74" r="56" fill="none" stroke="#9c8d72" stroke-width=".7" stroke-dasharray="2 5"/>
+        <line x1="150" y1="74" x2="150" y2="24" stroke="#9c8d72" stroke-width=".7"/>
+        <text x="150" y="16" text-anchor="middle" font-size="8" fill="#8a7c63" font-family="KaiTi, serif">前</text>
+        <text x="150" y="90" text-anchor="middle" font-size="8" fill="#8a7c63" font-family="KaiTi, serif">后</text>
+      </g>
+      <!-- 履带 -->
+      <rect x="120" y="22" width="15" height="50" rx="3" fill="none" stroke="#2b2620" stroke-width="1.4"/>
+      <rect x="165" y="22" width="15" height="50" rx="3" fill="none" stroke="#2b2620" stroke-width="1.4"/>
+      <g stroke="#2b2620" stroke-width=".8" opacity=".45">
+        <line x1="120" y1="29" x2="135" y2="29"/><line x1="120" y1="37" x2="135" y2="37"/>
+        <line x1="120" y1="45" x2="135" y2="45"/><line x1="120" y1="53" x2="135" y2="53"/>
+        <line x1="120" y1="61" x2="135" y2="61"/>
+        <line x1="165" y1="29" x2="180" y2="29"/><line x1="165" y1="37" x2="180" y2="37"/>
+        <line x1="165" y1="45" x2="180" y2="45"/><line x1="165" y1="53" x2="180" y2="53"/>
+        <line x1="165" y1="61" x2="180" y2="61"/>
+      </g>
+      <!-- 车体 -->
+      <path d="M136,26 L164,26 L168,33 L168,66 L164,73 L136,73 L132,66 L132,33 Z" fill="none" stroke="#2b2620" stroke-width="1.6"/>
+      <!-- 炮塔 -->
+      <path d="M143,36 L157,36 L161,42 L158,54 L142,54 L139,42 Z" fill="none" stroke="#2b2620" stroke-width="1.4"/>
+      <!-- 炮管 -->
+      <line x1="150" y1="36" x2="150" y2="10" stroke="#2b2620" stroke-width="2.2"/>
+      <line x1="146" y1="10" x2="154" y2="10" stroke="#2b2620" stroke-width="1.4"/>
+      <!-- 损伤：右履带 + 首上左 -->
+      <rect x="165" y="37" width="15" height="17" fill="url(#hatch)" stroke="#a5332a" stroke-width="1"/>
+      <path d="M136,26 L148,26 L146,35 L132,33 Z" fill="url(#hatch)" stroke="#a5332a" stroke-width="1"/>
+      <!-- 命中方位箭头（左后） -->
+      <line x1="56" y1="76" x2="126" y2="62" stroke="#a5332a" stroke-width="1.6" marker-end="url(#arrow)"/>
+      <text x="42" y="80" font-size="9.5" fill="#a5332a" font-family="KaiTi, serif">左后</text>
+      <!-- 标注 -->
+      <path d="M181,45 L198,45" stroke="#9c8d72" stroke-width=".7"/>
+      <text x="201" y="43" font-size="9.5" fill="#5b5142" font-family="KaiTi, serif">右履带</text>
+      <text x="201" y="54" font-size="9.5" fill="#a5332a" font-family="KaiTi, serif">断裂</text>
+      <path d="M140,30 L118,20" stroke="#9c8d72" stroke-width=".7"/>
+      <text x="86" y="20" font-size="9.5" fill="#5b5142" font-family="KaiTi, serif">首上</text>
+      <text x="86" y="31" font-size="9.5" fill="#a5332a" font-family="KaiTi, serif">击穿</text>
+    </svg>
+    <div class="wavy"></div>
+    <div class="v-note">上次受击 <b>左后 · 履带</b> · 转向 −35%</div>
+  </div>
+
+  <!-- 中上：任务 -->
+  <div class="slip objective">
+    <span class="obj-label">剩余</span>
+    <span class="obj-num">敌坦 <b>4</b></span>
+    <i class="obj-sep"></i>
+    <span class="obj-num">基地 <b>150</b></span>
+    <span class="stamp">交战中</span>
+  </div>
+
+  <!-- 右上：计时 -->
+  <div class="slip timer"><b>00:10</b><span>作战时间</span></div>
+
+  <!-- 右上：纸质小地图 -->
+  <div class="slip mapwrap">
+    <i class="pin"></i>
+    <svg viewBox="0 0 168 246" aria-label="战场态势图">
+      <defs>
+        <pattern id="hatch2" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#8a7c63" stroke-width=".9" opacity=".55"/>
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="168" height="246" fill="#efe6cf"/>
+      <g stroke="#2f4f7a" stroke-width=".5" opacity=".16">
+        <path d="M14,0 V246 M42,0 V246 M70,0 V246 M98,0 V246 M126,0 V246 M154,0 V246"/>
+        <path d="M0,20 H168 M0,48 H168 M0,76 H168 M0,104 H168 M0,132 H168 M0,160 H168 M0,188 H168 M0,216 H168"/>
+      </g>
+      <!-- 等高线 -->
+      <g fill="none" stroke="#9fb0c4" stroke-width=".9" opacity=".55">
+        <path d="M-6,196 C22,184 30,160 52,150 S96,142 112,120"/>
+        <path d="M-6,210 C26,198 36,174 58,164 S104,156 120,134"/>
+        <path d="M120,26 C138,34 146,52 164,58"/>
+      </g>
+      <!-- 道路 -->
+      <rect x="70" y="0" width="28" height="246" fill="#ddd0b4"/>
+      <path d="M70,0 V246 M98,0 V246" stroke="#8a7c63" stroke-width="1"/>
+      <path d="M84,0 V246" stroke="#8a7c63" stroke-width=".7" stroke-dasharray="5 6" opacity=".7"/>
+      <!-- 建筑 / 掩体 -->
+      <g stroke="#6f6350" stroke-width=".9" fill="url(#hatch2)">
+        <rect x="8" y="60" width="46" height="22"/>
+        <rect x="112" y="52" width="46" height="30"/>
+        <rect x="106" y="150" width="52" height="26"/>
+        <rect x="12" y="140" width="40" height="18"/>
+        <rect x="18" y="96" width="24" height="12"/>
+      </g>
+      <!-- 基地 -->
+      <rect x="56" y="16" width="56" height="24" fill="url(#hatch2)" stroke="#a5332a" stroke-width="1.3"/>
+      <text x="84" y="32" text-anchor="middle" font-size="9" fill="#a5332a" font-family="KaiTi, serif">基地 150</text>
+      <!-- 敌坦 -->
+      <g fill="#a5332a" stroke="#f2e9d3" stroke-width="1.2">
+        <circle cx="66" cy="86" r="3.4"/><circle cx="104" cy="104" r="3.4"/>
+        <circle cx="76" cy="132" r="3.4"/><circle cx="110" cy="196" r="3.4"/>
+      </g>
+      <g fill="none" stroke="#a5332a" stroke-width=".8" opacity=".45">
+        <circle cx="66" cy="86" r="7"/><circle cx="104" cy="104" r="7"/>
+      </g>
+      <!-- 玩家 -->
+      <g transform="translate(84,214)">
+        <path d="M0,-8 L6,7 L0,4 L-6,7 Z" fill="#3f5a35" stroke="#f2e9d3" stroke-width="1"/>
+        <circle cx="0" cy="0" r="12" fill="none" stroke="#3f5a35" stroke-width=".7" opacity=".5"/>
+      </g>
+      <!-- 指北 + 比例 -->
+      <g transform="translate(12,232)">
+        <path d="M0,-10 L0,8" stroke="#2b2620" stroke-width="1"/>
+        <path d="M-4,2 L0,-10 L4,2 Z" fill="#2b2620"/>
+        <text x="0" y="-14" text-anchor="middle" font-size="9" fill="#2b2620" font-family="KaiTi, serif">北</text>
+      </g>
+      <g transform="translate(120,232)">
+        <path d="M0,0 H32" stroke="#2b2620" stroke-width="1"/>
+        <path d="M0,-3 V3 M32,-3 V3" stroke="#2b2620" stroke-width="1"/>
+        <text x="16" y="-5" text-anchor="middle" font-size="8.5" fill="#5b5142" font-family="Ink Free, serif">50 m</text>
+      </g>
+    </svg>
+    <div class="map-cap"><span>图 4-1</span><span>态势 1:2000</span></div>
+  </div>
+
+  <!-- 战报 -->
+  <div class="feed">
+    <div class="f good">击毁 <b>途中敌坦</b> · 62 m</div>
+    <div class="f warn">右履带受损 · 转向下降</div>
+    <div class="f">炮火支援 <b>18s</b> 后可用</div>
+  </div>
+
+  <!-- 准星 -->
+  <div class="reticle">
+    <svg viewBox="0 0 240 340" aria-hidden="true">
+      <g fill="none" stroke="#f2e9d3" stroke-width="1.2" opacity=".92" filter="drop-shadow(0 0 1.5px rgba(0,0,0,.85))">
+        <!-- 主竖线（密位尺） -->
+        <line x1="120" y1="42" x2="120" y2="150"/>
+        <line x1="120" y1="190" x2="120" y2="286"/>
+        <!-- 刻度 -->
+        <g stroke-width="1">
+          <line x1="112" y1="62" x2="128" y2="62"/><line x1="115" y1="82" x2="125" y2="82"/>
+          <line x1="112" y1="102" x2="128" y2="102"/><line x1="115" y1="122" x2="125" y2="122"/>
+          <line x1="112" y1="202" x2="128" y2="202"/><line x1="115" y1="222" x2="125" y2="222"/>
+          <line x1="112" y1="242" x2="128" y2="242"/><line x1="115" y1="262" x2="125" y2="262"/>
+        </g>
+        <!-- 中心括号 -->
+        <path d="M92,158 L92,170 L104,170"/>
+        <path d="M148,158 L148,170 L136,170"/>
+        <path d="M92,182 L92,170 L104,170"/>
+        <path d="M148,182 L148,170 L136,170"/>
+      </g>
+      <!-- 中心点 -->
+      <circle cx="120" cy="170" r="2.1" fill="#f2e9d3" filter="drop-shadow(0 0 1.5px rgba(0,0,0,.9))"/>
+      <!-- 密位数字 -->
+      <g fill="#f2e9d3" font-family="Ink Free, serif" font-size="8.5" opacity=".7" text-anchor="end" filter="drop-shadow(0 0 1.5px rgba(0,0,0,.85))">
+        <text x="108" y="65">10</text><text x="108" y="105">20</text>
+        <text x="108" y="205">10</text><text x="108" y="245">20</text>
+      </g>
+    </svg>
+    <div class="range-tag">122 <span>m</span></div>
+    <div class="align-note">炮塔已到位</div>
+  </div>
+
+  <div class="dmg">−38<small>穿深不足</small></div>
+
+  <!-- 弹药架 -->
+  <div class="slip ammo">
+    <div class="a-title">弹药架</div>
+    <div class="shell cur">
+      <svg viewBox="0 0 13 34"><path d="M6.5,1 L11,11 L11,32 L2,32 L2,11 Z" fill="none" stroke="#a5332a" stroke-width="1.3"/><line x1="2" y1="20" x2="11" y2="20" stroke="#a5332a" stroke-width=".8"/></svg>
+      <span class="nm">穿甲</span><span class="ct">12</span>
+    </div>
+    <div class="shell">
+      <svg viewBox="0 0 13 34"><path d="M6.5,3 Q11,9 11,14 L11,32 L2,32 L2,14 Q2,9 6.5,3 Z" fill="none" stroke="#2b2620" stroke-width="1.2"/></svg>
+      <span class="nm">榴弹</span><span class="ct">8</span>
+    </div>
+    <div class="shell">
+      <svg viewBox="0 0 13 34"><rect x="2" y="10" width="9" height="22" fill="none" stroke="#2b2620" stroke-width="1.2"/><path d="M2,10 L11,10 L11,6 L2,6 Z" fill="none" stroke="#2b2620" stroke-width="1.2"/></svg>
+      <span class="nm">烟幕</span><span class="ct">3</span>
+    </div>
+  </div>
+
+  <!-- 炮术条 -->
+  <div class="slip gunnery">
+    <div class="g-cell"><span>仰角</span><b>0.0<i>°</i></b></div>
+    <div class="g-cell"><span>射程</span><b>122<i>m</i></b></div>
+    <div class="g-cell"><span>视距</span><b>21<i>m</i></b></div>
+    <div class="g-load">
+      <span>装填</span>
+      <div class="g-bar"><i></i></div>
+      <b>0.4s</b>
+    </div>
+  </div>
+
+  <!-- 技能印章 -->
+  <div class="skill">
+    <div class="k">炮火支援</div>
+    <div class="f">F</div>
+    <div class="cd">就绪 · 5 发</div>
+  </div>
+</div>
+</body>
+</html>

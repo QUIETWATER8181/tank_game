@@ -39,6 +39,9 @@ export async function mountWorkbench(runtime) {
   let playerPose = null;
   let history = [], future = [], snap = BALANCE.snapGrid, interaction = null, levelScene = null, levelSystem = null;
   let combat = null, combatHud = null;
+  // Which palette row the pointer is on, and the assessment of the blueprint with that part
+  // fitted. Drives the dossier's "shadow bar" preview; never touches the saved blueprint.
+  let hoverPart = null, hoverValue = null;
   let sceneKind = null, sceneKey = '', garageKey = '', saveTimer = 0, saving = false, saveQueued = false, dragSnapshot = false, focusEnemyCursor = -1;
   const notify = (text, error = false) => { message.textContent = text; message.classList.toggle('error', error); };
   // Page header follows the active workspace, so the document never claims to be a workshop
@@ -88,8 +91,8 @@ export async function mountWorkbench(runtime) {
     } else disposeObject(scene.group);
     sceneKey = levelStateKey();
     caption.textContent = combatMode
-      ? '第一关 · A/D 转车体 · Q/E 调炮管 · 左键开火 · F 炮火支援'
-      : '第一关 · 36 × 180 米 · 拖动旋转，右键平移，滚轮缩放';
+      ? '第一关 · 移动鼠标瞄准 · 左键开火 · A/D 转车体 · F 炮火支援'
+      : '第一关 · 64 × 240 米 · 拖动旋转，右键平移，滚轮缩放';
     updateHud();
     return scene;
   }
@@ -130,10 +133,11 @@ export async function mountWorkbench(runtime) {
     }
     const result = hudValue?.value || assessment();
     const name = hudValue?.name || blueprint.name;
-    const partCount = hudValue?.parts ?? blueprint.parts.length;
     if (!result.valid) { hud.innerHTML = `<strong>结构待修正</strong> · 3D 拖动仍可使用`; return; }
-    const size = result.metrics.size.map(v => v.toFixed(1)).join(' × ');
-    hud.innerHTML = `<strong>${escape(name)}</strong> · 质量 ${result.metrics.mass} t · 尺寸 ${size} m · ${partCount} 部件 · ${result.weapons.length} 武器${result.metrics.hasTurret ? ' · 炮塔' : ''}`;
+    const s = result.stats, c = result.combat;
+    // The header strip is the combat readout: health, damage, survivability, speed. Chassis
+    // numbers moved to the dossier's engineering section.
+    hud.innerHTML = `<strong>${escape(name)}</strong> · 生命 ${s.maxHealth} · DPS ${c.dps.toFixed(1)} · 有效生命 ${Math.round(c.effectiveHealth)} · 极速 ${Math.round(s.moveSpeed * 3.6)} km/h · ${result.weapons.length} 武器${result.metrics.hasTurret ? ' · 炮塔' : ''}`;
   }
 
   // ---------------------------------------------------------------- combat
@@ -156,7 +160,7 @@ export async function mountWorkbench(runtime) {
       onHud: snapshot => { combatHud = snapshot; if (tab === 'mission') renderCombatHud(); }
     });
     render();
-    notify('战斗开始：W/S 驾驶、A/D 转车体，Q/E 或滚轮调炮管仰角，左键开火；鼠标只转相机。');
+    notify('战斗开始：移动鼠标瞄准，左键开火；W/S 驾驶、A/D 转车体，Q/E 或滚轮缩放视距。');
     return true;
   }
   function endCombat() {
@@ -205,12 +209,17 @@ export async function mountWorkbench(runtime) {
         aim: [Number(sim.playerAim.x.toFixed(2)), Number(sim.playerAim.z.toFixed(2))],
         pitch: Number(sim.player.pitch.toFixed(3)),
         elevation: Number(sim.player.pitch.toFixed(3)),
+        aimYaw: Number(sim.player.aimYaw.toFixed(3)),
+        aimDistance: Number(sim.player.aimDistance.toFixed(1)),
+        aimHeight: Number(sim.player.aimHeight.toFixed(2)),
         range: Number(sim.rangeNow().toFixed(1)),
         enemies: sim.aliveEnemies, total: sim.totalEnemies,
         enemyHealth: sim.enemies.map(enemy => Math.round(enemy.health)),
         enemyDistance: sim.enemies.map(enemy => Math.round(Math.hypot(enemy.position.x - sim.player.position.x, enemy.position.z - sim.player.position.z))),
+        enemyPosition: sim.enemies.map(enemy => [Number(enemy.position.x.toFixed(1)), Number(enemy.position.z.toFixed(1))]),
         base: Math.round(sim.base.health), projectiles: sim.projectiles.length,
-        shots: sim.shots, hits: sim.hits, status: run?.status || null
+        shots: sim.shots, hits: sim.hits,
+        locked: combat?.locked?.() ?? null, status: run?.status || null
       };
     };
     // Normalised screen position of an enemy, so probes can aim at what the player sees.
@@ -220,48 +229,127 @@ export async function mountWorkbench(runtime) {
       const object = enemy ? levelScene.units.enemies.get(enemy.id) : null;
       if (!object || !object.visible) return null;
       const point = new THREE.Vector3(object.position.x, 1.4, object.position.z).project(runtime.camera);
+      if (point.z > 1) return null;
       return { x: (point.x + 1) / 2, y: (1 - point.y) / 2, depth: Number(point.z.toFixed(3)) };
     };
+    // Diagnostic hook: headless Chrome never grants pointer lock, so a probe can force the
+    // locked camera/aim branch on. Never wired to a real input.
+    window.__steel3d.forceLock = value => combat?.forceLock?.(value) ?? null;
   }
 
   // ---------------------------------------------------------------- report（验收单）
-  function renderReport(value = assessment(), source = blueprint) {
+  // Hover preview ("shadow bar"): while the pointer rests on a part in the palette, the
+  // dossier answers "what happens if I fit this?" — the value and a hatched extension on the
+  // bar — instead of making the player install, read, and undo. Warzone 2100 does the same.
+  const PREVIEW_SPECS = {
+    alpha: { max: 60, digits: 1, label: '火力' },
+    effectiveHealth: { max: 400, digits: 0, label: '有效生命' },
+    maxRange: { max: 260, digits: 0, label: '射程' },
+    speed: { max: 70, digits: 0, label: '极速' },
+    turn: { max: 160, digits: 0, label: '转向' }
+  };
+  const PREVIEW_VALUES = {
+    alpha: value => value.combat.alpha,
+    effectiveHealth: value => value.combat.effectiveHealth,
+    maxRange: value => value.combat.maxRange,
+    speed: value => value.stats.moveSpeed * 3.6,
+    turn: value => value.stats.turnSpeed * 180 / Math.PI
+  };
+  function previewDelta(value, preview, key) {
+    const spec = PREVIEW_SPECS[key];
+    const read = PREVIEW_VALUES[key];
+    if (!preview || !spec || !read) return '';
+    const now = read(value), later = read(preview);
+    if (!Number.isFinite(now) || !Number.isFinite(later) || Math.abs(later - now) < .05) return '';
+    const diff = later - now, up = diff > 0;
+    const nowPercent = Math.max(0, Math.min(100, now / spec.max * 100));
+    const diffPercent = Math.min(100 - nowPercent, Math.abs(diff) / spec.max * 100);
+    const start = up ? nowPercent : Math.max(0, nowPercent - diffPercent);
+    return `<i class="delta ${up ? 'up' : 'down'}">${up ? '▲ +' : '▼ −'}${Math.abs(diff).toFixed(spec.digits)}</i>`
+      + `<span class="shadow-bar"><u style="width:${nowPercent.toFixed(1)}%"></u><s class="${up ? '' : 'down'}" style="left:${start.toFixed(1)}%;width:${diffPercent.toFixed(1)}%"></s></span>`;
+  }
+  function previewSummary(value, preview) {
+    if (!preview) return '';
+    const parts = [];
+    for (const [key, spec] of Object.entries(PREVIEW_SPECS)) {
+      const now = PREVIEW_VALUES[key](value), later = PREVIEW_VALUES[key](preview);
+      if (!Number.isFinite(now) || !Number.isFinite(later) || Math.abs(later - now) < .05) continue;
+      const sign = later > now ? '+' : '−';
+      parts.push(`${spec.label} ${now.toFixed(spec.digits)} → ${later.toFixed(spec.digits)}（${sign}${Math.abs(later - now).toFixed(spec.digits)}）`);
+    }
+    const name = hoverPart && PARTS[hoverPart] ? PARTS[hoverPart].name : '部件';
+    return `<p class="preview-note">预览：装 <b>${escape(name)}</b> ${parts.length ? '· ' + parts.join(' / ') : '· 战斗数值不变'}</p>`;
+  }
+  // Hypothetical blueprint: the part at its suggested placement, evaluated with every part
+  // unlocked, so a locked part still shows what it would be worth. Invalid placements (no
+  // room, would overlap) simply produce no preview.
+  function previewFor(partId) {
+    const part = partId ? PARTS[partId] : null;
+    if (!part) return null;
+    if (uniqueRoles.has(part.role) && blueprint.parts.some(item => PARTS[item.partId].role === part.role)) return null;
+    if (part.role === 'weapon' && blueprint.parts.filter(item => PARTS[item.partId].role === 'weapon').length >= BALANCE.maxWeapons) return null;
+    let placement;
+    try { placement = suggestPlacement(blueprint, partId, 'preview-part'); } catch { return null; }
+    if (!placement) return null;
+    const probe = {
+      ...blueprint,
+      parts: [...blueprint.parts, { id: 'preview-part', partId, parentId: placement.parentId, position: placement.position, yaw: placement.yaw }]
+    };
+    const value = evaluateTank(probe, Object.keys(PARTS));
+    return value.valid ? value : null;
+  }
+  function setHover(partId) {
+    const next = partId || null;
+    if (hoverPart === next) return;
+    hoverPart = next;
+    hoverValue = previewFor(next);
+    if (tab === 'workshop') renderReport();
+  }
+  function renderReport(value = assessment(), source = blueprint, preview = null) {
     const manufacture = document.querySelector('[data-action="manufacture"]');
     if (manufacture) manufacture.disabled = !value.valid;
     if (!value.valid) {
       report.innerHTML = `<h2>需要调整</h2><p class="subtle">解决以下问题后才能制造；3D 中仍可点选和拖动。</p><ul class="issues">${value.errors.map(e => `<li>${escape(e)}</li>`).join('')}</ul>`;
       return;
     }
-    const s = value.stats, m = value.metrics;
+    const s = value.stats, m = value.metrics, c = value.combat;
     const size = m.size.map(v => v.toFixed(2));
     const linked = source.parts.filter(p => p.parentId || PARTS[p.partId]?.role === 'hull').length;
+    // Combat first. The dossier answers "will it kill and will it survive", not "how heavy is
+    // it": mass, footprint and stability still matter, but they live in the engineering detail
+    // below instead of taking the top of the sheet.
     const rows = [
-      ['结构校验', '<b class="ok">通过 ✓</b>'],
-      ['连接完整性', `<b>${linked} / ${source.parts.length}</b>`],
-      ['整车质量', `<b>${m.mass}<em>t</em></b>`],
-      ['最大外形', `<b>${size[2]}<em>m</em></b>`],
-      ['武器挂载', `<b>${value.weapons.length}<em>/ ${BALANCE.maxWeapons}</em></b>`],
-      ['稳定性', `<span class="circled"><b class="warn">${Math.round(m.stability * 100)}<em>%</em></b>
-        <svg viewBox="0 0 76 44"><g fill="none" stroke="#a5332a" stroke-width="1.8" stroke-linecap="round" opacity=".85" filter="url(#roughRing)">
-        <path d="M8 24 C 6 12, 26 5, 44 7 C 62 9, 72 18, 68 28 C 64 38, 40 41, 24 37 C 12 34, 9 30, 8 24"/>
-        <path d="M10 20 C 12 9, 30 6, 48 8"/></g></svg></span>`],
-      ['类型适配', `<b>${Math.round(m.typeFit * 100)}<em>%</em></b>`],
-      ['生命 / 移速', `<b>${s.maxHealth}<em>· ${Math.round(s.moveSpeed * 3.6)} km/h</em></b>`]
+      ['火力输出', `<b>${c.alpha.toFixed(1)}<em>伤害/发</em> · ${c.dps.toFixed(1)}<em>DPS</em></b>`, 'alpha'],
+      ['装填', `<b>${c.reload.toFixed(2)}<em>s</em></b>`],
+      ['有效生命', `<b>${Math.round(c.effectiveHealth)}<em>HP</em></b>`, 'effectiveHealth'],
+      ['击毁标准靶', `<b>${c.ttk.toFixed(1)}<em>s</em> · ${c.shotsToKill}<em>发</em></b>`],
+      ['最大射程', `<b>${Math.round(c.maxRange)}<em>m</em></b>`, 'maxRange'],
+      ['弹道', `<b>${c.direct ? '直射' : '抛射'}<em>${escape(c.kind)}</em></b>`],
+      ['极速', `<b>${Math.round(s.moveSpeed * 3.6)}<em>km/h</em></b>`, 'speed'],
+      ['转向', `<b>${Math.round(s.turnSpeed * 180 / Math.PI)}<em>车体°/s</em>${s.turretSpeed ? ` · ${Math.round(s.turretSpeed * 180 / Math.PI)}<em>炮塔°/s</em>` : ''}</b>`, 'turn']
     ];
     const detail = [
-      ['攻击力', s.attack], ['攻速', `${s.fireRate} <small>次/s</small>`], ['防御力', s.defense],
-      ['车体转向', `${s.turnSpeed} <small>${Math.round(s.turnSpeed * 180 / Math.PI)}°/s</small>`],
-      ...(s.turretSpeed ? [['炮塔转向', `${s.turretSpeed} <small>${Math.round(s.turretSpeed * 180 / Math.PI)}°/s</small>`]] : []),
-      ['子弹初速', `${s.launchSpeed} <small>m/s</small>`], ['爆炸半径', `${s.blastRadius} <small>m</small>`],
+      ['结构校验', '<b class="ok">通过 ✓</b>'],
+      ['连接完整性', `${linked} / ${source.parts.length}`],
+      ['整车质量', `${m.mass} <small>t</small>`],
+      ['最大外形', `${size[2]} × ${size[0]} <small>m</small>`],
+      ['武器挂载', `${value.weapons.length} <small>/ ${BALANCE.maxWeapons}</small>`],
+      ['稳定性', `${Math.round(m.stability * 100)} <small>%</small>`],
+      ['类型适配', `${Math.round(m.typeFit * 100)} <small>%</small>`],
+      ['防御评分', s.defense],
+      ['对标准靶 DPS', c.dpsVsReference.toFixed(1)],
+      ['子弹初速', `${s.launchSpeed} <small>m/s</small>`],
+      ['爆炸半径', `${s.blastRadius} <small>m</small>`],
       ...(s.impactDelay ? [['命中延迟', `${s.impactDelay} <small>s</small>`]] : [])
     ];
-    report.innerHTML = `<h2>验收单 <em>GT-03-0117</em></h2>
-      <span class="pill">结构通过 · 原型数值</span>
-      ${rows.map(([k, v]) => `<div class="vrow"><span>${k}</span>${v}</div>`).join('')}
-      <p class="review">${m.hasTurret ? '炮塔独立瞄准' : '无炮塔 · 武器随车体'}，武器 ${value.weapons.length} 件。<br>结构可交付，稳定性与适配随下一次复校一并复核。</p>
-      <div class="seal-wrap"><div class="seal">结构合格<small>三 车 间</small></div></div>
+    report.innerHTML = `<h2>战斗验收单 <em>GT-03-0117</em></h2>
+      <span class="pill">结构通过 · 战斗评估</span>
+      ${previewSummary(value, preview)}
+      ${rows.map(([k, v, key]) => `<div class="vrow"><span>${k}</span><span class="val">${v}${previewDelta(value, preview, key)}</span></div>`).join('')}
+      <p class="review">${escape(TYPES[source.type]?.name || '')} · ${m.hasTurret ? '炮塔独立瞄准' : '无炮塔 · 武器随车体'}，武器 ${value.weapons.length} 件。<br>对标准靶 ${c.dpsVsReference.toFixed(1)} DPS，可承受 ${Math.round(c.effectiveHealth)} 点原始伤害。</p>
+      <div class="seal-wrap"><div class="seal">火力合格<small>三 车 间</small></div></div>
       <p class="doc-sign"><span>复核 <i></i></span><span>日期 ${new Date().getMonth() + 1}.${new Date().getDate()}</span></p>
-      <details class="dev-tools"><summary>全部数值与计算依据</summary>
+      <details class="dev-tools"><summary>结构与工程数值</summary>
         <dl class="metrics">${detail.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <p class="subtle">尺寸 ${size.join(' × ')} m</p>
         ${Object.values(value.explanation).map(v => `<p class="subtle">${escape(v)}</p>`).join('')}
@@ -398,7 +486,9 @@ export async function mountWorkbench(runtime) {
     if (foot) foot.innerHTML = `<div class="mint-row">${button('save', '保存草稿')}${button('manufacture', '制造并入库', `class="primary" ${value.valid ? '' : 'disabled'}`)}</div>
       <div class="doc-sign"><span>记录人 <i></i></span><span>GT-03-0117 · 第 12 页</span></div>`;
 
-    renderReport();
+    // Any structural re-render invalidates the hovered part row, so the preview starts clean.
+    hoverPart = null; hoverValue = null;
+    renderReport(value, blueprint, null);
     // 备注挪到右栏底部：左栏不再被三行手写批注撑长，右栏下方也不再空一块。
     report.insertAdjacentHTML('beforeend', `<h3>备注</h3>
       <div class="memo">
@@ -484,16 +574,16 @@ export async function mountWorkbench(runtime) {
   function renderMission() {
     if (!run) {
       setDocTitle('第一关', '尚未准备出战坦克');
-      workspace.innerHTML = '<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关</h1><p>36 × 180 米三段式走廊：接敌区、侧翼区、基地攻坚。</p><p class="subtle">先在坦克仓库选择成品，准备第一关。</p>' + button('goGarage', '选择坦克', 'class="primary"');
+      workspace.innerHTML = '<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关</h1><p>64 × 240 米三段式走廊：接敌区、侧翼区、基地攻坚。</p><p class="subtle">先在坦克仓库选择成品，准备第一关。</p>' + button('goGarage', '选择坦克', 'class="primary"');
       report.innerHTML = '<h2>胜利条件</h2><p>摧毁基地，并消灭全部 4 辆敌坦。</p><p class="subtle">进入第一关后点「开战」即可驾驶坦克；规则自检按钮收在「规则自检（开发者）」里。</p><div class="legend"><span style="--dot:#b9d38f">玩家坦克</span><span style="--dot:#b4543a">途中敌坦</span><span style="--dot:#c24a32">终点守卫</span><span style="--dot:#c9a873">敌方基地</span></div>';
       return;
     }
     const labels = { ready: '准备就绪', running: '检验进行中', victory: '胜利条件达成', defeat: '失败条件达成' };
     const running = run.status === 'running';
     const inCombat = Boolean(combat?.state.active);
-    setDocTitle('第一关 · 突破走廊', '三段式场地 · 36 × 180 米');
+    setDocTitle('第一关 · 突破走廊', '三段式场地 · 64 × 240 米');
     workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关 · 突破走廊</h1>
-      <p class="subtle">${inCombat ? 'W/S 前进后退，A/D 转车体，Q/E 或滚轮调炮管仰角；鼠标只转相机，左键开火。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
+      <p class="subtle">${inCombat ? '移动鼠标瞄准，左键开火；W/S 前进后退，A/D 转车体，Q/E 或滚轮缩放视距，C 回正炮塔。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
       <div class="level-status"><span class="pill">${labels[run.status]}</span><span class="subtle">出战：${escape(run.tank.blueprint.name)}</span></div>
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
@@ -501,8 +591,8 @@ export async function mountWorkbench(runtime) {
 
       <h3>作战要点</h3>
       <div class="memo">
-        <p>① 直射炮沿准星平飞，不下坠、不看距离；迫击炮固定 58° 高抛，用装药调距离。</p>
-        <p>② <b>炮口跟着车体</b>：用 A/D 把车头对准目标，再用 <b>Q/E 或滚轮</b>抬高炮管。鼠标只转相机。</p>
+        <p>① <b>所有炮弹都是真抛体</b>：炮手按准星距离自动解算仰角，屏幕准星是指向、地面上的环是真实落点。</p>
+        <p>② <b>鼠标瞄准</b>：移动鼠标把准星压到目标上，炮塔会自己转过去，炮手自动解算仰角；<b>A/D</b> 转车体，<b>Q/E 或滚轮</b>缩放视距。</p>
         <p>③ 按 F 呼叫炮火支援（18 秒装填），5 发炮弹覆盖准星周围 8 米。</p>
         <p>④ 击毁敌坦会掉维修箱，开过去回血；沙袋、木箱和残骸都能打烂。</p>
       </div>
@@ -537,7 +627,7 @@ export async function mountWorkbench(runtime) {
     document.documentElement.classList.toggle('combat-mode', inBattle);
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
-      ? 'W/S 前进后退 · A/D 转车体 · Q/E 或滚轮调炮管仰角 · 左键或空格开火 · F 炮火支援 · Esc 解锁鼠标'
+      ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · F 炮火支援'
       : '拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {

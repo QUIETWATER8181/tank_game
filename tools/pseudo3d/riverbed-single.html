@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>干涸河床单体检视</title>
+  <style>
+    html, body { margin: 0; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="preview" width="900" height="700"></canvas>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/view.js"></script>
+  <script src="../../js/collision.js"></script>
+  <script src="../../js/map.js"></script>
+  <script src="../../js/battlefield.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("preview");
+      var context = canvas.getContext("2d");
+      TankGame.View.setPitch(48, false);
+
+      var columns = 24;
+      var rows = 18;
+      var cells = [];
+      for (var row = 0; row < rows; row += 1) {
+        cells[row] = [];
+        for (var column = 0; column < columns; column += 1) {
+          cells[row][column] = ".";
+        }
+      }
+      var pool = { left: 8, right: 13, top: 7, bottom: 10 };
+      var waterCells = [];
+      for (var poolRow = pool.top; poolRow <= pool.bottom; poolRow += 1) {
+        for (var poolColumn = pool.left; poolColumn <= pool.right; poolColumn += 1) {
+          cells[poolRow][poolColumn] = "W";
+          waterCells.push({
+            x: poolColumn * 60, y: poolRow * 60,
+            width: 60, height: 60, kind: "W",
+            column: poolColumn, row: poolRow
+          });
+        }
+      }
+      var world = {
+        cells: cells,
+        seed: 5,
+        baseSeed: 5,
+        isBossMap: true,
+        obstacles: waterCells.slice(),
+        obstacleGrid: null,
+        decorations: [],
+        firePatches: [],
+        driedGround: [],
+        bossArena: null,
+        playerSpawn: { x: -2200, y: -1800 },
+        bossSpawn: { x: -2200, y: -1200 },
+        enemySpawns: []
+      };
+
+      var centerX = (pool.left + (pool.right - pool.left + 1) / 2) * 60;
+      var centerY = (pool.top + (pool.bottom - pool.top + 1) / 2) * 60;
+      var k = TankGame.View.k;
+      var viewWidth = canvas.width;
+      var viewHeight = canvas.height / k;
+      var cameraX = centerX - viewWidth / 2;
+      var cameraY = centerY - viewHeight / 2;
+      var bounds = {
+        left: cameraX,
+        top: cameraY,
+        right: cameraX + viewWidth,
+        bottom: cameraY + viewHeight
+      };
+
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.save();
+      context.scale(1, k);
+      context.translate(-cameraX, -cameraY);
+      TankGame.Battlefield.drawGround(context, world, bounds);
+      TankGame.Map.drawWater(context, world, bounds);
+      TankGame.Map.drawFirePatches(context, world, bounds);
+      context.restore();
+
+      context.fillStyle = "rgba(0, 0, 0, 0.62)";
+      context.fillRect(0, 0, 340, 30);
+      context.fillStyle = "#d8f3e6";
+      context.font = "14px Consolas, monospace";
+      context.fillText("single dry riverbed · 6x4 cells · 48°", 10, 20);
+    }());
+  </script>
+</body>
+</html>

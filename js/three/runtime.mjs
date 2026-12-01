@@ -12,11 +12,13 @@ export const QUALITY = {
 const ENVIRONMENTS = {
   workshop: {
     background: '#16262c', fog: ['#16262c', 38, 120], floor: true, grid: true, environmentIntensity: .5,
-    sun: [12, 20, 8], target: [0, 0, 0], shadow: 16, far: 260, distance: [1.6, 65], exposure: 1.18
+    sun: [12, 20, 8], target: [0, 0, 0], shadow: 16, far: 260, distance: [1.6, 65], exposure: 1.18, fov: 42
   },
   level: {
-    background: '#a9bcb4', fog: ['#b9c3b6', 95, 420], floor: false, grid: false, environmentIntensity: .6,
-    sun: [90, 140, 20], target: [0, 0, 85], shadow: 105, far: 700, distance: [4, 320], exposure: .95
+    // 55° vertical FOV: the old 42° frame made a 3.9 m-wide hull fill a third of the screen and
+    // squeezed the battlefield into a slot. The level is the only place that needs the wide view.
+    background: '#a9bcb4', fog: ['#b9c3b6', 130, 640], floor: false, grid: false, environmentIntensity: .6,
+    sun: [90, 140, 20], target: [0, 0, 115], shadow: 130, far: 900, distance: [4, 380], exposure: .95, fov: 55
   }
 };
 
@@ -131,6 +133,7 @@ export class SceneRuntime {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     this.camera.far = preset.far;
+    this.camera.fov = preset.fov || 42;
     this.camera.updateProjectionMatrix();
     this.controls.minDistance = preset.distance[0];
     this.controls.maxDistance = preset.distance[1];

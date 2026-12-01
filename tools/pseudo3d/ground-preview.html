@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>荒地地面 2.5D 检视</title>
+  <style>
+    html, body { margin: 0; background: #111; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="preview" width="1000" height="700"></canvas>
+  <script src="../../js/config.js"></script>
+  <script src="../../js/view.js"></script>
+  <script src="../../js/collision.js"></script>
+  <script src="../../js/map.js"></script>
+  <script src="../../js/battlefield.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var canvas = document.getElementById("preview");
+      var context = canvas.getContext("2d");
+      TankGame.View.setPitch(48, false);
+
+      var columns = 40;
+      var rows = 30;
+      var cells = [];
+      for (var row = 0; row < rows; row += 1) {
+        cells[row] = [];
+        for (var column = 0; column < columns; column += 1) {
+          cells[row][column] = ".";
+        }
+      }
+      var world = {
+        cells: cells,
+        seed: 5,
+        baseSeed: 5,
+        isBossMap: true,
+        obstacles: [],
+        obstacleGrid: null,
+        decorations: [],
+        firePatches: [],
+        driedGround: [],
+        bossArena: null,
+        playerSpawn: { x: -2200, y: -1800 },
+        bossSpawn: { x: -2200, y: -1200 },
+        enemySpawns: []
+      };
+
+      var k = TankGame.View.k;
+      var viewWidth = canvas.width;
+      var viewHeight = canvas.height / k;
+      var cameraX = 600;
+      var cameraY = 500;
+      var bounds = {
+        left: cameraX,
+        top: cameraY,
+        right: cameraX + viewWidth,
+        bottom: cameraY + viewHeight
+      };
+
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.save();
+      context.scale(1, k);
+      context.translate(-cameraX, -cameraY);
+      TankGame.Battlefield.drawGround(context, world, bounds);
+      context.restore();
+
+      context.fillStyle = "rgba(0, 0, 0, 0.62)";
+      context.fillRect(0, 0, 320, 30);
+      context.fillStyle = "#d8f3e6";
+      context.font = "14px Consolas, monospace";
+      context.fillText("wasteland ground · 2.5D · 48°", 10, 20);
+    }());
+  </script>
+</body>
+</html>

@@ -309,7 +309,8 @@ details[open] > summary::before { content: "▾ "; }
 .notice.error { border-color: var(--red); color: var(--red); background: rgba(165,51,42,.05); }
 
 /* ── 视口浮层 ─────────────────────────── */
-/* 准星只代表"相机中心"，不再代表落点；落点看地面上的环和弹道虚线 */
+/* 准星画在"玩家正指向的地面点"上（脚本每帧写入 left/top），所以它随射程上下移动；
+   真正的落点仍然看地面上的环和弹道虚线，炮塔还没跟上时两者会分开。 */
 .crosshair {
   position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px;
   border: 1.5px solid rgba(244,237,218,.9); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.35);
@@ -366,69 +367,166 @@ details[open] > summary::before { content: "▾ "; }
   .ops { margin-top: 10px; }
 }
 
-/* ── 战斗界面：全屏视口 + HUD ───────────────
-   进入战斗后收起两栏单据，把 3D 视口铺满，HUD 全部叠在画面上。
-   这样 3D 战斗才有一个"游戏画面"该有的比例，而不是一张夹在两栏之间的照片。 */
+/* ── 战斗界面：3D 铺满 + 纸签 HUD ───────────────
+   战斗不是另一套 UI，是同一份档案的战地简写版：纸签、红章、手写数字。
+   纸签只占四角与底边，画面中心 50% 永远干净。 */
 html.combat-mode body { overflow: hidden; }
 html.combat-mode .page {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 6px; padding: 10px 14px 8px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0; padding: 0;
 }
+/* 战斗中页头整条让给画面：页签仍在 DOM 里（探针依赖），只是移出可视区。 */
+html.combat-mode .head,
 html.combat-mode .workbench,
 html.combat-mode .report-panel,
 html.combat-mode .sketch,
-html.combat-mode .head-r,
 html.combat-mode .guide,
 html.combat-mode .tape { display: none !important; }
-/* 战斗时页头压成一行：标题 + 页签，把纵向空间全部让给 3D 视口 */
-html.combat-mode .head { align-items: center; }
-html.combat-mode .head-l { display: flex; align-items: baseline; gap: 20px; }
-html.combat-mode .kicker, html.combat-mode #docSub { display: none; }
-html.combat-mode h1 { font-size: 19px; letter-spacing: .04em; margin: 0; transform: none; }
-html.combat-mode h1::after { display: none; }
-html.combat-mode .mode-tabs { margin-top: 0; }
-html.combat-mode .stage { grid-column: 1; grid-row: 2; gap: 0; }
-html.combat-mode .plate { padding: 6px 6px 30px; transform: none; }
-html.combat-mode .shot { inset: 6px 6px 30px; }
-html.combat-mode .plate figcaption { left: 10px; right: 10px; bottom: 5px; font-size: 12px; }
-html.combat-mode .hud-line { display: none; }
-html.combat-mode .foot { grid-column: 1; grid-row: 3; }
+html.combat-mode .stage { grid-column: 1; grid-row: 1; gap: 0; }
+html.combat-mode .plate {
+  padding: 0; transform: none; background: #16262c;
+  box-shadow: none;
+}
+html.combat-mode .shot { inset: 0; outline: 0; }
+html.combat-mode .plate figcaption { display: none; }
+html.combat-mode .foot {
+  grid-column: 1; grid-row: 2; padding: 3px 14px 5px;
+  background: #0f1a1e; color: rgba(240,232,210,.5);
+}
 html.combat-mode .foot .view-tools { display: none; }
-html.combat-mode #controlHint { font-size: 11.5px; }
+html.combat-mode #controlHint { font-size: 10.5px; color: rgba(240,232,210,.5); }
+html.combat-mode #stats { color: rgba(240,232,210,.3); }
 
 .combat-ui {
   position: absolute; inset: 0; z-index: 5; pointer-events: none;
-  font-family: "KaiTi", "STKaiti", serif; color: #f3eddd;
-  text-shadow: 0 1px 4px rgba(0,0,0,.8);
+  font-family: "KaiTi", "STKaiti", serif; color: var(--ink);
 }
-.cu-top { position: absolute; inset: 12px 14px auto 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.cu-vitals { display: grid; gap: 4px; min-width: 208px; max-width: 240px; }
-.cu-name { font-family: "STXingkai", "KaiTi", serif; font-size: 17px; letter-spacing: .14em; }
-.cu-hp { font-family: "Ink Free", "KaiTi", serif; font-size: 15px; color: #e2ecd2; }
-.cu-bar { height: 9px; background: rgba(10,16,14,.66); border: 1px solid rgba(240,232,210,.42); overflow: hidden; }
-.cu-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #86b45c, #cbdc8c); transition: width .1s linear; }
-.combat-ui.hurt .cu-bar.hp i { background: linear-gradient(90deg, #ad3626, #e08163); }
-.combat-ui.hurt .cu-hp { color: #ffb9a4; }
-.cu-objective { padding: 5px 13px; background: rgba(10,16,14,.55); border: 1px solid rgba(240,232,210,.26); font-size: 14px; letter-spacing: .05em; white-space: nowrap; }
-.cu-objective b { font-family: "Ink Free", "KaiTi", serif; font-size: 17px; color: #f8ecc9; }
-.cu-timer { font-family: "Ink Free", "KaiTi", serif; font-size: 18px; letter-spacing: .12em; padding: 4px 11px; background: rgba(10,16,14,.55); border: 1px solid rgba(240,232,210,.26); }
-.cu-side { position: absolute; right: 14px; top: 62px; display: grid; gap: 8px; justify-items: end; width: 150px; }
-.cu-map { width: 132px; height: 216px; border: 1px solid rgba(240,232,210,.32); background: rgba(10,16,14,.42); }
-.cu-feed { display: grid; gap: 4px; justify-items: end; font-size: 12.5px; line-height: 1.5; }
-.cu-feed-item { padding: 2px 8px; background: rgba(10,16,14,.55); border-left: 2px solid rgba(240,232,210,.5); white-space: nowrap; }
-.cu-feed-item.good { border-color: #8fbf63; color: #d9edc4; }
-.cu-feed-item.warn { border-color: #e0a25a; color: #f8ddb6; }
-.cu-bottom { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 6px 15px; background: rgba(10,16,14,.5); border: 1px solid rgba(240,232,210,.26); white-space: nowrap; }
-.cu-reload { display: flex; align-items: center; gap: 8px; font-size: 12.5px; letter-spacing: .12em; white-space: nowrap; }
-.cu-reload .cu-bar { width: 152px; }
-.cu-reload .cu-bar i { background: linear-gradient(90deg, #c39c46, #f0d68a); }
-.cu-gun { font-family: "Ink Free", "KaiTi", serif; font-size: 14px; letter-spacing: .06em; padding: 3px 11px; border: 1px solid rgba(240,232,210,.32); color: #f2e6c6; background: rgba(10,16,14,.35); }
-.cu-skill { font-size: 13px; letter-spacing: .1em; padding: 3px 11px; border: 1px solid rgba(240,232,210,.32); color: #d9d0ba; }
-.cu-skill.ready { border-color: #e08a5a; color: #ffd9b0; box-shadow: 0 0 12px rgba(224,138,90,.32); }
-.cu-skill b { font-family: "Ink Free", "KaiTi", serif; font-size: 15px; }
-.cu-skill i { font-style: normal; color: #bdb29a; font-size: 12px; }
-.cu-hint { font-size: 11.5px; color: #d3cab4; white-space: nowrap; }
+/* 纸签：纸色 + 纸纤维 + 轻投影，和车间同一套语言 */
+.cu-slip {
+  position: absolute; background: #f2e9d3;
+  box-shadow: 0 6px 18px rgba(0,0,0,.5), 0 1px 3px rgba(0,0,0,.35);
+}
+.cu-slip::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .42; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+}
+.cu-wavy {
+  background-image: var(--wavy); background-repeat: repeat-x; background-position: left bottom;
+}
+
+/* 左上：车体状况 */
+.cu-vitals { left: 22px; top: 18px; width: 256px; padding: 9px 12px 8px; transform: rotate(-.35deg); }
+.cu-v-head { display: flex; justify-content: space-between; align-items: baseline; }
+.cu-name { font-family: "STXingkai", "KaiTi", serif; font-size: 17px; letter-spacing: .06em; }
+.cu-tag { font-size: 9.5px; letter-spacing: .16em; color: #8a7c63; }
+.cu-v-hp { display: flex; align-items: baseline; gap: 6px; margin-top: 1px; }
+.cu-hp { font-family: "Ink Free", "KaiTi", serif; font-size: 29px; line-height: 1.05; color: #a5332a; }
+.cu-state { margin-left: auto; font-style: normal; font-size: 10px; letter-spacing: .14em; color: #a5332a; }
+.cu-bar { position: relative; height: 8px; margin-top: 4px; background: rgba(43,38,32,.14); border: 1px solid rgba(43,38,32,.3); overflow: hidden; }
+.cu-bar i { display: block; height: 100%; width: 100%; background: #5d7a44; transition: width .12s linear; }
+.combat-ui.hurt .cu-bar.hp i { background: #a5332a; }
+.combat-ui.hurt .cu-hp { animation: cu-throb 1s ease-in-out infinite; }
+.cu-plan { display: block; width: 100%; height: 58px; margin-top: 4px; }
+.cu-face { fill: rgba(63,90,53,.18); stroke: rgba(43,38,32,.5); stroke-width: .6; }
+.cu-face[data-level="1"] { fill: rgba(165,51,42,.28); stroke: rgba(165,51,42,.7); }
+.cu-face[data-level="2"] { fill: rgba(165,51,42,.5); stroke: rgba(165,51,42,.85); }
+.cu-face[data-level="3"] { fill: rgba(165,51,42,.72); stroke: #a5332a; }
+.cu-v-note {
+  margin-top: 4px; padding-top: 3px; font-size: 10.5px; line-height: 1.5; color: #5b5142;
+  background-image: var(--wavy); background-repeat: repeat-x; background-position: left top;
+}
+.cu-v-note b { color: #a5332a; font-weight: 400; }
+
+/* 中上：任务 */
+.cu-objective {
+  left: 50%; top: 16px; transform: translateX(-50%) rotate(.25deg);
+  display: flex; align-items: center; gap: 12px; padding: 5px 15px 6px;
+  font-size: 12.5px; letter-spacing: .04em; white-space: nowrap;
+}
+.cu-objective b { font-family: "Ink Free", "KaiTi", serif; font-weight: 400; font-size: 17px; color: #a5332a; }
+
+/* 右上：计时 */
+.cu-timer { right: 22px; top: 18px; padding: 3px 11px 4px; text-align: right; transform: rotate(.3deg); }
+.cu-timer b { display: block; font-family: "Ink Free", "KaiTi", serif; font-weight: 400; font-size: 21px; letter-spacing: .08em; line-height: 1.15; }
+.cu-timer span { font-size: 9px; letter-spacing: .2em; color: #8a7c63; }
+
+/* 右上：纸质小地图 */
+.cu-mapwrap { right: 22px; top: 92px; width: 180px; padding: 6px 6px 4px; transform: rotate(.35deg); }
+.cu-map { display: block; width: 168px; height: 252px; background: #efe6cf; }
+.cu-map-cap { display: flex; justify-content: space-between; padding-top: 2px; font-size: 8.5px; letter-spacing: .08em; color: #8a7c63; }
+.cu-pin {
+  position: absolute; left: 50%; top: -6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e8b6a8, #a5332a 62%, #6e1f18);
+  box-shadow: 0 2px 3px rgba(0,0,0,.45);
+}
+
+/* 右侧：战报纸条 */
+.cu-feed { position: absolute; right: 22px; top: 372px; width: 184px; display: grid; gap: 4px; justify-items: end; }
+.cu-feed-item {
+  position: relative; padding: 3px 8px 4px 10px; background: #f2e9d3; color: var(--ink);
+  font-size: 11px; line-height: 1.45; box-shadow: 0 2px 7px rgba(0,0,0,.4);
+}
+.cu-feed-item::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #a5332a; }
+.cu-feed-item.good::before { background: #3f5a35; }
+.cu-feed-item.warn::before { background: #b4762c; }
+.cu-feed-item.bad::before { background: #a5332a; }
+
+/* 底部：炮术纸带 */
+.cu-bottom {
+  left: 50%; bottom: 14px; transform: translateX(-50%) rotate(-.15deg);
+  display: flex; align-items: center; gap: 14px; padding: 5px 14px 5px; white-space: nowrap;
+}
+.cu-reload { display: flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: .14em; color: #5b5142; }
+.cu-reload .cu-bar { width: 118px; margin: 0; }
+.cu-reload .cu-bar i {
+  background-color: rgba(165,51,42,.12);
+  background-image: repeating-linear-gradient(115deg, #a5332a 0 2px, transparent 2px 5px);
+}
+.cu-gun { font-family: "Ink Free", "KaiTi", serif; font-size: 13px; letter-spacing: .03em; }
+.cu-hint { font-size: 10px; color: #8a7c63; }
+
+/* 右下：技能 = 红章 */
+.cu-skill {
+  right: 24px; bottom: 22px; width: 106px; padding: 5px 6px 4px; text-align: center;
+  border: 2px solid #a5332a; color: #a5332a; background: rgba(242,233,211,.95);
+  transform: rotate(-5deg); box-shadow: 0 4px 12px rgba(0,0,0,.45), 0 0 0 1px #a5332a inset;
+  font-family: "STXingkai", "KaiTi", serif; font-size: 14px; letter-spacing: .08em;
+}
+.cu-skill b { display: block; font-family: "Ink Free", "KaiTi", serif; font-weight: 400; font-size: 18px; line-height: 1.05; }
+.cu-skill i { display: block; font-style: normal; font-family: "KaiTi", serif; font-size: 9px; letter-spacing: .12em; color: #7a2b23; }
+.cu-skill:not(.ready) { border-color: #9c8d72; color: #8a7c63; box-shadow: 0 4px 12px rgba(0,0,0,.4), 0 0 0 1px #9c8d72 inset; }
+.cu-skill:not(.ready) i { color: #8a7c63; }
+.cu-skill.ready { animation: cu-stamp 1.8s ease-in-out infinite; }
+
+/* 准星：油性笔圈 + 中心点；命中时闪一下 */
+.crosshair {
+  position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+  border: 1.5px solid rgba(242,233,211,.92); border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.4); pointer-events: none; z-index: 6;
+}
+.crosshair::before { content: ""; position: absolute; inset: -8px; border: 1px solid rgba(242,233,211,.3); border-radius: 50%; }
+.crosshair::after { content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px 0 0 -1px; background: rgba(242,233,211,.95); }
+.crosshair.hit { animation: ch-hit .24s ease-out; border-color: #ff9a6a; }
+.crosshair.aiming { border-color: rgba(255,210,122,.75); }
+.crosshair.locked { border-color: #ffd27a; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 12px rgba(255,210,122,.5); }
+.crosshair.locked::before { border-color: rgba(255,210,122,.6); }
+
+/* 炮口环 + 虚线：意图（准星）与炮口实际解算点之间的差。
+   炮塔还在转时两圈分开，虚线变长；追上后环变实心金色、虚线淡出。 */
+.cu-gun-ring {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+  border: 1.5px dashed rgba(242,233,211,.7); border-radius: 50%; pointer-events: none; z-index: 6;
+}
+.cu-gun-ring.aligned { border-style: solid; border-color: #ffd27a; box-shadow: 0 0 10px rgba(255,210,122,.35); }
+.cu-link { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 5; }
+.cu-link line { stroke: rgba(242,233,211,.5); stroke-width: 1; stroke-dasharray: 3 4; }
+.cu-link.aligned line { stroke: rgba(255,210,122,.28); }
+
+/* 受击方位弧：以准星为圆心，指向伤害来源方向，弧长随伤害变化 */
+.cu-arc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 4; }
+.cu-arc path { fill: none; stroke: rgba(255,150,120,.85); stroke-width: 7; stroke-linecap: round; }
+
 .cu-damage { position: absolute; inset: 0; }
 .cu-damage-item {
   position: absolute; left: 0; top: 0; will-change: transform, opacity;
@@ -437,22 +535,50 @@ html.combat-mode #controlHint { font-size: 11.5px; }
 }
 .cu-damage-item.bad { color: #ff8f7a; font-size: 23px; }
 .cu-damage-item.heal { color: #9ef2be; }
-.cu-locked { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); font-size: 11.5px; letter-spacing: .22em; color: rgba(240,232,210,.66); }
+.cu-locked { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); font-size: 11px; letter-spacing: .22em; color: rgba(240,232,210,.6); }
 .cu-banner {
-  position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%);
-  padding: 10px 24px; font-family: "STXingkai", "KaiTi", serif; font-size: 24px; letter-spacing: .18em;
-  background: rgba(10,16,14,.62); border: 1px solid rgba(240,232,210,.38);
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%);
+  padding: 9px 22px; font-family: "STXingkai", "KaiTi", serif; font-size: 22px; letter-spacing: .16em;
+  color: var(--ink); background: #f2e9d3; box-shadow: 0 10px 24px rgba(0,0,0,.5);
+  border-top: 2px solid var(--red); border-bottom: 2px solid var(--red);
 }
 
-/* 准星：命中时放大闪一下，让"打中了"有反馈 */
-.crosshair { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
-.crosshair::before { content: ""; position: absolute; inset: -8px; border: 1px solid rgba(244,237,218,.3); border-radius: 50%; }
-.crosshair.hit { animation: ch-hit .24s ease-out; border-color: #ff9a6a; }
 @keyframes ch-hit { from { transform: scale(2.1); opacity: .35; } to { transform: scale(1); opacity: 1; } }
+@keyframes cu-throb { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes cu-stamp {
+  0%, 100% { box-shadow: 0 4px 12px rgba(0,0,0,.45), 0 0 0 1px #a5332a inset, 0 0 10px rgba(165,51,42,.25); }
+  50% { box-shadow: 0 4px 12px rgba(0,0,0,.45), 0 0 0 1px #a5332a inset, 0 0 20px rgba(165,51,42,.55); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .combat-ui.hurt .cu-hp, .cu-skill.ready { animation: none; }
+  .crosshair.hit { animation: none; }
+}
 
 @media (max-width: 900px) {
-  html.combat-mode .page { display: flex; flex-direction: column; padding: 8px; }
-  html.combat-mode .plate { height: 62vh; }
-  html.combat-mode .cu-side { display: none; }
-  html.combat-mode .cu-objective { display: none; }
+  html.combat-mode .page { display: flex; flex-direction: column; padding: 0; }
+  html.combat-mode .plate { height: 64vh; }
+  html.combat-mode .cu-mapwrap, html.combat-mode .cu-feed, html.combat-mode .cu-objective { display: none; }
+  html.combat-mode .cu-vitals { width: 208px; }
 }
+
+/* ── 车间：悬停部件时的「影子条」预览 ─────────
+   悬停「可装部件」的一行，右栏对应数值后面出现 ▲ +2.1 与一段斜纹影子条，
+   表示装上去之后这条会变多长。不用真的装上再撤销。 */
+.preview-note {
+  margin: 6px 0 2px; padding: 4px 8px 5px; font-size: 11.5px; line-height: 1.55;
+  color: #5b5142; background: rgba(224,161,58,.14); border-left: 2px solid #e0a13a;
+}
+.preview-note b { color: #a5332a; font-weight: 400; }
+.vrow .val { display: inline-flex; align-items: baseline; gap: 5px; }
+.vrow .delta { font-family: "Ink Free", "KaiTi", serif; font-style: normal; font-size: 13px; color: var(--green); }
+.vrow .delta.down { color: var(--red); }
+.shadow-bar {
+  position: relative; display: block; width: 100%; height: 6px; margin-top: 3px;
+  background: rgba(156,141,114,.24);
+}
+.shadow-bar u { position: absolute; left: 0; top: 0; bottom: 0; background: #5b5142; text-decoration: none; }
+.shadow-bar s {
+  position: absolute; top: 0; bottom: 0; text-decoration: none; opacity: .55;
+  background-image: repeating-linear-gradient(115deg, var(--green) 0 2px, transparent 2px 4px);
+}
+.shadow-bar s.down { background-image: repeating-linear-gradient(115deg, var(--red) 0 2px, transparent 2px 4px); }
