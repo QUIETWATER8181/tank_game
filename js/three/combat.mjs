@@ -1695,8 +1695,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     if (ui.state) {
       const ratio = state.health / state.maxHealth;
-      ui.state.textContent = ratio > .66 ? '轻损' : ratio > .33 ? '受损' : '重损';
-      ui.state.style.color = ratio > .66 ? '#3f5a35' : '#a5332a';
+      ui.state.textContent = ratio > .995 ? '完好' : ratio > .66 ? '轻损' : ratio > .33 ? '受损' : '重损';
+      ui.state.style.color = ratio > .995 ? '#3f5a35' : '#a5332a';
     }
     if (ui.root) ui.root.classList.toggle('hurt', state.health / state.maxHealth < .35);
     updateArmor();

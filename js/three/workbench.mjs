@@ -305,6 +305,21 @@ export async function mountWorkbench(runtime) {
     hoverValue = previewFor(next);
     if (tab === 'workshop') renderReport();
   }
+  const paletteCard = target => (target && typeof target.closest === 'function' ? target.closest('[data-action="addPart"]') : null);
+  function onPaletteOver(event) {
+    const card = paletteCard(event.target);
+    if (!card || card.disabled) return;
+    setHover(card.dataset.part || null);
+  }
+  function onPaletteOut(event) {
+    const card = paletteCard(event.target);
+    if (!card) return;
+    const to = event.relatedTarget;
+    // Moving between children of the same row, or straight onto another row, must not clear.
+    if (to && (card.contains(to) || paletteCard(to) === card)) return;
+    const next = paletteCard(to);
+    setHover(next && !next.disabled ? next.dataset.part || null : null);
+  }
   function renderReport(value = assessment(), source = blueprint, preview = null) {
     const manufacture = document.querySelector('[data-action="manufacture"]');
     if (manufacture) manufacture.disabled = !value.valid;
