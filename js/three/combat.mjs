@@ -1659,10 +1659,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     context.moveTo(12 + barPixels, height - 16); context.lineTo(12 + barPixels, height - 9);
     context.stroke();
     context.fillText(barMetres + ' m', 12 + barPixels / 2 - 12, height - 18);
-    if (ui.mapScale) {
-      const ticks = Math.ceil(span / 50);
-      ui.mapScale.textContent = '1:' + (ticks * 50).toString() + ' m';
-    }
+    if (ui.mapScale) ui.mapScale.textContent = `全图 ${Math.round(span)} × ${Math.round(halfX * 2)} m`;
   }
   function hudSnapshot() {
     return {
