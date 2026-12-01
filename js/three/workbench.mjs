@@ -1026,6 +1026,10 @@ export async function mountWorkbench(runtime) {
     document.addEventListener('click', onClick);
     workspace.addEventListener('change', onChange);
     workspace.addEventListener('input', onInput);
+    workspace.addEventListener('pointerover', onPaletteOver);
+    workspace.addEventListener('pointerout', onPaletteOut);
+    workspace.addEventListener('focusin', onPaletteOver);
+    workspace.addEventListener('focusout', onPaletteOut);
     window.addEventListener('keydown', onKeyDown);
     render();
     publishBattleState();
@@ -1042,6 +1046,10 @@ export async function mountWorkbench(runtime) {
     document.removeEventListener('click', onClick);
     workspace.removeEventListener('change', onChange);
     workspace.removeEventListener('input', onInput);
+    workspace.removeEventListener('pointerover', onPaletteOver);
+    workspace.removeEventListener('pointerout', onPaletteOut);
+    workspace.removeEventListener('focusin', onPaletteOver);
+    workspace.removeEventListener('focusout', onPaletteOut);
     window.removeEventListener('keydown', onKeyDown);
     clearLevelSystem();
     interaction?.dispose(); interaction = null;
