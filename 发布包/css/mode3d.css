@@ -512,17 +512,6 @@ html.combat-mode #stats { color: rgba(240,232,210,.3); }
 .crosshair.locked { border-color: #ffd27a; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 0 12px rgba(255,210,122,.5); }
 .crosshair.locked::before { border-color: rgba(255,210,122,.6); }
 
-/* 炮口环 + 虚线：意图（准星）与炮口实际解算点之间的差。
-   炮塔还在转时两圈分开，虚线变长；追上后环变实心金色、虚线淡出。 */
-.cu-gun-ring {
-  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px;
-  border: 1.5px dashed rgba(242,233,211,.7); border-radius: 50%; pointer-events: none; z-index: 6;
-}
-.cu-gun-ring.aligned { border-style: solid; border-color: #ffd27a; box-shadow: 0 0 10px rgba(255,210,122,.35); }
-.cu-link { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 5; }
-.cu-link line { stroke: rgba(242,233,211,.5); stroke-width: 1; stroke-dasharray: 3 4; }
-.cu-link.aligned line { stroke: rgba(255,210,122,.28); }
-
 /* 受击方位弧：以准星为圆心，指向伤害来源方向，弧长随伤害变化 */
 .cu-arc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 4; }
 .cu-arc path { fill: none; stroke: rgba(255,150,120,.85); stroke-width: 7; stroke-linecap: round; }

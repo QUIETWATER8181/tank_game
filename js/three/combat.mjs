@@ -57,25 +57,30 @@ export const COMBAT = Object.freeze({
     // tank keeps the same screen size across the zoom ladder. One wheel notch (or Q/E) steps
     // one rung. 55° vertical FOV is what makes a 3.9 m-wide hull read as a vehicle instead of
     // a wall — the old 42° frame put the tank across a third of the screen.
-    zoom: [26, 21, 17, 14], zoomDefault: 1, heightRatio: .33,
-    yawLambda: 26, positionLambda: 14, pitchLambda: 12, entryTime: .6,
+    //
+    // 2026-12-01: lowered and pulled in (21 m / 6.9 m read as a drone shot), and the camera now
+    // FOLLOWS the gun elevation instead of owning the pitch — see `pitchFollow`.
+    zoom: [22, 18, 15, 12], zoomDefault: 1, heightRatio: .24,
+    yawLambda: 26, positionLambda: 14, pitchLambda: 9, entryTime: .6,
+    // Camera pitch = `pitchOffset + pitchFollow * gunElevation`. The camera trails the barrel
+    // rather than mirroring it, so raising the gun moves the impact point up the screen by the
+    // remaining 30% instead of spinning the whole view 1:1.
+    pitchOffset: -.03, pitchFollow: .7,
     // 0.0012 rad/px ≈ one screen width (1400 px) = 96°, i.e. roughly 1:1 with the 55° vertical
     // / ~85° horizontal frame. The previous 0.0024 was twice that and read as twitchy.
     sensitivity: .0012, shakeDecay: 7
   }),
   // Aiming and camera contract (2026-12-01). The camera rides the gun heading: mouse X turns
-  // the gun in world space, mouse Y tilts the view, and A/D turns only the hull — the turret
-  // counter-rotates at its own traverse speed, so the gun stays on its target while the tank
-  // steers and the view never swings on its own.
+  // the gun in world space, A/D turns only the hull — the turret counter-rotates at its own
+  // traverse speed, so the gun stays on its target while the tank steers.
   //
-  // The fifth pass added the hull turn to `aimYaw` as well, which welded the turret to the hull
-  // (the error it chased never changed) and dragged the camera around with every steer. That
-  // coupling is deliberately gone: it was the whole "driving makes aiming impossible" report.
+  // Mouse Y drives the BARREL ELEVATION directly (not the camera). The old model solved the
+  // elevation from wherever the crosshair's ground ray landed, which put the whole 45–150 m
+  // range into ~58 px of hand travel and left a dead band at the top 212–235 m where the
+  // reticle could go but the shell could not. `elevationSweep` normalises the gain so one full
+  // barrel sweep is the same hand travel for every weapon (a 63° mortar and a 18° gun).
   control: Object.freeze({
-    // Absolute camera pitch band (radians). The lower edge looks steeply down at the hull, the
-    // upper edge a little above the horizon.
-    pitch: [-1, .16],
-    pitchPerPixel: .0011,
+    elevationSweep: 1100,
     // A tap that lands just before the gun is loaded still fires, instead of being swallowed.
     fireBuffer: .14
   })
@@ -110,18 +115,20 @@ export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambd
   const error = wrap(target - current);
   return wrap(current + error * (1 - Math.exp(-lambda * Math.max(0, dt))));
 }
-// Camera pitch that puts the centre pixel on the ground `range` metres ahead of the hull, for
-// an orbit camera `distance` behind and `heightRatio` above it. The free-look models start
-// here and then walk the pitch with the mouse.
-export function defaultLookPitch(distance, range = COMBAT.aim.fallback) {
-  const height = distance * COMBAT.camera.heightRatio;
-  return -Math.atan2(height, Math.max(1, distance + range));
+// Camera pitch for a given barrel elevation: the camera trails the gun by `pitchFollow` and
+// adds a fixed look-down offset, so raising the barrel moves the impact point up the screen by
+// the remaining share instead of mirroring the barrel 1:1. Exported so the mapping is testable
+// without a browser camera.
+export function cameraPitchFor(elevation) {
+  const cam = COMBAT.camera;
+  return cam.pitchOffset + cam.pitchFollow * (Number.isFinite(elevation) ? elevation : 0);
 }
-// Clamp a free-look camera pitch into the band the model allows. Exported so tests can assert
-// the band without constructing a browser camera.
-export function clampLookPitch(value) {
-  const [low, high] = COMBAT.control.pitch;
-  return clamp(Number.isFinite(value) ? value : low, low, high);
+// How many radians of barrel travel one pixel of vertical mouse movement buys. Normalised so a
+// full sweep of the weapon's elevation band is always `elevationSweep` pixels of hand travel —
+// otherwise a 63° mortar and an 18° gun would need wildly different gestures for the same feel.
+export function elevationGain(weapon) {
+  const span = weapon && Array.isArray(weapon.elevation) ? Math.max(.01, weapon.elevation[1] - weapon.elevation[0]) : .38;
+  return span / COMBAT.control.elevationSweep;
 }
 // Enemies aim themselves: solve the angle that lands on the player, then let the sim apply
 // the same gravity every shell gets.
@@ -212,6 +219,10 @@ export class CombatSim {
   constructor({ run, random = Math.random }) {
     this.level = run.level;
     this.random = random;
+    // Locked play drives the barrel with the mouse; the unlocked fallback (no relative motion
+    // available) lets the gunner solve the elevation from the cursor instead. Tests default to
+    // the solved path so `aimAt()` keeps meaning "land the shell there".
+    this.autoElevation = true;
     this.events = [];
     this.projectiles = [];
     this.pickups = [];
@@ -338,16 +349,9 @@ export class CombatSim {
     if (!player.alive || !Number.isFinite(delta)) return;
     player.aimYaw = wrap(player.aimYaw + delta);
   }
-  // Update only the range and height of the reticle. The heading stays with the mouse, so a
-  // solved range can never spin the turret.
-  setAimPoint(distance, height = COMBAT.aim.height) {
-    if (Number.isFinite(distance)) this.player.aimDistance = clamp(distance, COMBAT.aim.min, COMBAT.aim.max);
-    this.player.aimHeight = clamp(Number.isFinite(height) ? height : COMBAT.aim.height, 0, 9);
-  }
-  // Point the gun along a world heading at a range. The cursor fallback uses the RAY heading,
-  // not the heading to the hit point: the camera sits 21 m behind the hull, so a cursor near
-  // the bottom of the screen hits the ground *behind* the tank, and deriving the yaw from
-  // that point made the turret spin 180° — the reported "mouse moves backwards".
+  // Point the gun along a world heading at a range and height. Only the unlocked cursor fallback
+  // uses this now: while locked the mouse owns the heading and the elevation directly, so there
+  // is no reticle range to write (the impact point comes from the real barrel angle instead).
   aimAlong(yaw, distance, height = COMBAT.aim.height) {
     const player = this.player;
     if (!player.alive || !Number.isFinite(yaw)) return;
@@ -494,10 +498,16 @@ export class CombatSim {
       const rate = player.turretSpeed * dt;
       player.turretYaw = wrap(player.turretYaw + clamp(wrap(player.aimYaw - player.yaw - player.turretYaw), -rate, rate));
     } else player.turretYaw = 0;
-    // Elevation is solved, not dialled: the gunner puts the shell where the reticle is.
+    // Elevation: the player's mouse drives `pitchTarget` directly. `autoElevation` is the
+    // unlocked fallback (embedded pane / probes) where there is no relative mouse motion, so the
+    // gunner solve lands the shell on the cursor's ground point instead.
     const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
-    player.pitchTarget = this.solveAimPitch();
-    player.pitch = damp(player.pitch, clamp(player.pitchTarget, limits[0], limits[1]), 9, dt);
+    if (this.autoElevation) player.pitchTarget = this.solveAimPitch();
+    else {
+      if (input.pitchDelta) player.pitchTarget = clamp(player.pitchTarget + input.pitchDelta, limits[0], limits[1]);
+      player.pitchTarget = clamp(player.pitchTarget, limits[0], limits[1]);
+    }
+    player.pitch = damp(player.pitch, player.pitchTarget, 14, dt);
     player.reload = Math.max(0, player.reload - dt);
     // A tap that lands a fraction of a second before the gun is loaded still counts: the click
     // is buffered for `fireBuffer` seconds instead of being swallowed by the reload timer.
@@ -931,9 +941,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // It is diagnostic only: nothing in normal play sets it.
   let forcedLock = false;
   let cameraPitch = 0, cursorAim = null, ignoreNextMove = false;
-  // `lookPitch` is the absolute camera pitch the mouse walks while locked; `cursorAim` is the
-  // reticle position in host-local pixels, which only the unlocked fallback uses.
-  let lookPitch = defaultLookPitch(COMBAT.camera.zoom[zoomIndex]);
+  // `pendingPitch` accumulates mouse-Y travel (radians of barrel elevation) between fixed steps;
+  // `cursorAim` is the reticle position in host-local pixels, which only the unlocked fallback
+  // uses. The camera pitch itself is derived from the barrel, never dialled directly.
+  let pendingPitch = 0;
   let firePressed = false;
   const feedItems = [];
   const damageItems = [];
@@ -947,51 +958,40 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   let hitArc = { rel: 0, amount: 0, life: 0 };
   // Minimap event pings: {"x","z","life","tone"}. Expanding rings where something happened.
   const mapPings = [];
-  let gunGap = 0;
   const raycaster = new THREE.Raycaster();
   const aimNdc = new THREE.Vector2();
-  const aimDirection = new THREE.Vector3();
   const hostRect = () => host.getBoundingClientRect();
   const cursorCentre = () => { const rect = hostRect(); return { x: rect.width * .5, y: rect.height * .5 }; };
-  const setLookPitch = value => { lookPitch = clampLookPitch(value); };
-  // While locked the camera looks down the gun, so the screen centre IS the aim; without the
-  // lock the reticle follows the real cursor.
-  const centreReticle = () => locked;
   function updateHint() {
     if (!ui.hint) return;
     ui.hint.textContent = locked
-      ? '移动鼠标瞄准 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援'
-      : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标转向';
+      ? '移动鼠标瞄准 · 上下抬压炮管 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援'
+      : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标调炮管高度';
   }
-  // Push the reticle from the camera onto the world. Locked: the centre ray sets the range and
-  // height while the mouse owns the heading. Unlocked: the cursor ray sets both, which is the
-  // path an embedded pane and the probes take.
+  // Push the aim from the camera onto the world. Locked: both the heading (mouse X) and the
+  // elevation (mouse Y) are the player's, so nothing here may touch the gun — it only switches
+  // the simulated elevation into manual mode. Unlocked: the cursor ray sets heading, range and
+  // height, and the gunner solve is re-enabled.
   function applyAimFromCamera() {
     const player = sim.player;
     if (!player.alive) return;
     const rect = hostRect();
     if (!rect.width || !rect.height) return;
-    let origin, direction;
-    if (locked) {
-      origin = runtime.camera.position;
-      direction = runtime.camera.getWorldDirection(aimDirection);
-    } else {
-      const point = cursorAim || cursorCentre();
-      aimNdc.set((point.x / rect.width) * 2 - 1, -((point.y / rect.height) * 2 - 1));
-      raycaster.setFromCamera(aimNdc, runtime.camera);
-      origin = raycaster.ray.origin;
-      direction = raycaster.ray.direction;
-    }
+    sim.autoElevation = !locked;
+    if (locked) return;
+    // While the chase camera is still easing in from the free camera, its centre ray points
+    // wherever the free camera happened to look — aiming from it spun the turret sideways on the
+    // first frames. Hold the straight-ahead aim until the entry tween is done.
+    if (cameraEntry < 1) return;
+    const point = cursorAim || cursorCentre();
+    aimNdc.set((point.x / rect.width) * 2 - 1, -((point.y / rect.height) * 2 - 1));
+    raycaster.setFromCamera(aimNdc, runtime.camera);
+    const origin = raycaster.ray.origin, direction = raycaster.ray.direction;
     const hit = sim.aimPointAt(origin, direction);
     const heading = Math.atan2(direction.x, direction.z);
     const dx = hit.x - player.position.x, dz = hit.z - player.position.z;
     const distance = Math.hypot(dx, dz);
     const height = hit.hit ? clamp(hit.y, 0, 4) : COMBAT.aim.height;
-    if (locked) {
-      // The heading is already the mouse's; only the range and height come from the centre ray.
-      sim.setAimPoint(distance, height);
-      return;
-    }
     // Cursor: use the exact bearing to the point under the reticle when it is in front of the
     // hull, otherwise the ray heading. Deriving the bearing from a point behind the tank is the
     // old "the turret spins 180°" bug.
@@ -1033,14 +1033,16 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ignoreNextMove) { ignoreNextMove = false; return; }
     const dx = clampDelta(event.movementX), dy = clampDelta(event.movementY);
     if (!dx && !dy) return;
-    // The mouse owns the gun heading and the view pitch; A/D never touches either.
+    // The mouse owns the gun heading and the barrel elevation; A/D never touches either.
     //
     // Mouse right must turn the view right. The chase camera is `lookAt` a point ahead, so its
     // local +X is `(-cos yaw, 0, sin yaw)`: increasing `aimYaw` moves the forward vector against
     // that axis, i.e. it turns the view LEFT. Hence the negation — without it the turret swings
     // opposite to the hand.
     sim.turnAim(-dx * COMBAT.camera.sensitivity);
-    setLookPitch(lookPitch - dy * COMBAT.control.pitchPerPixel);
+    // Mouse up (dy < 0) raises the barrel. The gain is normalised per weapon, so one full sweep
+    // of the elevation band always costs `elevationSweep` pixels of hand travel.
+    pendingPitch -= dy * elevationGain(sim.player.weapon);
   };
   // Cursor fallback: without pointer lock (embedded pane, or a headless probe) the turret
   // chases the world point under the real cursor, the way the reference build falls back. The
@@ -1053,11 +1055,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     cursorAim = { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
   const stepZoom = step => {
-    const before = defaultLookPitch(COMBAT.camera.zoom[zoomIndex], sim.player.aimDistance);
     zoomIndex = clamp(zoomIndex + step, 0, COMBAT.camera.zoom.length - 1);
-    // Keep the aim distance stable across the zoom ladder: the camera moves closer, so the view
-    // angle moves with it and the centre ray keeps landing where it did.
-    setLookPitch(lookPitch + (defaultLookPitch(COMBAT.camera.zoom[zoomIndex], sim.player.aimDistance) - before));
+    cameraReady = false;
   };
   const onWheel = event => {
     if (disposed) return;
@@ -1393,11 +1392,13 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const cam = COMBAT.camera;
     const distance = cam.zoom[zoomIndex];
     const height = distance * cam.heightRatio;
-    // While locked the camera rides the gun heading and pitches with the mouse, so the centre
-    // pixel is the aim. Without the lock there is no free-look, so it parks behind the hull and
-    // the cursor picks the target while the gun slews off-centre.
+    // While locked the camera rides the gun heading and trails the barrel elevation, so the
+    // impact point stays on screen while raising the gun does not spin the view 1:1. Without the
+    // lock it parks behind the hull and the cursor picks the target.
     const anchorYaw = locked ? player.aimYaw : player.yaw;
+    const gunPitch = cameraPitchFor(player.pitch);
     const hullPitch = -Math.atan2(height, distance + COMBAT.aim.fallback);
+    const wantPitch = locked ? gunPitch : hullPitch;
     if (!cameraReady) {
       // Start from wherever the player left the free camera, so entering the battle eases in
       // instead of snapping to a new angle.
@@ -1405,13 +1406,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       const dz = runtime.camera.position.z - player.position.z;
       const offsetYaw = Math.hypot(dx, dz) > 2 ? wrap(Math.atan2(-dx, -dz)) : anchorYaw;
       cameraYaw = Math.abs(wrap(anchorYaw - offsetYaw)) < Math.PI * .5 ? anchorYaw : offsetYaw;
-      cameraPitch = locked ? lookPitch : hullPitch;
+      cameraPitch = wantPitch;
       cameraReady = true;
     }
     cameraEntry = Math.min(1, cameraEntry + delta / cam.entryTime);
     const ease = cameraEntry * cameraEntry * (3 - 2 * cameraEntry);
     cameraYaw = followYaw(cameraYaw, anchorYaw, delta, { lambda: cam.yawLambda * (.35 + .65 * ease) });
-    const wantPitch = locked ? lookPitch : hullPitch;
     cameraPitch = damp(cameraPitch, wantPitch, cam.pitchLambda, delta);
     const pivot = { x: player.position.x, y: 1.7, z: player.position.z };
     const want = {
@@ -1451,26 +1451,35 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     applyAimFromCamera();
     updateCrosshair(delta);
   }
+  // Projecting a world point to host pixels. The old version treated `ndc.z > 1` as "behind
+  // the camera", but near the far plane ndc.z also approaches 1 (a shell landing 120 m out sits
+  // at 0.998 with this level's far plane), so the gun ring vanished on long shots. Test the
+  // camera-space direction instead, and keep `ndc.z > 1` only as the far-plane cut.
+  const projectScratch = new THREE.Vector3();
+  const projectForward = new THREE.Vector3();
   function projectPoint(point) {
     const rect = host.getBoundingClientRect();
-    const vector = new THREE.Vector3(point.x, point.y, point.z).project(runtime.camera);
+    const camera = runtime.camera;
+    projectScratch.set(point.x - camera.position.x, point.y - camera.position.y, point.z - camera.position.z);
+    projectForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (projectScratch.dot(projectForward) <= 1) return null;
+    const vector = projectScratch.set(point.x, point.y, point.z).project(camera);
     if (vector.z > 1) return null;
     return { x: (vector.x * .5 + .5) * rect.width, y: (-vector.y * .5 + .5) * rect.height };
   }
-  // The reticle is drawn where the player is actually pointing, not pinned to the middle of
-  // the screen: with a solved ballistic the reticle has to move up the screen as the range
-  // grows. Gold means the turret has caught up and the shot is on a target.
-  //
-  // The second ring is the GUN's solution — the point the shell would actually reach right
-  // now. When the turret is still slewing the two rings separate and a dashed line joins them,
-  // so "the turret is turning" can never be mistaken for "I aimed wrong".
+  // The crosshair is drawn ON THE IMPACT POINT, not pinned to the middle of the screen: the
+  // player raises the barrel with the mouse and the reticle climbs the screen as the shell lands
+  // further out, which is what makes "adjust the height" legible. Gold means the shot is on a
+  // unit/base; the turret still slewing only changes the colour, not where the shell goes.
   function updateCrosshair(delta = 0) {
     if (!crosshair) return;
     const player = sim.player;
+    // The gun-solution ring is retired: the crosshair itself is the solution now, so a second
+    // ring could only ever be a duplicate.
+    setHidden(ui.gunRing, true);
+    setHidden(ui.link, true);
     if (!player.alive) {
       crosshair.hidden = true;
-      setHidden(ui.gunRing, true);
-      setHidden(ui.link, true);
       setHidden(ui.arc, true);
       return;
     }
@@ -1478,51 +1487,23 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     let cx, cy;
-    if (centreReticle() || !cursorAim) {
-      // Locked: the camera looks down the gun, so the screen centre IS the aim.
-      crosshair.style.left = '50%';
-      crosshair.style.top = '50%';
-      cx = rect.width * .5; cy = rect.height * .5;
-    } else {
-      cx = clamp(cursorAim.x, 16, rect.width - 16);
-      cy = clamp(cursorAim.y, 16, rect.height - 16);
-      crosshair.style.left = cx.toFixed(1) + 'px';
-      crosshair.style.top = cy.toFixed(1) + 'px';
-    }
-    const aligned = Math.abs(wrap(player.aimYaw - player.yaw - player.turretYaw)) < .035;
     const preview = sim.preview;
     const onTarget = Boolean(preview && (preview.kind === 'unit' || preview.kind === 'base'));
+    const impact = preview ? projectPoint({ x: preview.x, y: Math.max(preview.y, .2), z: preview.z }) : null;
+    if (impact) {
+      cx = clamp(impact.x, 16, rect.width - 16);
+      cy = clamp(impact.y, 16, rect.height - 16);
+    } else if (!locked && cursorAim) {
+      cx = clamp(cursorAim.x, 16, rect.width - 16);
+      cy = clamp(cursorAim.y, 16, rect.height - 16);
+    } else {
+      cx = rect.width * .5; cy = rect.height * .5;
+    }
+    crosshair.style.left = cx.toFixed(1) + 'px';
+    crosshair.style.top = cy.toFixed(1) + 'px';
+    const aligned = Math.abs(wrap(player.aimYaw - player.yaw - player.turretYaw)) < .035;
     crosshair.classList.toggle('locked', aligned && onTarget);
     crosshair.classList.toggle('aiming', aligned && !onTarget);
-
-    // Gun-solution ring + link line. The camera rides the gun, so once the turret has caught up
-    // the solution ring sits on top of the centre crosshair: drawing both is a second reticle.
-    // It only earns its place while the turret is still slewing, where the gap is real.
-    const solution = preview ? projectPoint({ x: preview.x, y: Math.max(preview.y, .2), z: preview.z }) : null;
-    const showSolution = Boolean(solution) && !aligned;
-    if (ui.gunRing && ui.link && ui.linkLine) {
-      if (!showSolution) {
-        setHidden(ui.gunRing, true); setHidden(ui.link, true);
-      } else {
-        const gx = clamp(solution.x, 10, rect.width - 10), gy = clamp(solution.y, 10, rect.height - 10);
-        setHidden(ui.gunRing, false);
-        ui.gunRing.style.left = gx.toFixed(1) + 'px';
-        ui.gunRing.style.top = gy.toFixed(1) + 'px';
-        gunGap = Math.hypot(gx - cx, gy - cy);
-        // Once the rings overlap the link is noise; keep it only while there is a real gap.
-        const joined = gunGap > 9;
-        setHidden(ui.link, !joined);
-        ui.gunRing.classList.remove('aligned');
-        ui.gunRing.style.opacity = String(clamp(.45 + gunGap / 120, .45, .9));
-        if (joined) {
-          ui.linkLine.setAttribute('x1', cx.toFixed(1));
-          ui.linkLine.setAttribute('y1', cy.toFixed(1));
-          ui.linkLine.setAttribute('x2', gx.toFixed(1));
-          ui.linkLine.setAttribute('y2', gy.toFixed(1));
-          ui.link.classList.remove('aligned');
-        }
-      }
-    }
     updateHitArc(delta, cx, cy);
   }
   function updateDamageItems(delta) {
@@ -1691,7 +1672,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       turretYaw: sim.player.turretYaw, aimYaw: sim.player.aimYaw,
       zoom: COMBAT.camera.zoom[zoomIndex], locked, outcome: sim.outcome,
       facing: { ...facingDamage }, lastHit: lastHit ? { ...lastHit } : null,
-      gunGap: Number(gunGap.toFixed(1)), hitArc: hitArc.life > 0 ? { ...hitArc } : null
+      hitArc: hitArc.life > 0 ? { ...hitArc } : null,
+      autoElevation: sim.autoElevation
     };
   }
   function updateHud() {
@@ -1719,10 +1701,15 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   const system = {
     fixedUpdate(dt) {
+      // The mouse travel is consumed by the first fixed step of the frame; feeding the same
+      // delta to every substep would multiply the elevation by the catch-up count.
+      const pitchDelta = pendingPitch;
+      pendingPitch = 0;
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0),
         fire: fireHeld,
+        pitchDelta,
         // Edge flag: the sim buffers a tap for a fraction of a second instead of dropping it
         // when the reload timer has not quite finished.
         firePressed

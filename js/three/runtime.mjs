@@ -281,7 +281,11 @@ export class SceneRuntime {
       this.systems.forEach(system => system.update?.(delta, alpha));
       let moved = false;
       if (this.tween) moved = this.updateCameraTween(delta);
-      else {
+      // While a gameplay system owns the camera (`lockCamera(true)`), OrbitControls must not run:
+      // its polar-angle clamp silently lifts the camera every frame when the chase camera sits
+      // nearly level with its look-ahead point, which showed up as the tank floating up the
+      // screen after the camera pitch band was lowered.
+      else if (!this.cameraLocked) {
         moved = this.controls.update();
         if (this.applyKeyboardPan(delta)) { moved = true; this.controls.update(); }
       }

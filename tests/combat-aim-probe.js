@@ -86,36 +86,63 @@
   check(swing > .02, 'mouse right did not turn the view right (swing ' + swing.toFixed(3) + ')');
   checks.push('mouse X owns the heading, in the right direction');
 
-  // Exactly one reticle: the gun-solution ring only carries information while the turret is still
-  // slewing. Once it has caught up the centre crosshair IS the gun, so a second ring reads as a
-  // duplicate crosshair.
+  // Exactly one reticle: the gun-solution ring is retired because the crosshair itself is now
+  // drawn on the impact point.
   await wait(900);
   const ring = document.querySelector('#cuGunRing');
   check(document.querySelector('#crosshair') && !document.querySelector('#crosshair').hidden, 'the crosshair is hidden');
-  check(!ring || ring.hidden, 'a second reticle (gun-solution ring) is still drawn once the turret is aligned');
+  const ringShown = ring && (ring.hasAttribute('hidden') === false);
+  check(!ringShown, 'a second reticle (gun-solution ring) is still drawn');
   checks.push('single reticle');
 
-  // Mouse Y tilts the view; the reticle range is a consequence of where the camera looks, not a
-  // dial. Looking up must extend the shot and looking back down must restore the view.
-  // The camera forward is the matrix's -Z column; Euler angles are ambiguous once the chase
-  // camera sits behind the hull at yaw ≈ π, so read the forward vector instead.
-  const forwardY = () => -window.__steel3d.runtime.camera.matrixWorld.elements[9];
-  await wait(900); // let the chase camera finish easing after the mouse-X turn
-  const pitchBefore = forwardY();
-  const rangeBefore = battle().aimDistance;
+  // The crosshair must sit on the shell's REAL impact point. Projecting that point through the
+  // live camera is the only honest check: the reticle is not "the centre of the screen" any more.
+  const projectPreview = () => {
+    const preview = battle().preview;
+    if (!preview) return null;
+    const runtime = window.__steel3d.runtime;
+    const node = document.querySelector('#crosshair');
+    // The crosshair's left/top are pixels inside its offset parent, so project into that box.
+    const rect = (node.offsetParent || node.parentElement).getBoundingClientRect();
+    const v = new runtime.camera.position.constructor(preview.x, Math.max(preview.y, .2), preview.z);
+    v.project(runtime.camera);
+    return { x: (v.x * .5 + .5) * rect.width, y: (-v.y * .5 + .5) * rect.height, kind: preview.kind };
+  };
+  const crosshairPos = () => {
+    const s = document.querySelector('#crosshair').style;
+    return { left: parseFloat(s.left), top: parseFloat(s.top) };
+  };
+  await wait(500);
+  const expected = projectPreview();
+  check(expected, 'no predicted impact point');
+  const actual = crosshairPos();
+  check(Math.abs(actual.left - expected.x) < 4 && Math.abs(actual.top - expected.y) < 4,
+    'the crosshair is not on the impact point (' + actual.left.toFixed(0) + ',' + actual.top.toFixed(0)
+    + ' vs ' + expected.x.toFixed(0) + ',' + expected.y.toFixed(0) + ')');
+  checks.push('crosshair sits on the impact point');
+
+  // Mouse Y drives the BARREL ELEVATION. Raising it must extend the gun range, and the reticle
+  // must keep sitting on the (recomputed) impact point afterwards — a static reticle that only
+  // tracked the camera would still read "right" at the old range.
+  const elevationBefore = battle().elevation;
+  const rangeBefore = battle().range;
   move(0, -120);
-  await wait(400);
-  const pitchedUp = forwardY();
-  const rangeUp = battle().aimDistance;
-  check(pitchedUp > pitchBefore + .01, 'mouse Y did not tilt the camera up (' + pitchBefore.toFixed(3) + ' -> ' + pitchedUp.toFixed(3) + ')');
-  check(rangeUp > rangeBefore + 5, 'looking up did not extend the shot (' + rangeBefore.toFixed(1) + ' -> ' + rangeUp.toFixed(1) + ')');
+  await wait(700);
+  const elevationUp = battle().elevation;
+  const rangeUp = battle().range;
+  check(elevationUp > elevationBefore + .02,
+    'mouse Y did not raise the barrel (' + elevationBefore.toFixed(3) + ' -> ' + elevationUp.toFixed(3) + ')');
+  check(rangeUp > rangeBefore + 8, 'raising the barrel did not extend the range (' + rangeBefore.toFixed(0) + ' -> ' + rangeUp.toFixed(0) + ')');
+  const expectedUp = projectPreview();
+  const actualUp = crosshairPos();
+  check(expectedUp && Math.abs(actualUp.left - expectedUp.x) < 4 && Math.abs(actualUp.top - expectedUp.y) < 4,
+    'the crosshair stopped tracking the impact point after the elevation change');
   move(0, 120);
-  await wait(1200);
-  check(Math.abs(forwardY() - pitchBefore) < .02,
-    'the view tilt is not reversible (' + pitchBefore.toFixed(3) + ' -> ' + forwardY().toFixed(3) + ')');
-  check(Math.abs(battle().aimDistance - rangeBefore) < 8,
-    'the reticle range did not come back with the view (' + rangeBefore.toFixed(1) + ' vs ' + battle().aimDistance.toFixed(1) + ')');
-  checks.push('mouse Y tilts the view');
+  await wait(700);
+  check(battle().elevation < elevationUp - .02, 'lowering the mouse did not press the barrel back down');
+  check(Math.abs(battle().range - rangeBefore) < 12,
+    'the range did not come back with the barrel (' + rangeBefore.toFixed(0) + ' vs ' + battle().range.toFixed(0) + ')');
+  checks.push('mouse Y drives barrel elevation');
 
   // Firing still produces a shell.
   const shots = battle().shots;

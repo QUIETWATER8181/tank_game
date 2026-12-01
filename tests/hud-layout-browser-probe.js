@@ -96,40 +96,30 @@
   check(/\d+ \/ \d+/.test(document.querySelector('#cuHp').textContent), 'health readout format changed: ' + document.querySelector('#cuHp').textContent);
   checks.push('battle: readouts keep a 11px floor + health format');
 
-  // 双准星：把炮口甩到侧面，炮塔追上来之前，炮口环必须和准星分开并连一条虚线。
-  // 炮塔每秒 2.6 rad，140 px 的甩动只追 60 ms 左右，所以这里按帧轮询抓那一段过渡。
+  // 准星必须钉在真实落点上（不是屏幕中心）：仰角抬高、落点变远时，准星要往屏幕上方爬。
+  // 这是「意图 vs 炮口解算」在第七轮操控定稿后的表达方式——炮口环退场，准星本身即解算点。
   let area = rect();
   const pointer = (type, x, y) => viewport.dispatchEvent(new PointerEvent(type, {
     bubbles: true, cancelable: true, pointerId: 41, pointerType: 'mouse', button: 0, buttons: 0, clientX: x, clientY: y
   }));
-  const ring = document.querySelector('#cuGunRing');
-  const link = document.querySelector('#cuLink');
   const crosshair = document.querySelector('#crosshair');
-  const linkLine = document.querySelector('#cuLinkLine');
-  pointer('pointermove', area.left + area.width * .34, area.top + area.height * .46);
-  await wait(320);
-  let observedGap = 0, observedLine = 0;
-  const visible = node => Boolean(node) && !node.hasAttribute('hidden') && getComputedStyle(node).display !== 'none';
-  const sample = () => {
-    if (!visible(ring) || !visible(link)) return;
-    const ringBox = ring.getBoundingClientRect(), crossBox = crosshair.getBoundingClientRect();
-    const gap = Math.hypot(
-      (ringBox.left + ringBox.right) / 2 - (crossBox.left + crossBox.right) / 2,
-      (ringBox.top + ringBox.bottom) / 2 - (crossBox.top + crossBox.bottom) / 2
-    );
-    if (gap > 8) {
-      observedGap = gap;
-      observedLine = Number(linkLine.getAttribute('x2')) > 0 && Number(linkLine.getAttribute('y2')) > 0 ? 1 : 0;
-    }
+  const centreOf = node => {
+    const boxed = node.getBoundingClientRect();
+    return { x: (boxed.left + boxed.right) / 2, y: (boxed.top + boxed.bottom) / 2 };
   };
-  pointer('pointermove', area.left + area.width * .30, area.top + area.height * .46);
-  for (let index = 0; index < 30 && !observedGap; index++) { await wait(16); sample(); }
-  pointer('pointermove', area.left + area.width * .18, area.top + area.height * .46);
-  for (let index = 0; index < 40 && !observedGap; index++) { await wait(16); sample(); }
-  check(observedGap > 8, 'the gun-solution ring never separated from the crosshair while the turret was slewing');
-  check(observedLine === 1, 'the intent/solution link line had no endpoint while the rings were apart');
-  check(visible(ring), 'the gun-solution ring is missing after the turret settles');
-  checks.push('battle: intent vs gun-solution ring separate while slewing (gap ' + observedGap.toFixed(0) + 'px)');
+  pointer('pointermove', area.left + area.width * .5, area.top + area.height * .62);
+  await wait(420);
+  const near = centreOf(crosshair);
+  const nearBattle = window.__steel3d.battle();
+  pointer('pointermove', area.left + area.width * .5, area.top + area.height * .30);
+  await wait(520);
+  const far = centreOf(crosshair);
+  const farBattle = window.__steel3d.battle();
+  check(farBattle && nearBattle && farBattle.preview && nearBattle.preview, 'the shell impact preview is missing');
+  check(farBattle.preview.z - nearBattle.preview.z > 15, 'aiming higher did not lengthen the shot (' + nearBattle.preview.z + ' -> ' + farBattle.preview.z + ')');
+  check(near.y - far.y > 24, 'the reticle did not climb the screen with the range (' + near.y.toFixed(0) + ' -> ' + far.y.toFixed(0) + 'px)');
+  check(Math.abs(far.x - (area.left + area.width * .5)) < area.width * .25, 'the reticle drifted sideways while only the range changed');
+  checks.push('battle: reticle sits on the solved impact point (climbs ' + (near.y - far.y).toFixed(0) + 'px with range)');
 
   // 装甲图与受击批注必须在 DOM 里（有受击才着色，这里只验证结构）。
   for (const id of ['#cuFaceFront', '#cuFaceRear', '#cuFaceLeft', '#cuFaceRight']) {
@@ -150,8 +140,6 @@
   if (baseButton && !baseButton.disabled) await click('[data-action="destroyBase"]');
   await wait(600);
   check(!document.documentElement.classList.contains('combat-mode'), 'combat layout stayed after the battle');
-  check(document.querySelector('#cuGunRing').hidden, 'the gun ring survived the battle');
-  check(document.querySelector('#cuLink').hasAttribute('hidden'), 'the link line survived the battle');
   check(document.querySelector('#cuArc').hasAttribute('hidden'), 'the damage arc survived the battle');
   check(document.querySelector('#crosshair').hidden, 'the crosshair survived the battle');
   checks.push('battle: overlays are parked after the battle');

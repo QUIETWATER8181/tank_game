@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApplication, MemoryRepository, createStarterBlueprint, evaluateTank, generateLevel } from '../js/mode/index.mjs';
-import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, clampLookPitch, defaultLookPitch } from '../js/three/combat.mjs';
+import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, cameraPitchFor, elevationGain } from '../js/three/combat.mjs';
 
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -201,13 +201,43 @@ test('the reticle range is the distance to the aim point, so the gun and the rin
   assert.equal(sim.player.yaw, 0, 'aiming turned the hull');
 });
 
-test('the free-look camera pitch is clamped and starts on the default range', () => {
-  const start = defaultLookPitch(COMBAT.camera.zoom[COMBAT.camera.zoomDefault]);
-  assert.ok(start < 0 && start > COMBAT.control.pitch[0], 'default pitch ' + start.toFixed(3));
-  assert.equal(clampLookPitch(-5), COMBAT.control.pitch[0]);
-  assert.equal(clampLookPitch(5), COMBAT.control.pitch[1]);
-  // A closer camera needs a shallower pitch to keep the centre pixel on the same ground range.
-  assert.ok(defaultLookPitch(14) > defaultLookPitch(26), 'the zoom ladder does not compensate the pitch');
+test('the camera trails the barrel instead of mirroring it', () => {
+  const rest = cameraPitchFor(0);
+  const raised = cameraPitchFor(.32);
+  assert.ok(raised > rest, 'raising the barrel did not raise the camera (' + rest.toFixed(3) + ' -> ' + raised.toFixed(3) + ')');
+  // Trailing, not 1:1 — otherwise raising the gun would swing the whole view with it.
+  const followed = raised - rest;
+  assert.ok(followed > .1 && followed < .32, 'camera follows the barrel by ' + followed.toFixed(3) + ' rad (expected ~70%)');
+  assert.ok(Math.abs(followed - .32 * COMBAT.camera.pitchFollow) < 1e-9, 'pitchFollow is not applied');
+});
+
+test('the elevation gain normalises every weapon to the same hand travel', () => {
+  const cannon = { elevation: [-.06, .32] };
+  const mortar = { elevation: [-.06, 1.1] };
+  const cannonGain = elevationGain(cannon), mortarGain = elevationGain(mortar);
+  assert.ok(mortarGain > cannonGain * 3, 'the mortar needs a faster gain than the cannon');
+  const sweep = kind => {
+    const weapon = kind === 'mortar' ? mortar : cannon;
+    return (weapon.elevation[1] - weapon.elevation[0]) / elevationGain(weapon);
+  };
+  assert.ok(Math.abs(sweep('cannon') - COMBAT.control.elevationSweep) < 1e-6, 'cannon sweep is not normalised (' + sweep('cannon') + ')');
+  assert.ok(Math.abs(sweep('mortar') - COMBAT.control.elevationSweep) < 1e-6, 'mortar sweep is not normalised (' + sweep('mortar') + ')');
+});
+
+test('manual elevation: the mouse raises the barrel and the range follows, without moving the hull', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.autoElevation = false;
+  const lowRange = sim.rangeNow(), lowPitch = sim.player.pitch;
+  for (let index = 0; index < 60; index++) sim.fixedUpdate(1 / 60, { pitchDelta: .004 });
+  const highRange = sim.rangeNow(), highPitch = sim.player.pitch;
+  assert.ok(highPitch > lowPitch + .1, 'mouse up did not raise the barrel (' + lowPitch.toFixed(3) + ' -> ' + highPitch.toFixed(3) + ')');
+  assert.ok(highRange > lowRange + 15, 'raising the barrel did not extend the range (' + lowRange.toFixed(0) + ' -> ' + highRange.toFixed(0) + ')');
+  assert.equal(sim.player.yaw, 0, 'adjusting height turned the hull');
+  // Downwards is the same gesture reversed, and the band clamps at the weapon limit.
+  for (let index = 0; index < 400; index++) sim.fixedUpdate(1 / 60, { pitchDelta: -.01 });
+  assert.ok(Math.abs(sim.player.pitchTarget - COMBAT.elevation.min) < 1e-6 || Math.abs(sim.player.pitchTarget - (-.06)) < 1e-6,
+    'the barrel did not clamp at the lower elevation limit (' + sim.player.pitchTarget + ')');
 });
 
 test('the turret slews at turretSpeed instead of snapping onto the mouse', async () => {
