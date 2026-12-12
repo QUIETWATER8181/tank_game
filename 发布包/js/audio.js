@@ -3,6 +3,14 @@
 
   var TankGame = window.TankGame = window.TankGame || {};
 
+  // Node 测试里 window=global，定时器不 unref 就会让进程测完不退出
+  // （mortar-skill 等 2D 测试挂起过的根因；浏览器里 setTimeout 返回数字，
+  // 没有 unref，此守卫自动跳过，行为不变）。与 multiplayer.js 心跳同款处理。
+  function unrefTimer(timer) {
+    if (timer && timer.unref) { timer.unref(); }
+    return timer;
+  }
+
   function AudioSystem() {
     this.context = null;
     this.master = null;
@@ -112,11 +120,11 @@
       });
     }
     if (maxDuration > 0) {
-      durationTimer = window.setTimeout(function () {
+      durationTimer = unrefTimer(window.setTimeout(function () {
         instance.pause();
         var index = self.activeSoundEffects.indexOf(instance);
         if (index !== -1) { self.activeSoundEffects.splice(index, 1); }
-      }, maxDuration);
+      }, maxDuration));
     }
     return true;
   };
@@ -134,16 +142,16 @@
       sound.play().catch(function () {});
       var handle = { sound: sound, stopTimer: null };
       this.burningSounds.push(handle);
-      stopTimer = window.setTimeout(function () { self.stopBurning(handle); }, 3250);
+      stopTimer = unrefTimer(window.setTimeout(function () { self.stopBurning(handle); }, 3250));
       handle.stopTimer = stopTimer;
       return handle;
     }
     if (!this.context || !this.master) { return null; }
     sound = { fallback: true, timers: [] };
-    sound.timers.push(window.setInterval(function () {
+    sound.timers.push(unrefTimer(window.setInterval(function () {
       self.tone(72 + Math.random() * 48, 0.08 + Math.random() * 0.08, "sawtooth", 0.018, 42);
-    }, 155));
-    sound.timers.push(window.setTimeout(function () { self.stopBurning(sound); }, 3250));
+    }, 155)));
+    sound.timers.push(unrefTimer(window.setTimeout(function () { self.stopBurning(sound); }, 3250)));
     this.burningSounds.push(sound);
     return sound;
   };

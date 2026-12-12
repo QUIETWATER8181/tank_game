@@ -3,7 +3,8 @@
 // - js/ 镜像但排除 *.mjs：js/mode 与 js/three 的源码经 npm run build:3d 打包成 bundle，不进发布包
 //   （发布包/js 的 git 跟踪清单从来只有 20 个运行期文件，多出的 .mjs 属于污染）
 // - index.html / mode3d.html 单独复制（历史坑：只复制 index.html 漏掉 mode3d.html）
-// - 发布包顶层的其他文件（如 leader-body-preview.png）不动
+// - 发布包顶层的其他文件（如 leader-body-preview.png）不动，也不负责重建：它们是只存在于
+//   发布包的内容，靠 git 跟踪；若整个发布包目录丢失，先 `git restore -- 发布包` 再跑本脚本。
 // 为什么不用 robocopy：/XF *.mjs 只阻止复制、/MIR 也不清理目标里被排除的文件；
 // 且中文路径 + Windows PowerShell 5.1 的 BOM 问题太容易再踩。逻辑放 Node，与 build-3d.js 同链路。
 'use strict';

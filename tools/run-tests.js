@@ -4,6 +4,14 @@
 // 在 node 里没人 stop 就会一直挂着（浏览器里是正常的）。表现是「已经打印了 PASS，
 // 但进程不退出」，手工跑套件时会被卡住十几分钟，还以为是游戏代码死循环。
 //
+// 双层防御（2026-12-12）：
+// 1) spawn 带 --test-force-exit：node:test 文件（3D 的 *.test.mjs）跑完全部用例后强制退出，
+//    消掉「用例全过但残留句柄」的偶发挂起（mode-core 曾一次跑 180s 超时；真实失败的退出码
+//    仍为非零，已验证不会掩盖失败）。注意该 flag 对纯脚本式 2D 测试无效。
+// 2) js/audio.js 的定时器已加 unref 守卫（与 multiplayer.js 心跳同款），纯脚本 2D 测试的
+//    循环音效残留不再吊住进程。
+// 超时仍是最后兜底：真正卡死的用例（Promise 不 resolve 等）依旧会被杀掉记 FAIL。
+//
 // 用法：node tools/run-tests.js [--timeout=180000] [关键字]
 "use strict";
 
@@ -43,7 +51,7 @@ function runNext(index) {
   var out = fs.openSync(logPath, "w");
   var started = Date.now();
   var settled = false;
-  var child = spawn(process.execPath, [path.join(testsDir, name)], {
+  var child = spawn(process.execPath, ["--test-force-exit", path.join(testsDir, name)], {
     cwd: root,
     stdio: ["ignore", out, out]   // 走文件描述符，不建管道
   });
