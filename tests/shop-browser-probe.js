@@ -8,11 +8,18 @@
 
   const shopButton = document.getElementById('shopButton');
   assert(shopButton, 'shopButton 缺失');
-  shopButton.click();
-  await sleep(400);
-
   const panel = document.getElementById('shopPanel');
-  assert(panel && !panel.hidden, '商店面板没有打开');
+  const menuPanel = document.getElementById('menuPanel');
+
+  // 线上慢网时脚本还没执行完，固定等待会点空：轮询到「主菜单可见 + 方法已挂上」再点
+  let opened = false;
+  for (let attempt = 0; attempt < 40 && !opened; attempt += 1) {
+    const ready = window.TankGame && TankGame.Game && TankGame.Game.prototype.openShop;
+    if (ready && menuPanel && !menuPanel.hidden) { shopButton.click(); }
+    await sleep(400);
+    opened = Boolean(panel && !panel.hidden);
+  }
+  assert(opened, '商店面板没有打开（等待 16s 后仍未打开）');
 
   const cards = [...document.querySelectorAll('#shopItems .shop-item')];
   assert(cards.length > 0, '商品没有渲染');
