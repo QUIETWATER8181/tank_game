@@ -17,6 +17,7 @@ TankGame.Audio = {
   stopAllBurning: function () {}
 };
 require(path.join(root, "js", "game.js"));
+require(path.join(root, "js", "shop.js"));
 
 function createContext() {
   return {

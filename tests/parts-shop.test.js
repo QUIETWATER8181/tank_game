@@ -22,6 +22,7 @@ TankGame.Audio = {
   setMusicTrack: function () {}
 };
 require(path.join(root, "js", "game.js"));
+require(path.join(root, "js", "shop.js"));
 
 function createGame() {
   var canvas = { width: 1440, height: 900, getContext: function () { return {}; } };

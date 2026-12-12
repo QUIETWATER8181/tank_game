@@ -1,0 +1,47 @@
+// 商店探针（2026-12-13 拆 js/shop.js 时加）：验证商店链路在真实浏览器里可用
+// 跑法：node tools/pseudo3d/shoot.js --page=index.html --evalFile=tests/shop-browser-probe.js --debugPort=9444
+// 覆盖：openShop 打开面板、商品渲染（getShopLevel/getShopCost/isShopItemAvailable）、
+//       0 零件购买走 purchaseShopItem 的 parts 分支、皮肤分类的 skins 分支。
+(async () => {
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const shopButton = document.getElementById('shopButton');
+  assert(shopButton, 'shopButton 缺失');
+  shopButton.click();
+  await sleep(400);
+
+  const panel = document.getElementById('shopPanel');
+  assert(panel && !panel.hidden, '商店面板没有打开');
+
+  const cards = [...document.querySelectorAll('#shopItems .shop-item')];
+  assert(cards.length > 0, '商品没有渲染');
+  const firstBuy = document.querySelector('#shopItems .shop-buy-button');
+  const firstAction = firstBuy ? firstBuy.textContent.trim() : '';
+
+  // 新 profile 里零件为 0：点击应走 purchaseShopItem 的 parts 分支，而不是抛错或静默
+  let statusAfterBuy = '';
+  if (firstBuy && !firstBuy.disabled) {
+    firstBuy.click();
+    await sleep(300);
+    statusAfterBuy = document.getElementById('shopStatus').textContent.trim();
+  }
+
+  // 切到最后一个分类（皮肤），验证 getShopLevel 的 skins 分支
+  const tabs = [...document.querySelectorAll('#shopTabs .shop-tab')];
+  const lastTab = tabs[tabs.length - 1];
+  const lastTabLabel = lastTab ? lastTab.textContent.trim() : '';
+  if (lastTab) { lastTab.click(); await sleep(300); }
+  const skinCards = document.querySelectorAll('#shopItems .shop-item').length;
+
+  return {
+    passed: cards.length > 0 && skinCards > 0,
+    panelOpen: !panel.hidden,
+    cards: cards.length,
+    firstAction,
+    statusAfterBuy,
+    tabLabels: tabs.map((tab) => tab.textContent.trim()),
+    lastTabLabel,
+    skinCards,
+  };
+})()

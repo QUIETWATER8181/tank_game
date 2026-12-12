@@ -8,6 +8,7 @@ var root = path.resolve(__dirname, "..");
 ["config", "collision", "entities", "map", "ai", "effects"].forEach(function (name) { require(path.join(root, "js", name + ".js")); });
 TankGame.Audio = { play: function () {}, playBurning: function () { return {}; }, stopBurningSound: function () {} };
 require(path.join(root, "js", "game.js"));
+require(path.join(root, "js", "shop.js"));
 var canvas = { width: 1440, height: 900, getContext: function () { return {}; } };
 var input = { pointer: { down: false, pressed: false, inside: false }, isDown: function () { return false; }, reset: function () {}, setCamera: function () {} };
 var game = new TankGame.Game(canvas, input);

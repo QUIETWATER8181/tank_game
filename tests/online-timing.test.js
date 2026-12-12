@@ -69,6 +69,7 @@ global.localStorage = { getItem: function () { return null; }, setItem: function
 TankGame.Audio = { play: function () {}, playBurning: function () { return {}; }, stopAllBurning: function () {} };
 TankGame.Multiplayer = { now: function () { return 503000; } };
 require(path.join(root, "js", "game.js"));
+require(path.join(root, "js", "shop.js"));
 
 var shieldGame = Object.create(TankGame.Game.prototype);
 var remoteLike = { name: "Guest", remoteId: "guest" };
