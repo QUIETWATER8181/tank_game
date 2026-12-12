@@ -56,7 +56,27 @@ function startServer(port) {
       if (urlPath === "/") { filePath = path.join(ROOT, "index.html"); }
       fs.readFile(filePath, function (error, data) {
         if (error) { response.writeHead(404); response.end("not found: " + urlPath); return; }
-        response.writeHead(200, { "Content-Type": MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream" });
+        var contentType = MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+        // 媒体元素会带 Range: bytes=start-；不支持 206 时 loadedmetadata 会卡住（与 serve.js 同款处理）
+        var range = /bytes=(\d*)-(\d*)/.exec(request.headers.range || "");
+        if (range && (range[1] !== "" || range[2] !== "")) {
+          var start = range[1] === "" ? data.length - Number(range[2]) : Number(range[1]);
+          var end = range[2] === "" ? data.length - 1 : Math.min(Number(range[2]), data.length - 1);
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || start >= data.length) {
+            response.writeHead(416, { "Content-Range": "bytes */" + data.length });
+            response.end();
+            return;
+          }
+          response.writeHead(206, {
+            "Content-Type": contentType,
+            "Content-Range": "bytes " + start + "-" + end + "/" + data.length,
+            "Accept-Ranges": "bytes",
+            "Content-Length": end - start + 1
+          });
+          response.end(data.subarray(start, end + 1));
+          return;
+        }
+        response.writeHead(200, { "Content-Type": contentType, "Accept-Ranges": "bytes" });
         response.end(data);
       });
     });

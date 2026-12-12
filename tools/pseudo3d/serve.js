@@ -40,8 +40,31 @@ http.createServer(function (request, response) {
       response.end("not found: " + urlPath);
       return;
     }
+    var contentType = MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream";
+    // 音频/视频元素会带 Range: bytes=start- 请求；不支持 206 时 loadedmetadata 会卡住
+    // （2026-12-12 加：本地预览 BGM/探针媒体加载依赖它；GitHub Pages 本身支持 Range）。
+    var range = /bytes=(\d*)-(\d*)/.exec(request.headers.range || "");
+    if (range && (range[1] !== "" || range[2] !== "")) {
+      var start = range[1] === "" ? data.length - Number(range[2]) : Number(range[1]);
+      var end = range[2] === "" ? data.length - 1 : Math.min(Number(range[2]), data.length - 1);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || start >= data.length) {
+        response.writeHead(416, { "Content-Range": "bytes */" + data.length });
+        response.end();
+        return;
+      }
+      response.writeHead(206, {
+        "Content-Type": contentType,
+        "Content-Range": "bytes " + start + "-" + end + "/" + data.length,
+        "Accept-Ranges": "bytes",
+        "Content-Length": end - start + 1,
+        "Cache-Control": "no-store"
+      });
+      response.end(data.subarray(start, end + 1));
+      return;
+    }
     response.writeHead(200, {
-      "Content-Type": MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+      "Content-Type": contentType,
+      "Accept-Ranges": "bytes",
       "Cache-Control": "no-store"
     });
     response.end(data);
