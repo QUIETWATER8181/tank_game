@@ -11,6 +11,25 @@
     return timer;
   }
 
+  // 音量持久化（2026-12-12）：键 xpz-tank-volume，与 xpz-tank-parts 等同族。
+  // 有的测试不 stub localStorage（如 cinematic-audio.test.js），全程守卫 undefined。
+  var VOLUME_STORAGE_KEY = "xpz-tank-volume";
+  function readStoredMusicVolume() {
+    try {
+      if (!window.localStorage) { return null; }
+      var raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+      if (raw === null || raw === "") { return null; }
+      var n = Math.round(Number(raw));
+      if (!Number.isFinite(n)) { return null; }
+      return Math.max(0, Math.min(100, n));
+    } catch (error) { return null; }
+  }
+  function saveMusicVolume(volume) {
+    try {
+      if (window.localStorage) { window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume)); }
+    } catch (error) { /* 隐私模式 / 存储满，忽略 */ }
+  }
+
   function AudioSystem() {
     this.context = null;
     this.master = null;
@@ -18,7 +37,8 @@
     this.music = null;
     this.musicPath = null;
     this.musicEnabled = true;
-    this.musicVolume = 70;
+    var storedVolume = readStoredMusicVolume();
+    this.musicVolume = storedVolume === null ? 70 : storedVolume;
     this.musicBlocked = false;
     this.releaseVersion = "20260825-audio2";
     this.soundEffects = {};
@@ -249,6 +269,7 @@
   AudioSystem.prototype.setMusicVolume = function (value) {
     var numericValue = Number(value);
     this.musicVolume = Math.max(0, Math.min(100, Number.isFinite(numericValue) ? Math.round(numericValue) : 70));
+    saveMusicVolume(this.musicVolume);
     this.initializeMusic();
     if (this.music) { this.music.volume = this.musicVolume / 100; }
     if (this.musicVolume > 0) {
