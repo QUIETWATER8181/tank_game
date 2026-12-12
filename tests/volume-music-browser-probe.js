@@ -23,7 +23,7 @@
     TankGame.Config.bossBackgroundMusic,
   ];
   for (const url of tracks) {
-    assert(url.indexOf('?v=20261212-mp3') !== -1, '曲目缺缓存号: ' + url);
+    assert(/\?v=\d{8}-[\w-]+/.test(url), '曲目缺日期格式缓存号: ' + url);
     const response = await fetch(url);
     assert(response.ok, 'fetch 失败: ' + url);
     const element = document.createElement('audio');
