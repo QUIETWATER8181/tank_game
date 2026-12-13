@@ -55,6 +55,24 @@ export function createApplication(repository) {
       }));
       return createRun({ ...tank, assessment, rulesVersion: RULES_VERSION }, level);
     },
+    // Pay a cleared level once. The wallet, the unlock list and the "already paid" marker are
+    // written by one reducer, i.e. one IndexedDB transaction: a crash can never leave the
+    // parts in the wallet without the level marked as paid (or the other way round).
+    claimReward: ({ levelId, parts = 0, unlockParts = [] } = {}) => repository.updateProfile(profile => {
+      if (typeof levelId !== 'string' || !levelId) throw new Error('关卡 ID 无效');
+      if (profile.campaign.rewards[levelId] !== undefined) return { claimed: false, duplicate: true, parts: 0, unlocked: [], total: profile.currency.parts };
+      const reward = Math.max(0, Math.round(Number(parts) || 0));
+      profile.currency.parts += reward;
+      profile.campaign.rewards[levelId] = reward;
+      if (!profile.campaign.cleared.includes(levelId)) profile.campaign.cleared.push(levelId);
+      const unlocked = [];
+      for (const partId of Array.isArray(unlockParts) ? unlockParts : []) {
+        if (!Object.hasOwn(PARTS, partId) || profile.unlockedParts.includes(partId)) continue;
+        profile.unlockedParts.push(partId);
+        unlocked.push(partId);
+      }
+      return { claimed: true, duplicate: false, parts: reward, unlocked, total: profile.currency.parts };
+    }),
     close: () => repository.close()
   };
 }

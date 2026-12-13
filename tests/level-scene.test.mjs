@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createApplication, MemoryRepository, createStarterBlueprint, transitionRun } from '../js/mode/index.mjs';
+import { createApplication, MemoryRepository, createStarterBlueprint, transitionRun, generateLevel, normalizeLevel } from '../js/mode/index.mjs';
 import { buildLevelScene } from '../js/three/level-scene.mjs';
 import { disposeObject } from '../js/three/resources.mjs';
 
@@ -94,4 +94,22 @@ test('level scene resources are released together', async () => {
   for (const geometry of geometries) { const original = geometry.dispose.bind(geometry); geometry.dispose = () => { disposed++; original(); }; }
   disposeObject(scene.group);
   assert.equal(disposed, geometries.size);
+});
+
+test('scenery transforms are level data, and the scene places exactly those entries', async () => {
+  const run = await preparedRun();
+  assert.ok(Array.isArray(run.level.map.scenery), 'the level has no scenery data');
+  assert.ok(run.level.map.scenery.length > 120, 'scenery data looks empty (' + run.level.map.scenery.length + ')');
+  assert.deepEqual(generateLevel().map.scenery, run.level.map.scenery, 'the scenery generator is not deterministic');
+  const backfilled = normalizeLevel({ map: { width: 64, length: 240 } });
+  assert.deepEqual(backfilled.map.scenery, run.level.map.scenery, 'an old save did not get the same scenery');
+
+  const custom = structuredClone(run);
+  custom.level.map.scenery = [{ kind: 'rock', position: [1, .2, 2], rotation: [0, 0, 0], scale: [1, 1, 1] }];
+  const scene = buildLevelScene(custom);
+  const rock = scene.group.getObjectByName('scenery-rock');
+  assert.ok(rock && rock.isInstancedMesh, 'the rock entry did not become an instanced mesh');
+  assert.equal(rock.count, 1, 'the scene placed more rocks than the data contains');
+  assert.equal(scene.group.getObjectByName('scenery-shrub'), undefined, 'the scene invented scenery that is not in the data');
+  assert.equal(scene.group.getObjectByName('scenery-watchtower'), undefined, 'the scene invented a watchtower');
 });

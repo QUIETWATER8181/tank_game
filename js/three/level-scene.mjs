@@ -210,55 +210,52 @@ function addGround(group) {
   }
 }
 
-function addProps(group) {
-  const next = random(97);
-  const rocks = [], shrubs = [], crates = [];
-  for (let index = 0; index < 70; index++) {
-    const side = next() < .5 ? -1 : 1;
-    const x = side * (12 + next() * 26), z = CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START);
-    const scale = .35 + next() * 1.5;
-    rocks.push({ position: [x, scale * .35, z], rotation: [next() * 3, next() * 3, next() * 3], scale: [scale, scale * (.5 + next() * .6), scale * (.7 + next() * .6)] });
+// Scenery transforms live in `level.map.scenery` (campaign.mjs). This file only owns the
+// meshes: one instanced draw per kind, plus a small group for each watchtower.
+const SCENERY_STYLE = {
+  rock: { geometry: () => new THREE.DodecahedronGeometry(.5, 0), material: () => new THREE.MeshStandardMaterial({ color: '#6b6656', roughness: .95, flatShading: true }) },
+  shrub: { geometry: () => new THREE.IcosahedronGeometry(.45, 0), material: () => new THREE.MeshStandardMaterial({ color: '#4f5b3c', roughness: 1, flatShading: true }) },
+  crate: { geometry: () => new THREE.BoxGeometry(.9, .7, .9), material: () => new THREE.MeshStandardMaterial({ color: '#7c6a45', roughness: .9 }) },
+  post: { geometry: () => new THREE.BoxGeometry(.12, 1, .12), material: () => new THREE.MeshStandardMaterial({ color: '#4a4a42', roughness: .8 }) },
+  'post-cap': { geometry: () => new THREE.BoxGeometry(.16, .16, .16), material: () => new THREE.MeshStandardMaterial({ color: '#e8d58a', emissive: '#8a6a1e', emissiveIntensity: .5, roughness: .5 }) }
+};
+function addWatchtower(group, [x, z]) {
+  const tower = new THREE.Group();
+  tower.name = 'scenery-watchtower';
+  const legMaterial = new THREE.MeshStandardMaterial({ color: '#5b5a4d', roughness: .85, metalness: .2 });
+  for (const dx of [-1.1, 1.1]) for (const dz of [-1.1, 1.1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(.18, 6.4, .18), legMaterial);
+    leg.position.set(dx, 3.2, dz);
+    leg.castShadow = true;
+    tower.add(leg);
   }
-  for (let index = 0; index < 44; index++) {
-    const side = next() < .5 ? -1 : 1;
-    shrubs.push({ position: [side * (11 + next() * 18), .3, CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START)], rotation: [0, next() * 3, 0], scale: [.5 + next(), .6 + next() * .8, .5 + next()] });
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(2.8, .2, 2.8), legMaterial);
+  platform.position.y = 6.3; platform.castShadow = true; tower.add(platform);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 2.4), new THREE.MeshStandardMaterial({ color: '#4c5147', roughness: .9 }));
+  cabin.position.y = 7.2; cabin.castShadow = true; tower.add(cabin);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, .8, 4), new THREE.MeshStandardMaterial({ color: '#3f463d', roughness: .9, flatShading: true }));
+  roof.position.y = 8.4; roof.rotation.y = Math.PI / 4; roof.castShadow = true; tower.add(roof);
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(1.6, .3, .06), new THREE.MeshStandardMaterial({ color: '#161d1c' }));
+  slit.position.set(0, 7.35, 1.22); tower.add(slit);
+  tower.position.set(x, 0, z);
+  group.add(tower);
+}
+function addScenery(group, level) {
+  const buckets = new Map();
+  for (const entry of level.map?.scenery || []) {
+    if (!Array.isArray(entry.position)) continue;
+    if (entry.kind === 'watchtower') { addWatchtower(group, entry.position); continue; }
+    const list = buckets.get(entry.kind) || [];
+    list.push(entry);
+    buckets.set(entry.kind, list);
   }
-  // Cover is authored in campaign.mjs (`map.cover`) so scenery and collision agree.
-  for (let index = 0; index < 26; index++) {
-    const side = next() < .5 ? -1 : 1;
-    crates.push({ position: [side * (19 + next() * 4), .35, 188 + next() * 48], rotation: [0, next() * 1.6, 0], scale: [.8 + next() * .5, .7 + next() * .5, .8 + next() * .5] });
-  }
-  instanced(group, new THREE.DodecahedronGeometry(.5, 0), new THREE.MeshStandardMaterial({ color: '#6b6656', roughness: .95, flatShading: true }), rocks);
-  instanced(group, new THREE.IcosahedronGeometry(.45, 0), new THREE.MeshStandardMaterial({ color: '#4f5b3c', roughness: 1, flatShading: true }), shrubs);
-  instanced(group, new THREE.BoxGeometry(.9, .7, .9), new THREE.MeshStandardMaterial({ color: '#7c6a45', roughness: .9 }), crates);
-  // Segment posts with reflective caps.
-  const posts = [], caps = [];
-  for (let z = CORRIDOR_START + 10; z < CORRIDOR_END; z += 20) for (const side of [-1, 1]) {
-    posts.push({ position: [side * (ROAD_WIDTH / 2 + .9), .5, z] });
-    caps.push({ position: [side * (ROAD_WIDTH / 2 + .9), 1.04, z] });
-  }
-  instanced(group, new THREE.BoxGeometry(.12, 1, .12), new THREE.MeshStandardMaterial({ color: '#4a4a42', roughness: .8 }), posts);
-  instanced(group, new THREE.BoxGeometry(.16, .16, .16), new THREE.MeshStandardMaterial({ color: '#e8d58a', emissive: '#8a6a1e', emissiveIntensity: .5, roughness: .5 }), caps);
-  // Two watchtowers.
-  for (const [x, z] of [[-17, 122], [17, 198]]) {
-    const tower = new THREE.Group();
-    const legMaterial = new THREE.MeshStandardMaterial({ color: '#5b5a4d', roughness: .85, metalness: .2 });
-    for (const dx of [-1.1, 1.1]) for (const dz of [-1.1, 1.1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(.18, 6.4, .18), legMaterial);
-      leg.position.set(dx, 3.2, dz);
-      leg.castShadow = true;
-      tower.add(leg);
-    }
-    const platform = new THREE.Mesh(new THREE.BoxGeometry(2.8, .2, 2.8), legMaterial);
-    platform.position.y = 6.3; platform.castShadow = true; tower.add(platform);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 2.4), new THREE.MeshStandardMaterial({ color: '#4c5147', roughness: .9 }));
-    cabin.position.y = 7.2; cabin.castShadow = true; tower.add(cabin);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.1, .8, 4), new THREE.MeshStandardMaterial({ color: '#3f463d', roughness: .9, flatShading: true }));
-    roof.position.y = 8.4; roof.rotation.y = Math.PI / 4; roof.castShadow = true; tower.add(roof);
-    const slit = new THREE.Mesh(new THREE.BoxGeometry(1.6, .3, .06), new THREE.MeshStandardMaterial({ color: '#161d1c' }));
-    slit.position.set(0, 7.35, 1.22); tower.add(slit);
-    tower.position.set(x, 0, z);
-    group.add(tower);
+  for (const [kind, entries] of buckets) {
+    const style = SCENERY_STYLE[kind];
+    if (!style) continue;
+    const mesh = instanced(group, style.geometry(), style.material(), entries.map(entry => ({
+      position: entry.position, rotation: entry.rotation, scale: entry.scale
+    })));
+    mesh.name = `scenery-${kind}`;
   }
 }
 
@@ -698,7 +695,7 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
   const smokeMap = (run.baseDestroyed || run.defeatedEnemies.length) ? smokeTexture() : null;
   addSky(group);
   addGround(group);
-  addProps(group);
+  addScenery(group, run.level);
   const coverInfo = addCover(group, run.level);
   group.userData.cover = coverInfo;
   addZones(group, run.level);

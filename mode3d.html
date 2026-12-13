@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=11">
-  <script defer src="js/mode/core.bundle.js?v=8"></script>
-  <script defer src="js/three/scene.bundle.js?v=13"></script>
+  <link rel="stylesheet" href="css/mode3d.css?v=12">
+  <script defer src="js/mode/core.bundle.js?v=9"></script>
+  <script defer src="js/three/scene.bundle.js?v=14"></script>
 </head>
 <body>
   <div class="page">
@@ -60,6 +60,12 @@
               <div class="cu-v-head"><span class="cu-name" id="cuName">坦克</span><span class="cu-tag">车体状况</span></div>
               <div class="cu-v-hp"><span class="cu-hp" id="cuHp">0 / 0</span><em class="cu-state" id="cuState">完好</em></div>
               <div class="cu-bar hp"><i id="cuHealth"></i></div>
+              <div class="cu-parts" id="cuParts" aria-label="部位状况">
+                <div class="cu-part" data-part="hull"><span>车体</span><i><b id="cuPartHull"></b></i></div>
+                <div class="cu-part" data-part="tracks"><span>履带</span><i><b id="cuPartTracks"></b></i></div>
+                <div class="cu-part" data-part="turret"><span>炮塔</span><i><b id="cuPartTurret"></b></i></div>
+                <div class="cu-part" data-part="weapon"><span>武器</span><i><b id="cuPartWeapon"></b></i></div>
+              </div>
               <svg class="cu-plan" id="cuPlan" viewBox="0 0 240 74" aria-hidden="true">
                 <defs>
                   <pattern id="cuHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -111,6 +117,7 @@
             <div class="crosshair" id="crosshair" hidden aria-hidden="true"></div>
             <svg class="cu-arc" id="cuArc" hidden aria-hidden="true"><path id="cuArcPath" d=""/></svg>
             <div class="cu-damage" id="cuDamage"></div>
+            <div class="cu-radio" id="cuRadio" hidden><b>无线电</b><span id="cuRadioText"></span></div>
             <div class="cu-locked" id="cuLocked" hidden>鼠标锁定</div>
             <div class="cu-banner" id="cuBanner" hidden></div>
           </div>

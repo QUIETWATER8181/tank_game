@@ -1,11 +1,19 @@
 import { SCHEMA_VERSION, PARTS } from './catalog.mjs';
 
 export function newProfile() {
-  return { schemaVersion: SCHEMA_VERSION, currency: { parts: 0 }, unlockedParts: Object.keys(PARTS).filter(id => PARTS[id].cost === 0), blueprints: [], tanks: [] };
+  return {
+    schemaVersion: SCHEMA_VERSION, currency: { parts: 0 },
+    unlockedParts: Object.keys(PARTS).filter(id => PARTS[id].cost === 0),
+    blueprints: [], tanks: [],
+    // Campaign progress lives next to the wallet so a reward and its "already paid" marker
+    // are written in the same IndexedDB transaction.
+    campaign: { cleared: [], rewards: {} }
+  };
 }
 function validateProfile(profile) {
   if (profile.schemaVersion !== SCHEMA_VERSION) throw new Error('存档版本不支持；保留原数据，等待迁移');
   if (!Number.isSafeInteger(profile.currency?.parts) || profile.currency.parts < 0 || !Array.isArray(profile.unlockedParts) || !Array.isArray(profile.blueprints) || !Array.isArray(profile.tanks)) throw new Error('存档结构损坏');
+  if (profile.campaign && (!Array.isArray(profile.campaign.cleared) || !profile.campaign.rewards || typeof profile.campaign.rewards !== 'object')) throw new Error('存档结构损坏');
 }
 // 免费部件永远是开放的（`newProfile` 就是这么建的），但老存档不会自己长出新目录项：
 // prototype-1 时代还没有炮塔，那份存档的 unlockedParts 里就永远没有 turret，而每个
@@ -15,6 +23,11 @@ function validateProfile(profile) {
 export function migrateProfile(profile) {
   const free = Object.keys(PARTS).filter(id => PARTS[id].cost === 0);
   profile.unlockedParts = [...new Set([...profile.unlockedParts, ...free])];
+  // Profiles written before the campaign block existed get one on read/write, the same way
+  // old profiles get their free parts back.
+  if (!profile.campaign || typeof profile.campaign !== 'object') profile.campaign = { cleared: [], rewards: {} };
+  if (!Array.isArray(profile.campaign.cleared)) profile.campaign.cleared = [];
+  if (!profile.campaign.rewards || typeof profile.campaign.rewards !== 'object') profile.campaign.rewards = {};
   return profile;
 }
 // Reducers are synchronous and run inside one transaction. Never await in a reducer.

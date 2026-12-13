@@ -610,3 +610,114 @@ test('player death outranks a simultaneous victory in the same tick', async () =
   sim.checkOutcome();
   assert.equal(sim.outcome, 'defeat', 'a base kill must not rescue a dead player');
 });
+
+test('an impact point is assigned to hull, tracks, turret or weapon', async () => {
+  const run = await bareRun({ enemies: [enemyAt('target', [0, 0, 40], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const enemy = sim.enemies[0];
+  enemy.yaw = 0;
+  assert.equal(sim.sectionAt(enemy, { x: 0, y: 1, z: 43 }), 'hull', 'front hull');
+  assert.equal(sim.sectionAt(enemy, { x: 1.8, y: .8, z: 40 }), 'tracks', 'low side hit');
+  assert.equal(sim.sectionAt(enemy, { x: 0, y: 2.5, z: 40.4 }), 'turret', 'turret roof');
+  assert.equal(sim.sectionAt(enemy, { x: 0, y: 2.3, z: 43 }), 'weapon', 'gun barrel');
+});
+
+test('a thrown track slows the tank and a broken turret stops traversing', async () => {
+  const run = await bareRun({ enemies: [] });
+  const healthy = new CombatSim({ run, random: () => .5 });
+  const damaged = new CombatSim({ run, random: () => .5 });
+  const player = damaged.player;
+  const side = { x: 1.8, y: .8, z: player.position.z };
+  player.parts.tracks.health = 1;
+  damaged.damageUnit(player, 20, side);
+  assert.equal(player.parts.tracks.broken, true, 'the track did not break');
+  const events = damaged.takeEvents();
+  assert.ok(events.some(event => event.type === 'part-destroyed' && event.part === 'tracks'), 'no part-destroyed event');
+  assert.ok(events.some(event => event.type === 'hit' && event.section === 'tracks'), 'the hit did not name the track');
+  for (let index = 0; index < 120; index++) { healthy.fixedUpdate(1 / 60, { throttle: 1 }); damaged.fixedUpdate(1 / 60, { throttle: 1 }); }
+  assert.ok(damaged.player.position.z < healthy.player.position.z * .6,
+    'a broken track did not slow the tank (' + damaged.player.position.z.toFixed(1) + ' vs ' + healthy.player.position.z.toFixed(1) + ')');
+  assert.ok(damaged.turnFactor(player) < .8 && damaged.mobilityFactor(player) < .5, 'track damage did not reduce mobility');
+
+  const jammed = new CombatSim({ run, random: () => .5 });
+  const tank = jammed.player;
+  tank.parts.turret.health = 1;
+  jammed.damageUnit(tank, 20, { x: 0, y: 2.5, z: tank.position.z + .4 });
+  assert.equal(tank.parts.turret.broken, true, 'the turret did not jam');
+  jammed.turnAim(1.2);
+  settle(jammed, 180, {});
+  assert.equal(tank.turretYaw, 0, 'a jammed turret kept traversing (' + tank.turretYaw.toFixed(3) + ')');
+});
+
+test('a destroyed weapon cannot fire, and a repair crate patches broken sections', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const player = sim.player;
+  player.parts.weapon.health = 1;
+  sim.damageUnit(player, 20, { x: 0, y: 2.3, z: player.position.z + 3 });
+  assert.equal(player.parts.weapon.broken, true, 'the gun did not break');
+  sim.fixedUpdate(1 / 60, { fire: true });
+  assert.equal(sim.shots, 0, 'a destroyed gun still fired');
+  assert.equal(sim.projectiles.length, 0);
+  const repaired = sim.repairParts(player, 1);
+  assert.ok(repaired.includes('weapon'), 'the repair did not list the gun');
+  assert.equal(player.parts.weapon.broken, false, 'the gun stayed broken after a full repair');
+  sim.fixedUpdate(1 / 60, { fire: true });
+  assert.equal(sim.shots, 1, 'the repaired gun did not fire');
+});
+
+test('a mortar round telegraphed its landing point before the delayed blast', async () => {
+  const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999 })], type: 'artillery' });
+  const sim = new CombatSim({ run, random: () => .5 });
+  aimAndSettle(sim, 100);
+  sim.fixedUpdate(1 / 60, { fire: true });
+  let warning = null;
+  for (let index = 0; index < 900 && !warning; index++) {
+    sim.fixedUpdate(1 / 60, {});
+    warning = sim.takeEvents().find(event => event.type === 'impact-warning') || null;
+  }
+  assert.ok(warning, 'the mortar round never telegraphed its landing point');
+  assert.ok(Math.abs(warning.delay - 2.5) < 1e-6, 'impact delay ' + warning.delay);
+  assert.equal(sim.pendingImpacts.length, 1, 'the round did not wait for the delay');
+  const enemy = sim.enemies[0];
+  const before = enemy.health;
+  settle(sim, 120, {});
+  assert.equal(enemy.health, before, 'the mortar detonated before the delay elapsed');
+  settle(sim, 60, {});
+  assert.ok(enemy.health < before || sim.pendingImpacts.length === 0, 'the delayed mortar never detonated');
+  assert.equal(sim.pendingImpacts.length, 0, 'the pending impact was not cleared');
+});
+
+test('two engaged tanks split into opposite wings instead of stacking on one line', async () => {
+  const run = await bareRun({ enemies: [enemyAt('left-wing', [0, 0, 60]), enemyAt('right-wing', [4, 0, 62])] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  settle(sim, 900, {});
+  const [first, second] = sim.enemies;
+  assert.equal(first.engaged && second.engaged, true, 'the wing pair never engaged');
+  assert.ok(Math.sign(first.position.x) !== Math.sign(second.position.x),
+    'both tanks picked the same side (' + first.position.x.toFixed(1) + ' / ' + second.position.x.toFixed(1) + ')');
+  assert.ok(Math.abs(first.position.x) > 4 && Math.abs(second.position.x) > 4, 'the wings never left the centre line');
+  assert.ok(Math.hypot(first.position.x - second.position.x, first.position.z - second.position.z) > 8, 'the pair stayed on top of each other');
+});
+
+test('an engaged tank hides behind cover while reloading, then peeks out and fires', async () => {
+  const run = await bareRun({
+    enemies: [enemyAt('hidden', [0, 0, 50], { triggerZ: 0 })],
+    cover: [{ id: 'shield', kind: 'wall', position: [0, 1.5, 35], size: [16, 3, 2], solid: true }]
+  });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const enemy = sim.enemies[0];
+  assert.equal(sim.hasLineOfSight(enemy, sim.player), false, 'the wall did not block the sight line');
+  assert.ok(sim.coverPlanFor(enemy), 'no cover plan was found next to the enemy');
+  const phases = new Set();
+  let fired = 0;
+  for (let index = 0; index < 1200; index++) {
+    sim.fixedUpdate(1 / 60, {});
+    phases.add(enemy.coverPhase);
+    fired += sim.takeEvents().filter(event => event.type === 'fired' && event.owner === 'hidden').length;
+  }
+  assert.ok(enemy.coverPlan, 'the enemy dropped its cover plan');
+  assert.ok(phases.has('hide') && phases.has('peek'), 'the enemy never alternated hide/peek (' + [...phases].join(',') + ')');
+  assert.ok(fired >= 1, 'the enemy never fired from its peek point');
+  assert.ok(Math.abs(enemy.position.x) > 5, 'the enemy never moved out to the side of the wall (' + enemy.position.x.toFixed(1) + ')');
+});

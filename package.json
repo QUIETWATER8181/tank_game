@@ -6,7 +6,8 @@
     "serve": "node tools/pseudo3d/serve.js",
     "sync:release": "node tools/sync-release.js",
     "check:release": "node tools/check-release.js",
-    "test:3d": "node --test tests/three-runtime.test.mjs tests/mode-core.test.mjs tests/tank-model.test.mjs tests/level-scene.test.mjs tests/combat.test.mjs tests/placement-snap.test.mjs",
+    "bench:sim": "node tools/bench-sim.mjs",
+    "test:3d": "node --test tests/three-runtime.test.mjs tests/mode-core.test.mjs tests/tank-model.test.mjs tests/level-scene.test.mjs tests/combat.test.mjs tests/placement-snap.test.mjs tests/radio.test.mjs",
     "test": "node tools/run-tests.js"
   },
   "dependencies": { "three": "0.187.0" },

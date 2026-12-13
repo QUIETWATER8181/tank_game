@@ -79,14 +79,19 @@
   const aimed = battle();
   // The tank has driven forward by now, so compare the turret's WORLD heading against the
   // bearing to the enemy rather than assuming the spawn position.
-  const [enemyX, enemyZ] = aimed.enemyPosition[0];
-  const bearing = Math.atan2(enemyX - aimed.position[0], enemyZ - aimed.position[1]);
+  // The enemy may be moving (cover/flank AI), so compare the turret with the reticle's world
+  // point rather than with the enemy's current hull position.
+  const [aimX, aimZ] = aimed.aim;
+  const bearing = Math.atan2(aimX - aimed.position[0], aimZ - aimed.position[1]);
   const heading = aimed.yaw + aimed.turretYaw;
   const miss = Math.abs(Math.atan2(Math.sin(heading - bearing), Math.cos(heading - bearing)));
   check(miss < .08, 'the turret did not follow the reticle (' + miss.toFixed(3) + ' rad off)');
-  pointer('pointerdown', box.left + screen.x * box.width, box.top + screen.y * box.height);
+  const fresh = window.__steel3d.enemyScreen(0) || screen;
+  move(box.left + fresh.x * box.width, box.top + fresh.y * box.height);
+  await wait(250);
+  pointer('pointerdown', box.left + fresh.x * box.width, box.top + fresh.y * box.height);
   await wait(140);
-  pointer('pointerup', box.left + screen.x * box.width, box.top + screen.y * box.height);
+  pointer('pointerup', box.left + fresh.x * box.width, box.top + fresh.y * box.height);
   for (let index = 0; index < 30; index++) {
     await wait(200);
     state = battle();

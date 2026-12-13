@@ -39,6 +39,9 @@ export async function mountWorkbench(runtime) {
   let playerPose = null;
   let history = [], future = [], snap = BALANCE.snapGrid, interaction = null, levelScene = null, levelSystem = null;
   let combat = null, combatHud = null;
+  // Set once per run after a victory; the application writes the reward and the "already
+  // paid" marker in one transaction, so a refresh cannot pay the same level twice.
+  let reward = null, rewardClaiming = false;
   // Which palette row the pointer is on, and the assessment of the blueprint with that part
   // fitted. Drives the dossier's "shadow bar" preview; never touches the saved blueprint.
   let hoverPart = null, hoverValue = null;
@@ -183,8 +186,32 @@ export async function mountWorkbench(runtime) {
     if (!run || run.status !== 'running') return false;
     try { run = transitionRun(run, event); } catch (error) { notify(error.message, true); return false; }
     if (run.status === 'running') render();
-    else endCombat();
+    else {
+      endCombat();
+      if (run.status === 'victory') claimVictoryReward();
+    }
     return true;
+  }
+  async function claimVictoryReward() {
+    if (!run || run.status !== 'victory' || reward || rewardClaiming) return;
+    rewardClaiming = true;
+    try {
+      reward = await app.claimReward({
+        levelId: run.level.id,
+        parts: run.level.reward?.parts ?? 0,
+        unlockParts: run.level.reward?.unlockParts || []
+      });
+      await refresh();
+      if (reward.claimed) {
+        const unlocked = reward.unlocked.length ? ' · 解锁 ' + reward.unlocked.map(id => PARTS[id]?.name || id).join('、') : '';
+        notify(`胜利结算：+${reward.parts} 零件${unlocked}。`);
+      } else notify('胜利结算：本关奖励已发放过。');
+      render();
+    } catch (error) {
+      notify(`奖励发放失败：${error.message}`, true);
+    } finally {
+      rewardClaiming = false;
+    }
   }
   function handleCombatEvent(event) {
     if (event.type === 'combat-end') {
@@ -203,6 +230,10 @@ export async function mountWorkbench(runtime) {
       return {
         active: sim.active, outcome: sim.outcome,
         health: Math.round(sim.player.health), maxHealth: sim.player.maxHealth,
+        parts: Object.fromEntries(['hull', 'tracks', 'turret', 'weapon'].map(section => {
+          const state = sim.partState(sim.player, section);
+          return [section, { health: Math.round(state?.health ?? 0), maxHealth: Math.round(state?.maxHealth ?? 0), broken: Boolean(state?.broken) }];
+        })),
         position: [Number(sim.player.position.x.toFixed(2)), Number(sim.player.position.z.toFixed(2))],
         yaw: Number(sim.player.yaw.toFixed(3)),
         turretYaw: Number(sim.player.turretYaw.toFixed(3)),
@@ -234,6 +265,18 @@ export async function mountWorkbench(runtime) {
       const point = new THREE.Vector3(object.position.x, 1.4, object.position.z).project(runtime.camera);
       if (point.z > 1) return null;
       return { x: (point.x + 1) / 2, y: (1 - point.y) / 2, depth: Number(point.z.toFixed(3)) };
+    };
+    // Diagnostic only: time N fixed steps of the live simulation. The performance probe uses
+    // it to separate "AI + collision" cost from "render" cost; it advances the battle, so it
+    // is called at the end of a probe run, never by gameplay code.
+    window.__steel3d.simCost = ticks => {
+      if (!combat) return null;
+      const sim = combat.state;
+      const count = Math.max(1, Math.min(900, Math.round(Number(ticks) || 300)));
+      const start = performance.now();
+      for (let index = 0; index < count && sim.active; index++) sim.fixedUpdate(1 / 60, {});
+      const ms = performance.now() - start;
+      return { ticks: count, ms: Number(ms.toFixed(2)), perTickMs: Number((ms / count).toFixed(3)), active: sim.active };
     };
     // Diagnostic hook: headless Chrome never grants pointer lock, so a probe can force the
     // locked camera/aim branch on. Never wired to a real input.
@@ -607,10 +650,13 @@ export async function mountWorkbench(runtime) {
     const labels = { ready: '准备就绪', running: '检验进行中', victory: '胜利条件达成', defeat: '失败条件达成' };
     const running = run.status === 'running';
     const inCombat = Boolean(combat?.state.active);
+    const rewardParts = run.level.reward?.parts ?? 0;
+    const rewardPaid = Boolean(reward?.claimed) || profile.campaign?.rewards?.[run.level.id] !== undefined;
     setDocTitle('第一关 · 突破走廊', '三段式场地 · 64 × 240 米');
     workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>第一关 · 突破走廊</h1>
       <p class="subtle">${inCombat ? '移动鼠标瞄准，左键开火；W/S 前进后退，A/D 转车体，Q/E 或滚轮缩放视距，C 回正炮塔。' : '三段式场地：接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
       <div class="level-status"><span class="pill">${labels[run.status]}</span><span class="subtle">出战：${escape(run.tank.blueprint.name)}</span></div>
+      ${run.status === 'victory' ? `<div class="total"><span>关卡奖励</span><span><b>+${rewardParts} 零件</b> · ${rewardPaid ? '已发放' : '发放中'}</span></div>` : ''}
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
       ${run.status === 'victory' ? button('next', '后续关卡待开发', 'disabled') : ''}
@@ -642,7 +688,7 @@ export async function mountWorkbench(runtime) {
         ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${i === 3 ? '终点守卫' : `途中敌坦 ${i + 1}`}</strong><small>${['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'][i]} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
         <div class="row">${button('destroyBase', run.baseDestroyed ? '基地已摧毁' : '模拟摧毁基地', !running || run.baseDestroyed ? 'disabled' : '')}${button('destroyPlayer', '模拟玩家阵亡', !running ? 'disabled' : '')}</div>
       </details>`;
-    report.innerHTML = `<p class="eyebrow">MISSION VALIDATION</p><h2>${labels[run.status]}</h2><dl class="metrics"><div><dt>敌坦消灭</dt><dd>${run.defeatedEnemies.length} / 4</dd></div><div><dt>敌方基地</dt><dd>${run.baseDestroyed ? '已摧毁' : '存活'}</dd></div></dl><p>${run.status === 'victory' ? '两个胜利条件均已满足。' : run.status === 'defeat' ? '玩家阵亡，关卡失败。' : '消灭全部敌坦且摧毁基地后才能胜利。'}</p><div class="legend"><span style="--dot:#b9d38f">玩家坦克</span><span style="--dot:#b4543a">途中敌坦</span><span style="--dot:#c24a32">终点守卫</span><span style="--dot:#c9a873">敌方基地</span></div><p class="subtle">${inCombat ? '战斗进行中：驾驶、瞄准与开火由 combat.mjs 实时模拟。' : '场景包含三段式场地、可碰撞掩体、泥地/碎石区与 5 辆坦克；点「开战」运行真实战斗。'}</p>`;
+    report.innerHTML = `<p class="eyebrow">MISSION VALIDATION</p><h2>${labels[run.status]}</h2><dl class="metrics"><div><dt>敌坦消灭</dt><dd>${run.defeatedEnemies.length} / 4</dd></div><div><dt>敌方基地</dt><dd>${run.baseDestroyed ? '已摧毁' : '存活'}</dd></div><div><dt>关卡奖励</dt><dd>${run.status === 'victory' ? `+${rewardParts} 零件${rewardPaid ? '（已发放）' : '（发放中）'}` : '胜利后发放'}</dd></div></dl><p>${run.status === 'victory' ? '两个胜利条件均已满足。' : run.status === 'defeat' ? '玩家阵亡，关卡失败。' : '消灭全部敌坦且摧毁基地后才能胜利。'}</p><div class="legend"><span style="--dot:#b9d38f">玩家坦克</span><span style="--dot:#b4543a">途中敌坦</span><span style="--dot:#c24a32">终点守卫</span><span style="--dot:#c9a873">敌方基地</span></div><p class="subtle">${inCombat ? '战斗进行中：驾驶、瞄准与开火由 combat.mjs 实时模拟。' : '场景包含三段式场地、可碰撞掩体、泥地/碎石区与 5 辆坦克；点「开战」运行真实战斗。'}</p>`;
     syncLevelScene();
   }
   function render() {
@@ -899,6 +945,7 @@ export async function mountWorkbench(runtime) {
     inspectTank(target) { selectedTank = target.dataset.id; sceneKind = null; render(); },
     async prepare(target) {
       playerPose = null;
+      reward = null; rewardClaiming = false;
       run = await app.prepareFirstLevel(target.dataset.id);
       tab = 'mission'; sceneKind = null; garageKey = ''; render();
       notify('第一关已准备。镜头可自由旋转，下方可对准目标。');
@@ -909,6 +956,7 @@ export async function mountWorkbench(runtime) {
     destroyPlayer() { applyRunEvent({ type: 'player-destroyed' }); },
     async resetTest() {
       combat?.stop(); combat = null; combatHud = null;
+      reward = null; rewardClaiming = false;
       playerPose = null;
       run = await app.prepareFirstLevel(run.tank.id); render();
     },

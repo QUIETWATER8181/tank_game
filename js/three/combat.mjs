@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { damageAfterDefense } from '../mode/campaign.mjs';
 import { smokeColumn, smokeTexture } from './level-scene.mjs';
+import { createRadio, strikeCallLine, strikeImpactLine, RADIO_LINES } from './radio.mjs';
 
 // Combat is split in two: CombatSim is pure math (no Three.js objects) so it can be unit
 // tested in Node, and createCombat wires it to the scene, camera, input and HUD.
@@ -45,13 +46,28 @@ export const COMBAT = Object.freeze({
   // resolver slide them along a berm, which read as "the AI is stuck on the wall". They now
   // probe a heading, steer around cover, push forward when the sight line is lost, and back
   // off if the player closes inside `holdNear`.
-  enemy: Object.freeze({ holdFar: 26, holdNear: 14, advance: .55, push: .7, reverse: .45, probe: 9, stuckTime: .8, backoff: .7 }),
+  enemy: Object.freeze({
+    holdFar: 26, holdNear: 14, advance: .55, push: .7, reverse: .45, probe: 9, stuckTime: .8, backoff: .7,
+    // Cover use and flanking (2026-12-13). A tank that has been seen looks for a solid box
+    // within `coverRange`, hides behind it while reloading and pulls out to the side to shoot.
+    // Two or more engaged tanks split into opposite wings instead of driving into one another.
+    coverRange: 26, coverThink: 1.6, coverHideReload: .65, coverReach: 1.6,
+    flankMin: 2, flankOffset: 15
+  }),
   // Kept for the weapon clamp and for tests: per-weapon limits live in PROJECTILES.
   elevation: Object.freeze({ speed: .3, step: .01, min: -.06, max: 1.2 }),
   arenaX: 31.4,
   arenaZ: [-2, 236],
   pickup: Object.freeze({ heal: .28, radius: 3.4, life: 26 }),
   strike: Object.freeze({ cooldown: 18, shells: 5, spread: 8, radius: 5.5, damage: 30, first: .8, gap: .34 }),
+  // Sectional damage (2026-12-13). The hull is still the main health pool; tracks, turret
+  // and weapon are separate pools that break on their own. A hit is assigned to a section
+  // by where it landed (`sectionAt`), so a side shot can throw a track and a turret-roof
+  // hit can jam the traverse. Broken sections are repaired by the repair crate.
+  part: Object.freeze({
+    fractions: Object.freeze({ tracks: .5, turret: .45, weapon: .3 }),
+    trackSpeed: .28, trackTurn: .55, directShare: 1, blastShare: .5, repair: .3
+  }),
   camera: Object.freeze({
     // Orbit distance in metres behind the hull; the height is a fixed fraction of it, so the
     // tank keeps the same screen size across the zoom ladder. One wheel notch (or Q/E) steps
@@ -200,7 +216,19 @@ function weaponFrom(stats) {
     kind: stats.kind, launchSpeed: stats.launchSpeed,
     gravity: Number.isFinite(stats.gravity) ? stats.gravity : 9.8,
     blastRadius: stats.blastRadius, lifetime: stats.lifetime,
+    // Mortars are the only weapon with a design impact delay (catalog.mjs). It is applied
+    // between the shell touching down and the blast, so the landing point is telegraphed.
+    impactDelay: Number.isFinite(stats.impactDelay) ? stats.impactDelay : null,
     elevation: Array.isArray(stats.elevation) ? stats.elevation : [COMBAT.elevation.min, .32]
+  };
+}
+// Track/turret/weapon health pools. The hull is not duplicated here: `unit.health` is the
+// hull pool, so every existing damage path keeps working unchanged.
+function makePartState(maxHealth) {
+  return {
+    tracks: { health: maxHealth * COMBAT.part.fractions.tracks, maxHealth: maxHealth * COMBAT.part.fractions.tracks, broken: false },
+    turret: { health: maxHealth * COMBAT.part.fractions.turret, maxHealth: maxHealth * COMBAT.part.fractions.turret, broken: false },
+    weapon: { health: maxHealth * COMBAT.part.fractions.weapon, maxHealth: maxHealth * COMBAT.part.fractions.weapon, broken: false }
   };
 }
 // March a shot forward until it hits something. The reticle ring and the trajectory preview
@@ -232,6 +260,7 @@ export class CombatSim {
     this.autoElevation = true;
     this.events = [];
     this.projectiles = [];
+    this.pendingImpacts = [];
     this.pickups = [];
     this.strikes = [];
     this.elapsed = 0;
@@ -248,6 +277,7 @@ export class CombatSim {
       health: stats.maxHealth, maxHealth: stats.maxHealth, defense: stats.defense,
       attack: stats.attack, fireRate: stats.fireRate, moveSpeed: stats.moveSpeed, turnSpeed: stats.turnSpeed,
       turretSpeed: stats.turretSpeed ?? null, weapon: weaponFrom(stats),
+      parts: makePartState(stats.maxHealth),
       reload: 0, alive: true, speed: 0, engaged: true, behavior: 'player', triggerZ: -1, half: COMBAT.tankHalf
     };
     const templates = run.level.enemyTemplates || {};
@@ -260,6 +290,7 @@ export class CombatSim {
         health: enemyStats.maxHealth, maxHealth: enemyStats.maxHealth, defense: enemyStats.defense,
         attack: enemyStats.attack, fireRate: enemyStats.fireRate, moveSpeed: enemyStats.moveSpeed,
         turnSpeed: enemyStats.turnSpeed, turretSpeed: null, weapon: weaponFrom(enemyStats),
+        parts: makePartState(enemyStats.maxHealth),
         // A tank that opens fire the instant it is spotted gives the player no time to react
         // now that engagement is sight-based rather than a scripted line.
         reload: 1.2 + this.random() * 1.4, alive: true, speed: 0, engaged: false,
@@ -303,6 +334,50 @@ export class CombatSim {
       if (Math.abs(x - zx) <= w / 2 && Math.abs(z - zz) <= d / 2) return zone.speedFactor ?? 1;
     }
     return 1;
+  }
+  // Which section did a point land on? Local coordinates: +z is the hull's nose, +x its
+  // left. The turret ring is around local z 0.4 and the barrel runs forward from it, so a
+  // high centre hit is the turret, a high forward hit is the gun, a low side hit is a track
+  // and everything else is the hull. Exported through the method so tests and the HUD can
+  // ask the same question.
+  sectionAt(unit, point) {
+    if (!unit || unit.kind !== 'tank' || !point) return 'hull';
+    const cos = Math.cos(unit.yaw), sin = Math.sin(unit.yaw);
+    const dx = point.x - unit.position.x, dz = point.z - unit.position.z;
+    const lx = dx * cos - dz * sin;
+    const lz = dx * sin + dz * cos;
+    const y = Number(point.y) || 0;
+    if (y >= 2.05 && lz > -1.8 && lz < 2.8 && Math.abs(lx) <= 1.7) return 'turret';
+    if (y >= 1.8 && lz >= 2.6 && Math.abs(lx) <= 1.05) return 'weapon';
+    if (y <= 1.45 && Math.abs(lx) >= 1.15) return 'tracks';
+    return 'hull';
+  }
+  // A read-only view of one section. `hull` aliases the main health pool so the HUD can draw
+  // four bars without a second source of truth.
+  partState(unit, section) {
+    if (!unit) return null;
+    if (section === 'hull') return { health: Math.max(0, unit.health), maxHealth: unit.maxHealth, broken: !unit.alive };
+    return unit.parts?.[section] || null;
+  }
+  mobilityFactor(unit) {
+    return unit.parts?.tracks.broken ? COMBAT.part.trackSpeed : 1;
+  }
+  turnFactor(unit) {
+    return unit.parts?.tracks.broken ? COMBAT.part.trackTurn : 1;
+  }
+  canFire(unit) {
+    return Boolean(unit?.alive) && !unit.parts?.weapon.broken;
+  }
+  repairParts(unit, fraction = COMBAT.part.repair) {
+    if (!unit?.parts) return [];
+    const repaired = [];
+    for (const [section, state] of Object.entries(unit.parts)) {
+      if (state.health >= state.maxHealth) continue;
+      state.health = Math.min(state.maxHealth, state.health + state.maxHealth * fraction);
+      if (state.broken && state.health > 0) { state.broken = false; repaired.push(section); }
+      else if (!state.broken) repaired.push(section);
+    }
+    return repaired;
   }
   // Distance from the muzzle to where the current shell lands on flat ground: the range
   // number in the HUD.
@@ -501,13 +576,15 @@ export class CombatSim {
     if (!player.alive) return;
     const throttle = clamp(input.throttle || 0, -1, 1);
     const steer = clamp(input.steer || 0, -1, 1);
-    const factor = this.zoneFactorAt(player.position.x, player.position.z);
+    // A thrown track cuts the reachable speed and most of the turn rate; it does not stop the
+    // tank dead, so the player can still limp out of a barrage.
+    const factor = this.zoneFactorAt(player.position.x, player.position.z) * this.mobilityFactor(player);
     // Arcade driving: reach top speed quickly, stop quickly, and keep most of the turn
     // rate at a standstill so the hull does not feel like a barge.
     player.speed = damp(player.speed, throttle * player.moveSpeed * factor, throttle ? 4.4 : 5.2, dt);
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
-    const limit = player.turnSpeed * factor * dt;
+    const limit = player.turnSpeed * this.zoneFactorAt(player.position.x, player.position.z) * this.turnFactor(player) * dt;
     // The hull is turned by A/D and by nothing else. `aimYaw` stays in world space, so the
     // turret has to counter-rotate: steering never drags the gun or the view off its target.
     const turn = clamp(steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip), -limit, limit);
@@ -516,8 +593,12 @@ export class CombatSim {
     // The turret chases the world heading at its own traverse speed; a hull without a turret
     // keeps the gun welded forward.
     if (player.turretSpeed) {
-      const rate = player.turretSpeed * dt;
-      player.turretYaw = wrap(player.turretYaw + clamp(wrap(player.aimYaw - player.yaw - player.turretYaw), -rate, rate));
+      // A jammed turret keeps the bearing it was at when it broke; only a hull without a
+      // turret welds the gun forward.
+      if (!player.parts?.turret.broken) {
+        const rate = player.turretSpeed * dt;
+        player.turretYaw = wrap(player.turretYaw + clamp(wrap(player.aimYaw - player.yaw - player.turretYaw), -rate, rate));
+      }
     } else player.turretYaw = 0;
     // Elevation: the player's mouse drives `pitchTarget` directly. `autoElevation` is the
     // unlocked fallback (embedded pane / probes) where there is no relative mouse motion, so the
@@ -534,7 +615,7 @@ export class CombatSim {
     // is buffered for `fireBuffer` seconds instead of being swallowed by the reload timer.
     if (input.firePressed) player.fireBuffer = COMBAT.control.fireBuffer;
     if (player.fireBuffer > 0) player.fireBuffer = Math.max(0, player.fireBuffer - dt);
-    if ((input.fire || player.fireBuffer > 0) && player.reload <= 0) {
+    if ((input.fire || player.fireBuffer > 0) && player.reload <= 0 && this.canFire(player)) {
       // Fire along the barrel as it is actually drawn, turret included.
       this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw + player.turretYaw, player.pitch);
       player.reload = 1 / Math.max(player.fireRate, .2);
@@ -564,8 +645,68 @@ export class CombatSim {
     }
     return true;
   }
+  // Find a nearby box this hull can hide behind and a point to its side from which the
+  // player is visible. The hide point is on the far side of the box from the player; the peek
+  // point is offset sideways far enough to clear the footprint. A plan is only accepted if
+  // hiding really breaks the sight line and peeking really restores it, so a "cover" that
+  // does not block anything never becomes a plan.
+  coverPlanFor(enemy) {
+    const player = this.player;
+    if (!player.alive || enemy.behavior === 'guard') return null;
+    let best = null;
+    for (const cover of this.cover) {
+      if (!cover.alive || cover.top < COMBAT.engage.sightHeight) continue;
+      const distance = Math.hypot(cover.x - enemy.position.x, cover.z - enemy.position.z);
+      if (distance > COMBAT.enemy.coverRange) continue;
+      const away = Math.atan2(cover.x - player.position.x, cover.z - player.position.z);
+      const reach = Math.max(cover.half[0], cover.half[2]) + enemy.half[0] + COMBAT.enemy.coverReach;
+      const hide = { x: cover.x + Math.sin(away) * reach, z: cover.z + Math.cos(away) * reach };
+      if (Math.abs(hide.x) > this.limits.x - .5 || hide.z < this.limits.z[0] + .5 || hide.z > this.limits.z[1] - .5) continue;
+      if (this.clearanceAt(hide.x, hide.z, enemy.half[0]) < .3) continue;
+      if (this.hasLineOfSight({ position: hide }, player)) continue;
+      const perp = { x: Math.cos(away), z: -Math.sin(away) };
+      // Pull a little further out than the footprint: the sight-line test runs from the hull
+      // centre, so stopping flush with the corner would still leave the near track behind it.
+      const lateral = Math.max(cover.half[0], cover.half[2]) + enemy.half[0] + 2.2;
+      let peek = null;
+      for (const sign of [1, -1]) {
+        const candidate = { x: hide.x + perp.x * sign * lateral, z: hide.z + perp.z * sign * lateral };
+        if (Math.abs(candidate.x) > this.limits.x - .5 || candidate.z < this.limits.z[0] + .5 || candidate.z > this.limits.z[1] - .5) continue;
+        if (this.clearanceAt(candidate.x, candidate.z, enemy.half[0]) < .3) continue;
+        if (!this.hasLineOfSight({ position: candidate }, player)) continue;
+        peek = candidate;
+        break;
+      }
+      if (!peek) continue;
+      const score = distance + Math.hypot(peek.x - enemy.position.x, peek.z - enemy.position.z);
+      if (!best || score < best.score) best = { hide, peek, coverId: cover.id, score };
+    }
+    return best;
+  }
+  // Where a wing tank wants to be relative to the player: `sign` picks the left or right
+  // side of the player's own facing, slightly forward, so the two tanks close in from
+  // different sides instead of stacking on the same line.
+  flankPoint(sign) {
+    const player = this.player;
+    const heading = player.yaw + (player.turretYaw || 0);
+    const right = { x: Math.cos(heading), z: -Math.sin(heading) };
+    const forward = { x: Math.sin(heading), z: Math.cos(heading) };
+    const offset = COMBAT.enemy.flankOffset * Math.sign(sign || 1);
+    return {
+      x: clamp(player.position.x + right.x * offset + forward.x * 2, -this.limits.x, this.limits.x),
+      z: clamp(player.position.z + right.z * offset + forward.z * 2, this.limits.z[0], this.limits.z[1])
+    };
+  }
   updateEnemies(dt) {
     const player = this.player;
+    // Two or more engaged tanks split into opposite wings. The assignment is deterministic
+    // (level-authored flank behavior first, then roster order) so a replay of the same fight
+    // does not send both tanks to the same side.
+    const wing = this.enemies.filter(enemy => enemy.alive && enemy.engaged && enemy.behavior !== 'guard');
+    const flanking = wing.length >= COMBAT.enemy.flankMin;
+    wing.forEach((enemy, index) => {
+      enemy.flankSign = enemy.behavior === 'flank-left' ? -1 : enemy.behavior === 'flank-right' ? 1 : (index % 2 ? -1 : 1);
+    });
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
       const dx = player.position.x - enemy.position.x, dz = player.position.z - enemy.position.z;
@@ -577,24 +718,56 @@ export class CombatSim {
         if (spotted || player.position.z >= enemy.triggerZ || distance <= 26) enemy.engaged = true;
         else { enemy.reload = Math.max(0, enemy.reload - dt); continue; }
       }
-      const desired = Math.atan2(dx, dz);
       const sees = this.hasLineOfSight(enemy, player);
+      const aimHeading = Math.atan2(dx, dz);
+      // Cover is a short-lived plan: recompute it every `coverThink` seconds so a wreck that
+      // got destroyed (or a player who drove around it) cannot keep an enemy hiding forever.
+      if (enemy.behavior !== 'guard' && distance > COMBAT.enemy.holdNear + 2) {
+        enemy.coverThink = Math.max(0, (enemy.coverThink ?? 0) - dt);
+        if (enemy.coverThink <= 0) {
+          enemy.coverPlan = this.coverPlanFor(enemy);
+          enemy.coverThink = COMBAT.enemy.coverThink;
+        }
+        if (enemy.coverPlan && !this.cover.some(cover => cover.id === enemy.coverPlan.coverId && cover.alive)) enemy.coverPlan = null;
+      } else enemy.coverPlan = null;
+      // Hide while the gun is reloading, peek out to shoot. `coverPhase` is also read by the
+      // firing gate below, so a hiding tank never fires through its own shield.
+      let coverTarget = null;
+      if (enemy.coverPlan) {
+        enemy.coverPhase = enemy.reload > COMBAT.enemy.coverHideReload ? 'hide' : 'peek';
+        coverTarget = enemy.coverPhase === 'hide' ? enemy.coverPlan.hide : enemy.coverPlan.peek;
+      } else enemy.coverPhase = null;
+      let desired = aimHeading;
       // Intent: close to the holding range, hold there, or back off if the player is on top of
       // us. Losing the sight line (player slipped behind a berm) means push forward until the
       // line is back — that is the "drive around the obstacle" behaviour the level lacked.
       let throttle = 0;
       if (player.alive && enemy.behavior !== 'guard') {
-        if (!sees) throttle = COMBAT.enemy.push;
-        else if (distance > COMBAT.enemy.holdFar) throttle = COMBAT.enemy.advance;
+        if (coverTarget) {
+          desired = Math.atan2(coverTarget.x - enemy.position.x, coverTarget.z - enemy.position.z);
+          const remaining = Math.hypot(coverTarget.x - enemy.position.x, coverTarget.z - enemy.position.z);
+          if (remaining > .8) throttle = enemy.coverPhase === 'hide' ? COMBAT.enemy.push : COMBAT.enemy.advance;
+        } else if (!sees) throttle = COMBAT.enemy.push;
+        else if (distance > COMBAT.enemy.holdFar) {
+          // A wing tank drives for its flank point, not for the player's hull.
+          if (flanking && enemy.flankSign) {
+            const point = this.flankPoint(enemy.flankSign);
+            desired = Math.atan2(point.x - enemy.position.x, point.z - enemy.position.z);
+          }
+          throttle = COMBAT.enemy.advance;
+        }
         else if (distance < COMBAT.enemy.holdNear) throttle = -COMBAT.enemy.reverse;
       }
       if (enemy.reverseTimer > 0) { enemy.reverseTimer -= dt; throttle = -COMBAT.enemy.reverse; }
+      // While holding still, face the player so the firing gate below can see a small aim
+      // error; facing the flank point while parked would make a wing tank stare at empty ground.
+      if (!throttle && player.alive) desired = aimHeading;
       // Steer around cover only while driving forward; reversing keeps the current heading.
       const heading = throttle > 0 ? this.steerAround(enemy, desired) : desired;
-      const turn = enemy.turnSpeed * 1.35 * dt;
+      const turn = enemy.turnSpeed * 1.35 * this.turnFactor(enemy) * dt;
       enemy.yaw = wrap(enemy.yaw + clamp(wrap(heading - enemy.yaw), -turn, turn));
       if (throttle) {
-        const factor = this.zoneFactorAt(enemy.position.x, enemy.position.z);
+        const factor = this.zoneFactorAt(enemy.position.x, enemy.position.z) * this.mobilityFactor(enemy);
         const speed = enemy.moveSpeed * Math.abs(throttle) * factor * Math.sign(throttle);
         const beforeX = enemy.position.x, beforeZ = enemy.position.z;
         this.moveUnit(enemy, Math.sin(enemy.yaw) * speed * dt, Math.cos(enemy.yaw) * speed * dt);
@@ -610,8 +783,8 @@ export class CombatSim {
         }
       }
       enemy.reload = Math.max(0, enemy.reload - dt);
-      const aimError = Math.abs(wrap(desired - enemy.yaw));
-      if (aimError < .16 && distance < 78 && enemy.reload <= 0 && player.alive) {
+      const aimError = Math.abs(wrap(aimHeading - enemy.yaw));
+      if (enemy.coverPhase !== 'hide' && aimError < .16 && distance < 78 && enemy.reload <= 0 && player.alive && this.canFire(enemy)) {
         const muzzle = muzzleOf(enemy);
         const targetPoint = { x: player.position.x, y: COMBAT.aimPlaneY, z: player.position.z };
         const solution = solveShot(enemy.weapon, muzzle, targetPoint);
@@ -652,7 +825,8 @@ export class CombatSim {
       // the far side of it.
       this.impact({
         position: blocked.position, team: owner.team, owner: owner.id,
-        damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind
+        damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind,
+        impactDelay: weapon.impactDelay
       }, blocked);
       return;
     }
@@ -662,7 +836,8 @@ export class CombatSim {
       velocity: { x: Math.sin(angle) * horizontal, y: Math.sin(pitch) * speed, z: Math.cos(angle) * horizontal },
       gravity: weapon.gravity, speed,
       life: weapon.lifetime,
-      damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind
+      damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind,
+      impactDelay: weapon.impactDelay
     });
     if (this.projectiles.length > COMBAT.maxProjectiles) this.projectiles.shift();
   }
@@ -710,15 +885,47 @@ export class CombatSim {
   }
   impact(shot, hit) {
     const point = { x: shot.position.x, y: Math.max(shot.position.y, 0), z: shot.position.z };
-    if (hit.kind === 'unit' || hit.kind === 'base') {
-      if (shot.team === 'player') this.hits++;
-      this.damageUnit(hit.unit, shot.damage, point);
-    } else if (hit.kind === 'cover') {
-      if (hit.cover.explosive) this.explodeCover(hit.cover);
-      else this.damageCover(hit.cover, shot.damage);
+    // Mortar rounds do not detonate on contact: the round is down, the landing point is
+    // telegraphed, and the blast follows `impactDelay` seconds later. Everything else keeps
+    // the immediate path.
+    if (shot.impactDelay > 0) {
+      this.pendingImpacts.push({
+        timer: shot.impactDelay, point, team: shot.team, owner: shot.owner,
+        damage: shot.damage, blastRadius: shot.blastRadius, kind: shot.kind, hit
+      });
+      this.events.push({
+        type: 'impact-warning', position: point,
+        radius: Math.max(shot.blastRadius, .45), delay: shot.impactDelay,
+        team: shot.team, hitKind: hit.kind
+      });
+      return;
     }
-    if (shot.blastRadius > .6) this.blast(point, shot.blastRadius, shot.team, shot.damage * .32, hit.unit || null);
+    this.detonate(point, hit, shot);
+  }
+  // The actual damage of one impact, split out so a delayed mortar round and an instant
+  // shell take exactly the same path.
+  detonate(point, hit, shot) {
+    const unit = hit.unit && hit.unit.alive ? hit.unit : null;
+    const cover = hit.cover && hit.cover.alive ? hit.cover : null;
+    if ((hit.kind === 'unit' || hit.kind === 'base') && unit) {
+      if (shot.team === 'player') this.hits++;
+      this.damageUnit(unit, shot.damage, point);
+    } else if (hit.kind === 'cover' && cover) {
+      if (cover.explosive) this.explodeCover(cover);
+      else this.damageCover(cover, shot.damage);
+    }
+    if (shot.blastRadius > .6) this.blast(point, shot.blastRadius, shot.team, shot.damage * .32, unit);
     this.events.push({ type: 'impact', position: point, radius: Math.max(shot.blastRadius, .45), kind: hit.kind });
+  }
+  updatePendingImpacts(dt) {
+    if (!this.pendingImpacts.length) return;
+    const pending = [];
+    for (const entry of this.pendingImpacts) {
+      entry.timer -= dt;
+      if (entry.timer > 0) { pending.push(entry); continue; }
+      this.detonate(entry.point, entry.hit, entry);
+    }
+    this.pendingImpacts = pending;
   }
   damageCover(cover, raw) {
     if (!cover.alive || !Number.isFinite(cover.health)) return;
@@ -734,7 +941,7 @@ export class CombatSim {
       if (unit.team === team && !friendlyFire) continue;
       const distance = unit.kind === 'base' ? footprintDistance(point.x, point.z, unit) : Math.hypot(unit.position.x - point.x, unit.position.z - point.z);
       if (distance > radius) continue;
-      this.damageUnit(unit, damage * clamp(1 - distance / (radius + 1), .25, 1), point);
+      this.damageUnit(unit, damage * clamp(1 - distance / (radius + 1), .25, 1), point, { partShare: COMBAT.part.blastShare });
     }
     for (const cover of this.cover) {
       if (!cover.alive || cover.explosive || !Number.isFinite(cover.health)) continue;
@@ -750,7 +957,7 @@ export class CombatSim {
       if (!unit.alive) continue;
       const distance = Math.hypot(unit.position.x - cover.x, unit.position.z - cover.z);
       if (distance > cover.explosive.radius) continue;
-      this.damageUnit(unit, cover.explosive.damage * clamp(1 - distance / cover.explosive.radius, .3, 1), { x: cover.x, y: cover.top, z: cover.z });
+      this.damageUnit(unit, cover.explosive.damage * clamp(1 - distance / cover.explosive.radius, .3, 1), { x: cover.x, y: cover.top, z: cover.z }, { partShare: COMBAT.part.blastShare });
     }
     for (const other of this.cover) {
       if (other === cover || !other.alive || !other.explosive) continue;
@@ -759,12 +966,28 @@ export class CombatSim {
       if (other.health <= 0) this.explodeCover(other);
     }
   }
-  damageUnit(unit, raw, from = null) {
+  // `from` is the impact point, not the shooter: the section is decided by where the shell
+  // landed. `options.partShare` is 1 for a direct hit and 0.5 for splash, so a near miss
+  // cannot throw a track as easily as a hit on the track itself.
+  damageUnit(unit, raw, from = null, options = {}) {
     if (!unit.alive || !(raw > 0)) return;
     const damage = damageAfterDefense(raw, unit.defense);
     unit.health = Math.max(0, unit.health - damage);
+    const section = options.section || (from ? this.sectionAt(unit, from) : 'hull');
+    const share = Number.isFinite(options.partShare) ? options.partShare : COMBAT.part.directShare;
+    const part = section === 'hull' ? null : unit.parts?.[section];
+    if (part && part.health > 0 && damage > 0) {
+      part.health = Math.max(0, part.health - damage * share);
+      if (part.health <= 0 && !part.broken) {
+        part.broken = true;
+        this.events.push({
+          type: 'part-destroyed', unit: unit.id, team: unit.team, part: section,
+          position: { x: unit.position.x, y: 2.4, z: unit.position.z }
+        });
+      }
+    }
     this.events.push({
-      type: 'hit', unit: unit.id, damage,
+      type: 'hit', unit: unit.id, damage, section,
       position: { x: unit.position.x, y: unit.kind === 'base' ? 5 : 2.4, z: unit.position.z },
       // Where the damage came from. The HUD turns this into the hit-facing diagram; the
       // simulation itself never reads it, so a null is harmless.
@@ -802,6 +1025,7 @@ export class CombatSim {
   updateStrikes(dt) {
     this.strikeCooldown = Math.max(0, this.strikeCooldown - dt);
     const pending = [];
+    let index = 0;
     for (const strike of this.strikes) {
       strike.timer -= dt;
       if (strike.timer > 0) { pending.push(strike); continue; }
@@ -809,7 +1033,7 @@ export class CombatSim {
       // Off-map artillery does not distinguish friend from foe: standing in your own barrage
       // hurts. The HUD warns while the shells are inbound (see the strike rings).
       this.blast(point, strike.radius, strike.team, strike.damage, null, { friendlyFire: true });
-      this.events.push({ type: 'strike-impact', position: point, radius: strike.radius });
+      this.events.push({ type: 'strike-impact', position: point, radius: strike.radius, index: index++, total: COMBAT.strike.shells });
     }
     this.strikes = pending;
   }
@@ -823,7 +1047,13 @@ export class CombatSim {
       const heal = Math.round(this.player.maxHealth * pickup.amount);
       const before = this.player.health;
       this.player.health = Math.min(this.player.maxHealth, this.player.health + heal);
-      this.events.push({ type: 'pickup', id: pickup.id, amount: Math.round(this.player.health - before), position: { x: pickup.x, y: .6, z: pickup.z } });
+      // A crate is a field repair, not just a top-up: it also patches tracks, turret and gun
+      // so a broken section is not a death sentence for the rest of the run.
+      const repaired = this.repairParts(this.player);
+      this.events.push({
+        type: 'pickup', id: pickup.id, amount: Math.round(this.player.health - before),
+        repaired, position: { x: pickup.x, y: .6, z: pickup.z }
+      });
     }
     this.pickups = remaining;
   }
@@ -853,6 +1083,7 @@ export class CombatSim {
     this.updatePlayer(step, input);
     this.updateEnemies(step);
     this.updateProjectiles(step);
+    this.updatePendingImpacts(step);
     this.updateStrikes(step);
     this.updatePickups(step);
     this.checkOutcome();
@@ -943,6 +1174,28 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     effects.add(ring);
     strikeWarnings.push(ring);
   }
+  // Mortar landing warnings: a round that touches down is telegraphed for `impactDelay`
+  // seconds before it detonates. Eight slots is more than the player's mortar can keep in
+  // the air at its reload rate, and the ring is recycled oldest-first.
+  const mortarWarnings = [];
+  for (let index = 0; index < 8; index++) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(.9, 1.12, 32),
+      new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.visible = false;
+    effects.add(ring);
+    mortarWarnings.push({ mesh: ring, life: 0, duration: 1, radius: 5 });
+  }
+  function spawnMortarWarning(position, radius, delay) {
+    const warning = mortarWarnings.find(entry => entry.life <= 0) || mortarWarnings[0];
+    warning.life = Math.max(.2, delay);
+    warning.duration = warning.life;
+    warning.radius = Math.max(1, radius);
+    warning.mesh.position.set(position.x, .1, position.z);
+    warning.mesh.visible = true;
+  }
   // Dotted trajectory preview: the arc the shell will actually fly, sampled from the sim.
   // Dots read far better than a 1 px line, especially when the shot is aimed away from the
   // camera and the arc foreshortens into a near-vertical line.
@@ -980,8 +1233,26 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     state: $('#cuState'), note: $('#cuNote'), mapScale: $('#cuMapScale'),
     gunRing: $('#cuGunRing'), link: $('#cuLink'), linkLine: $('#cuLinkLine'),
     arc: $('#cuArc'), arcPath: $('#cuArcPath'),
+    parts: {
+      hull: $('#cuPartHull'), tracks: $('#cuPartTracks'),
+      turret: $('#cuPartTurret'), weapon: $('#cuPartWeapon')
+    },
+    radio: $('#cuRadio'), radioText: $('#cuRadioText'),
     faces: { front: $('#cuFaceFront'), rear: $('#cuFaceRear'), left: $('#cuFaceLeft'), right: $('#cuFaceRight') }
   };
+  // Radio: spoken when the browser has a Chinese voice, a two-tone chirp otherwise, and
+  // always subtitled. The subtitle outlives the voice by design — sound is optional.
+  let radioTimer = 0;
+  const radio = createRadio({ onLine: line => showRadioLine(line) });
+  function showRadioLine(line) {
+    if (!line || !ui.radio || !ui.radioText) return;
+    ui.radioText.textContent = line.text;
+    ui.radio.classList.remove('warn', 'bad', 'good');
+    if (line.tone) ui.radio.classList.add(line.tone);
+    ui.radio.hidden = false;
+    clearTimeout(radioTimer);
+    radioTimer = setTimeout(() => { if (ui.radio) ui.radio.hidden = true; }, 4200);
+  }
   // Chase camera state. `cameraYaw` rides the gun heading while the pointer is locked and falls
   // back to the hull heading when it is not.
   let cameraYaw = sim.player.aimYaw, cameraEntry = 0, cameraReady = false;
@@ -1001,6 +1272,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // read-out of this, not a decoration: no hit, no red.
   const facingDamage = { front: 0, rear: 0, left: 0, right: 0 };
   const FACING_LABEL = { front: '正面', rear: '车尾', left: '左侧', right: '右侧' };
+  const PART_LABEL = { hull: '车体', tracks: '履带', turret: '炮塔', weapon: '武器' };
   let lastHit = null;
   // Damage-direction arc: `rel` is the bearing of the incoming shot relative to the hull
   // (0 = straight ahead, + = to the right), `amount` scales the arc length.
@@ -1205,7 +1477,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     hitArc.amount = clamp(event.damage / Math.max(1, player.maxHealth) * 2.4, .2, 1);
     hitArc.life = .85;
     facingDamage[facing] += event.damage;
-    lastHit = { facing, label: FACING_LABEL[facing], damage: Math.round(event.damage), at: sim.elapsed };
+    const section = event.section || 'hull';
+    lastHit = { facing, label: FACING_LABEL[facing], section, sectionLabel: PART_LABEL[section], damage: Math.round(event.damage), at: sim.elapsed };
     pushPing(player.position.x, player.position.z, 'bad', .8);
   }
   function pushPing(x, z, tone, life = .7) {
@@ -1213,6 +1486,24 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     mapPings.push({ x, z, tone, life });
   }
   // Segment level 0..3 from each face's share of the total damage taken.
+  // Four integrity bars: hull is the main pool, the other three are the sectional pools the
+  // simulation breaks independently. A bar at zero is struck through and hatched.
+  function updateParts() {
+    const player = sim.player;
+    const sections = ['hull', 'tracks', 'turret', 'weapon'];
+    for (const section of sections) {
+      const node = ui.parts?.[section];
+      if (!node) continue;
+      const state = sim.partState(player, section);
+      const ratio = state ? clamp(state.health / Math.max(1, state.maxHealth), 0, 1) : 0;
+      const row = node.closest('.cu-part');
+      node.style.width = String(ratio * 100) + '%';
+      if (row) {
+        row.dataset.level = ratio <= 0 ? '3' : ratio < .34 ? '2' : ratio < .67 ? '1' : '0';
+        row.classList.toggle('broken', Boolean(state?.broken) || ratio <= 0);
+      }
+    }
+  }
   function updateArmor() {
     if (!ui.faces.front) return;
     const total = facingDamage.front + facingDamage.rear + facingDamage.left + facingDamage.right;
@@ -1226,7 +1517,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       const health = sim.player.health / Math.max(1, sim.player.maxHealth);
       const tag = health > .66 ? '轻损' : health > .33 ? '受损' : '重损';
       ui.note.innerHTML = total
-        ? `上次受击 <b>${lastHit ? lastHit.label : '未知'}</b> · −${lastHit ? lastHit.damage : 0} · 累计 ${Math.round(total)} · ${tag}`
+        ? `上次受击 <b>${lastHit ? lastHit.label : '未知'}${lastHit && lastHit.section !== 'hull' ? ' · ' + lastHit.sectionLabel : ''}</b> · −${lastHit ? lastHit.damage : 0} · 累计 ${Math.round(total)} · ${tag}`
         : '尚无受击记录 · 装甲完好';
     }
   }
@@ -1295,10 +1586,32 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       else if (event.type === 'cover-destroyed') { hideCover(event.id); spawnBurst(event.position, 3, '#c8a271'); }
       else if (event.type === 'strike-called') {
         feed('炮火支援：' + COMBAT.strike.shells + ' 发覆盖，注意落点', 'warn');
-        if (Math.hypot(sim.player.position.x - event.position.x, sim.player.position.z - event.position.z) < COMBAT.strike.spread + COMBAT.strike.radius) feed('警告：你就在覆盖区内', 'bad');
+        const inZone = Math.hypot(sim.player.position.x - event.position.x, sim.player.position.z - event.position.z) < COMBAT.strike.spread + COMBAT.strike.radius;
+        if (inZone) feed('警告：你就在覆盖区内', 'bad');
+        radio.say(strikeCallLine(inZone));
       }
-      else if (event.type === 'strike-impact') { spawnBurst(event.position, 6, '#ffb457'); shake = Math.min(1, shake + .35); }
-      else if (event.type === 'pickup') { addDamage('+' + event.amount, event.position, 'heal'); feed('拾取维修箱 +' + event.amount + ' 生命', 'good'); }
+      else if (event.type === 'strike-impact') {
+        spawnBurst(event.position, 6, '#ffb457');
+        shake = Math.min(1, shake + .35);
+        const line = strikeImpactLine(event.index, event.total);
+        if (line) radio.say(line);
+      }
+      else if (event.type === 'impact-warning') {
+        spawnMortarWarning(event.position, event.radius, event.delay);
+        const near = Math.hypot(sim.player.position.x - event.position.x, sim.player.position.z - event.position.z) < event.radius + 3;
+        if (near) feed('迫击炮弹落点就在附近 · ' + event.delay.toFixed(1) + ' 秒后起爆', 'bad');
+      }
+      else if (event.type === 'pickup') {
+        addDamage('+' + event.amount, event.position, 'heal');
+        const repaired = event.repaired?.length ? ' · 修复' + event.repaired.map(part => PART_LABEL[part]).join('/') : '';
+        feed('拾取维修箱 +' + event.amount + ' 生命' + repaired, 'good');
+      }
+      else if (event.type === 'part-destroyed') {
+        if (event.unit === 'player') {
+          feed(PART_LABEL[event.part] + '被击毁' + (event.part === 'tracks' ? ' · 机动下降' : event.part === 'turret' ? ' · 炮塔无法转动' : ' · 无法开火'), 'bad');
+          shake = Math.min(1, shake + .55);
+        } else feed('敌方' + PART_LABEL[event.part] + '被击毁', 'good');
+      }
       else if (event.type === 'destroyed') {
         hideUnit(event.unit);
         spawnBurst(sim.units.find(entry => entry.id === event.unit)?.position || { x: 0, y: 1, z: 0 }, 4, '#ff9a4d');
@@ -1418,6 +1731,15 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       ring.scale.setScalar(strike.radius * (1.35 - .35 * urgency));
       ring.material.opacity = .2 + .6 * urgency;
       ring.material.color.set(urgency > .75 ? '#ff3b24' : '#ff6a3d');
+    }
+    for (const warning of mortarWarnings) {
+      if (warning.life <= 0) { warning.mesh.visible = false; continue; }
+      warning.life = Math.max(0, warning.life - delta);
+      const urgency = clamp(1 - warning.life / warning.duration, 0, 1);
+      warning.mesh.visible = true;
+      warning.mesh.scale.setScalar(warning.radius * (1.1 - .45 * urgency));
+      warning.mesh.material.opacity = .18 + .7 * urgency;
+      warning.mesh.material.color.set(urgency > .8 ? '#ff4a2a' : '#ffb347');
     }
   }
   // Pull the orbit camera in when scenery sits between it and the hull. A 21 m orbit next to a
@@ -1722,6 +2044,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       zoom: COMBAT.camera.zoom[zoomIndex], locked, outcome: sim.outcome,
       facing: { ...facingDamage }, lastHit: lastHit ? { ...lastHit } : null,
       hitArc: hitArc.life > 0 ? { ...hitArc } : null,
+      parts: Object.fromEntries(['hull', 'tracks', 'turret', 'weapon'].map(section => {
+        const state = sim.partState(sim.player, section);
+        return [section, { health: Math.max(0, state?.health ?? 0), maxHealth: state?.maxHealth ?? 1, broken: Boolean(state?.broken) }];
+      })),
       autoElevation: sim.autoElevation
     };
   }
@@ -1744,6 +2070,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       ui.state.style.color = ratio > .995 ? '#3f5a35' : '#a5332a';
     }
     if (ui.root) ui.root.classList.toggle('hurt', state.health / state.maxHealth < .35);
+    updateParts();
     updateArmor();
     if (ui.map) drawMinimap();
     renderFeed();
@@ -1764,7 +2091,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
         firePressed
       });
       firePressed = false;
-      if (strikePressed) { strikePressed = false; if (!sim.callStrike()) feed('炮火支援装填中', 'warn'); }
+      if (strikePressed) {
+        strikePressed = false;
+        if (!sim.callStrike()) { feed('炮火支援装填中', 'warn'); radio.say(RADIO_LINES.cooldown); }
+      }
     },
     update(delta) {
       if (disposed) return;
@@ -1818,6 +2148,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ui.damage) ui.damage.innerHTML = '';
     if (ui.feed) ui.feed.innerHTML = '';
     clearTimeout(bannerTimer);
+    clearTimeout(radioTimer);
+    radio.dispose();
+    if (ui.radio) ui.radio.hidden = true;
     effects.removeFromParent();
     pickupGroup.removeFromParent();
     // Hand the free camera back with the orbit pivot on the hull, not on the point the

@@ -33,7 +33,9 @@
   check(!document.querySelector('#combatUi').hidden, 'combat HUD hidden');
   check(document.querySelector('.workbench').getBoundingClientRect().width === 0, 'side panel still visible in combat');
   check(rect().width > window.innerWidth * .8, 'viewport is not full width: ' + rect().width);
-  checks.push('full-bleed combat layout + HUD');
+  check(document.querySelectorAll('#cuParts .cu-part').length === 4, 'sectional damage bars missing');
+  check(document.querySelector('#cuPartHull')?.style.width, 'hull section bar has no width');
+  checks.push('full-bleed combat layout + HUD + four section bars');
 
   // The first frame must aim straight down the hull, not snap the turret sideways.
   check(Math.abs(state.turretYaw) < .2, 'turret spun on the first frame: ' + state.turretYaw);
@@ -58,7 +60,8 @@
   state = battle();
   check(text('#cuSkill').includes('s'), 'skill cooldown did not start: ' + text('#cuSkill'));
   check(text('#cuFeed').includes('炮火支援'), 'no barrage call in the feed');
-  checks.push('artillery support + cooldown');
+  check(text('#cuRadio').includes('炮火支援'), 'no radio subtitle for the barrage call: ' + text('#cuRadio'));
+  checks.push('artillery support + cooldown + radio subtitle');
 
   // Driving still works, and the HUD bars are alive.
   const startZ = state.position[1];

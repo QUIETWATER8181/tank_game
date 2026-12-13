@@ -51,6 +51,53 @@ const MAP_PLAN = {
   ]
 };
 
+// Scenery is data, not code: the level plan owns every prop transform, so the scene builder
+// only has to pick a mesh for a `kind` and place it. The generator is seeded, so the same
+// level always produces the same battlefield (and old saves can be back-filled).
+const SCENERY_SEED = 97;
+function sceneryRandom(seed) {
+  let state = seed >>> 0;
+  return () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
+}
+export function generateScenery(map = {}) {
+  const next = sceneryRandom(SCENERY_SEED);
+  const length = Number(map.length) || 240;
+  const start = -10, end = length + 10;
+  const scenery = [];
+  for (let index = 0; index < 70; index++) {
+    const side = next() < .5 ? -1 : 1;
+    const x = side * (12 + next() * 26), z = start + next() * (end - start);
+    const scale = .35 + next() * 1.5;
+    scenery.push({
+      kind: 'rock', position: [x, scale * .35, z],
+      rotation: [next() * 3, next() * 3, next() * 3],
+      scale: [scale, scale * (.5 + next() * .6), scale * (.7 + next() * .6)]
+    });
+  }
+  for (let index = 0; index < 44; index++) {
+    const side = next() < .5 ? -1 : 1;
+    scenery.push({
+      kind: 'shrub', position: [side * (11 + next() * 18), .3, start + next() * (end - start)],
+      rotation: [0, next() * 3, 0],
+      scale: [.5 + next(), .6 + next() * .8, .5 + next()]
+    });
+  }
+  for (let index = 0; index < 26; index++) {
+    const side = next() < .5 ? -1 : 1;
+    scenery.push({
+      kind: 'crate', position: [side * (19 + next() * 4), .35, 188 + next() * 48],
+      rotation: [0, next() * 1.6, 0],
+      scale: [.8 + next() * .5, .7 + next() * .5, .8 + next() * .5]
+    });
+  }
+  for (let z = start + 10; z < end; z += 20) for (const side of [-1, 1]) {
+    scenery.push({ kind: 'post', position: [side * 10.9, .5, z] });
+    scenery.push({ kind: 'post-cap', position: [side * 10.9, 1.04, z] });
+  }
+  for (const [x, z] of [[-17, 122], [17, 198]]) scenery.push({ kind: 'watchtower', position: [x, 0, z] });
+  return scenery;
+}
+
 export const FIRST_LEVEL = {
   schemaVersion: 1, id: 'steel-journey-01', name: '钢铁征途 · 第一关', nextLevelId: null,
   map: { generator: 'corridor-v4', width: 64, length: 240, forwardAxis: '+Z', terrainModelId: null },
@@ -62,7 +109,11 @@ export const FIRST_LEVEL = {
     { id: 'guard', templateId: 'base-guard', modelId: null, position: [0, 0, 200], behavior: 'guard', triggerZ: 176 }
   ],
   base: { id: 'enemy-base', position: [0, 0, 227], maxHealth: 150, effects: [] },
-  victory: { allEnemiesDestroyed: true, baseDestroyed: true }, reward: { parts: 0 }
+  // The first clear pays out once. `claimReward` records the level in the profile campaign
+  // block, so replaying it does not farm the wallet; `unlockParts` is data-driven for later
+  // levels and empty here.
+  victory: { allEnemiesDestroyed: true, baseDestroyed: true },
+  reward: { parts: 60, unlockParts: [] }
 };
 
 // Saves written before corridor-v3 have no cover/zones; fill them in instead of crashing.
@@ -74,6 +125,7 @@ export function normalizeLevel(level) {
   }
   if (!Array.isArray(next.map.cover)) next.map.cover = MAP_PLAN.cover.map(entry => structuredClone(entry));
   if (!Array.isArray(next.map.zones)) next.map.zones = MAP_PLAN.zones.map(entry => structuredClone(entry));
+  if (!Array.isArray(next.map.scenery)) next.map.scenery = generateScenery(next.map);
   return next;
 }
 export function generateLevel() {
