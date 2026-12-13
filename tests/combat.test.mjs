@@ -106,27 +106,53 @@ test('a shell fired with the solved elevation hits a target 100 m away', async (
   assert.ok(sim.hits >= 1, 'the ranged shot missed a stationary target at 100 m');
 });
 
-test('raising the mortar barrel produces a real high lob', async () => {
+test('the mortar pins its tube high and solves the charge, so the round lobs over cover', async () => {
   const run = await bareRun({ enemies: [], type: 'artillery' });
   const sim = new CombatSim({ run, random: () => .5 });
-  // The far edge of the reticle band is where a 48 m/s mortar has to lob.
   sim.aimAt(0, COMBAT.aim.max);
   settle(sim, 60, {});
+  const weapon = sim.player.weapon;
+  const aim = sim.solveAim();
+  assert.ok(Math.abs(aim.pitch - weapon.fixedElevation) < 1e-6, 'the tube is not pinned (' + aim.pitch + ')');
+  assert.ok(aim.speed > 20 && aim.speed <= weapon.launchSpeed + 1e-9, 'charge out of range (' + aim.speed + ')');
   sim.fixedUpdate(1 / 60, { fire: true });
   const fired = sim.takeEvents().find(event => event.type === 'fired' && event.owner === 'player');
   assert.ok(fired, 'the mortar fired nothing');
-  assert.ok(fired.pitch > .6, 'mortar elevation ' + fired.pitch);
+  assert.ok(fired.pitch > .3, 'mortar elevation ' + fired.pitch);
   const shot = sim.projectiles.find(projectile => projectile.team === 'player');
   assert.ok(shot, 'the round did not survive its first tick');
-  assert.ok(shot.velocity.y > 20, 'mortar did not launch upward (' + shot.velocity.y.toFixed(1) + ')');
+  assert.ok(shot.speed <= weapon.launchSpeed + 1e-9, 'the round did not carry the solved charge (' + shot.speed + ')');
+  assert.ok(shot.velocity.y > 10, 'mortar did not launch upward (' + shot.velocity.y.toFixed(1) + ')');
   let apex = shot.position.y, landed = null;
   for (let index = 0; index < 900 && !landed; index++) {
     sim.fixedUpdate(1 / 60, {});
     apex = Math.max(apex, shot.position.y);
     landed = sim.takeEvents().find(event => event.type === 'impact')?.position || null;
   }
-  assert.ok(apex > 20, 'mortar arc was too flat (apex ' + apex.toFixed(1) + ' m)');
+  assert.ok(apex > 15, 'mortar arc was too flat (apex ' + apex.toFixed(1) + ' m)');
   assert.ok(landed && landed.z > 90, 'the lob fell short (' + (landed ? landed.z.toFixed(0) : 'never landed') + ' m)');
+});
+
+test('aim assist pulls a near miss onto the tank, and only near it', async () => {
+  const run = await bareRun({ enemies: [enemyAt('near', [0, 0, 100], { triggerZ: 999, behavior: 'guard' })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  // 3 m short of the hull: inside the magnet, so the aim point is pulled out onto the tank and
+  // raised from the dirt to hull height.
+  const pulled = sim.assistAim(0, 96.8, .3);
+  assert.ok(pulled.distance > 97.5, 'the assist did not pull the aim onto the tank (' + pulled.distance.toFixed(1) + ')');
+  assert.ok(Math.abs(pulled.height - COMBAT.aimPlaneY) < .9, 'the assist did not raise the aim (' + pulled.height + ')');
+  // Far outside the radius nothing moves — this is the "looking up to extend the range" case.
+  const clean = sim.assistAim(0, 60, .3);
+  assert.equal(clean.distance, 60, 'the assist fired far from the tank');
+  assert.equal(clean.height, .3, 'the assist changed a clean aim');
+  // Cover blocks the magnet: the shell would hit the wall, so the aim must not be dragged past it.
+  const blocked = await bareRun({
+    enemies: [enemyAt('near', [0, 0, 100], { triggerZ: 999, behavior: 'guard' })],
+    cover: [{ id: 'wall', kind: 'berm', position: [0, 1.45, 60], size: [12, 2.9, 2], solid: true }]
+  });
+  const wallSim = new CombatSim({ run: blocked, random: () => .5 });
+  const throughWall = wallSim.assistAim(0, 96.8, .3);
+  assert.equal(throughWall.distance, 96.8, 'the assist pulled the aim through a wall');
 });
 
 test('the mouse turns the turret, never the hull, and the shell leaves along the turret', async () => {

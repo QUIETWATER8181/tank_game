@@ -62,6 +62,12 @@ export const COMBAT = Object.freeze({
   elevation: Object.freeze({ speed: .3, step: .01, min: -.15, max: 1.2 }),
   arenaX: 31.4,
   arenaZ: [-2, 236],
+  // Aim assist (2026-12-13 playtest: "加一点微量索敌吸附"). The pull is anchored to the IMPACT
+  // POINT, not to the view: a tank is only magnetised when the shell would already land within
+  // `radius` of it, so looking up to extend the range never drags the aim onto a tank that
+  // happens to be straight ahead. Cover still blocks (line of sight required) and the pull fades
+  // to zero at the edge, so the reticle feels sticky rather than stolen.
+  assist: Object.freeze({ radius: 5.5, strength: .35, minRange: 8 }),
   pickup: Object.freeze({ heal: .28, radius: 3.4, life: 26 }),
   strike: Object.freeze({ cooldown: 18, shells: 5, spread: 8, radius: 5.5, damage: 30, first: .8, gap: .34 }),
   // Sectional damage (2026-12-13). The hull is still the main health pool; tracks, turret
@@ -578,6 +584,40 @@ export class CombatSim {
   }
   solveAimPitch() {
     return this.solveAim().pitch;
+  }
+  // Aim assist: returns an adjusted { heading, distance, height }. See COMBAT.assist for why the
+  // magnet is anchored to the impact point instead of the view.
+  assistAim(heading, distance, height) {
+    const player = this.player;
+    const assist = COMBAT.assist;
+    if (!player.weapon) return { heading, distance, height };
+    const aimX = player.position.x + Math.sin(heading) * distance;
+    const aimZ = player.position.z + Math.cos(heading) * distance;
+    let best = null, bestGap = assist.radius;
+    for (const unit of this.units) {
+      if (!unit.alive || unit.team === player.team) continue;
+      // Distance to the hull FOOTPRINT, not to the centre: the shell lands on the tank when the
+      // reticle is anywhere on the tank, and the pull fades over `radius` metres outside it.
+      const gap = footprintDistance(aimX, aimZ, { x: unit.position.x, z: unit.position.z, half: unit.half });
+      if (gap >= bestGap) continue;
+      const dx = unit.position.x - player.position.x, dz = unit.position.z - player.position.z;
+      const range = Math.hypot(dx, dz);
+      if (range < assist.minRange || range > COMBAT.aim.max) continue;
+      if (!this.hasLineOfSight(player, unit)) continue;
+      bestGap = gap;
+      best = {
+        bearing: Math.atan2(dx, dz), range,
+        height: unit.kind === 'base' ? unit.position.y : COMBAT.aimPlaneY
+      };
+    }
+    if (!best) return { heading, distance, height };
+    const t = clamp(1 - bestGap / assist.radius, 0, 1);
+    const pull = t * t * (3 - 2 * t);
+    return {
+      heading: wrap(heading + wrap(best.bearing - heading) * pull * assist.strength),
+      distance: distance + (best.range - distance) * pull,
+      height: height + (best.height - height) * pull
+    };
   }
   moveUnit(unit, dx, dz) {
     let x = clamp(unit.position.x + dx, -this.limits.x, this.limits.x);
@@ -1553,7 +1593,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     // ray bearing is several degrees off for a target to the side.
     const heading = locked ? player.aimYaw : (forward > 0 ? Math.atan2(dx, dz) : rayHeading);
     const height = hit.hit ? clamp(hit.y, 0, 4) : COMBAT.aim.height;
-    sim.aimAlong(heading, distance, height);
+    // Magnetic pull onto a tank the shell would already land next to. Locked play only: the
+    // cursor fallback is what probes and embeds use, and there the exact aim point is the contract.
+    const aim = locked ? sim.assistAim(heading, distance, height) : { heading, distance, height };
+    sim.aimAlong(aim.heading, aim.distance, aim.height);
   }
 
   const isLocked = () => forcedLock || (typeof document !== 'undefined' && document.pointerLockElement === host);
