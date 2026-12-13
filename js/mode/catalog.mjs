@@ -24,14 +24,18 @@ export const PARTS = Object.freeze({
 // Every shell is a real projectile: fixed muzzle velocity + gravity, no exceptions. Range
 // comes from the launch angle, which the player controls with Q/E or the wheel, so the
 // numbers below are what makes the arc readable.
-// - shell (cannon / rapid): 58 m/s. 0 deg lands at ~40 m, 5 deg at ~72 m, 10 deg at ~120 m,
-//   15 deg at ~172 m — the whole 180 m corridor sits inside the 0-18 deg band, and the
-//   apex is high enough (5 m at 10 deg) to see the curve.
+// - shell (cannon / rapid): 80 m/s (2026-12-13 playtest tuning, was 58). 0 deg lands at
+//   ~55 m, 5 deg at ~136 m, 10 deg at ~236 m — the whole 240 m corridor sits inside 0-10 deg.
+//   A 100 m target needs ~4 deg: ~1.4 s of flight and an apex only ~1.5 m over the muzzle —
+//   flat enough to read as direct fire, still a real parabola (58 m/s needed 7 deg / 1.7 s
+//   and read as a mortar lob). The -0.15 rad (-8.6 deg) depression puts the closest landing
+//   point ~14 m from the hull: enemies hold at 14-26 m (COMBAT.enemy.holdNear/holdFar), and
+//   the old -0.06 clamp made anything inside ~24 m unhittable (the shell always landed long).
 // - bomb: 42 m/s, short lob.
 // - mortar: 48 m/s, can go all the way to 63 deg for a proper high arc.
 // `elevation` is [min, max] in radians, measured from horizontal.
 export const PROJECTILES = Object.freeze({
-  shell: { launchSpeed: 58, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.06, .32] },
+  shell: { launchSpeed: 80, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.15, .32] },
   bomb: { launchSpeed: 42, gravity: 9.8, blastRadius: 3, lifetime: 6, impactDelay: null, elevation: [-.06, .55] },
   mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 5, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
 });

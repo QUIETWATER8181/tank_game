@@ -39,8 +39,9 @@ test('a level shot is a real parabola: gravity applies and it lands at the physi
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
   // Point the reticle at the distance a level barrel naturally reaches; the gunner then
-  // solves a near-zero elevation on its own.
-  sim.aimAt(0, 44);
+  // solves a near-zero elevation on its own. (At 80 m/s that natural range is ~55 m; it was
+  // ~44 m at the old 58 m/s.)
+  sim.aimAt(0, 55);
   settle(sim, 30, {});
   sim.fixedUpdate(1 / 60, { fire: true });
   const fired = sim.takeEvents().find(event => event.type === 'fired' && event.owner === 'player');
@@ -83,10 +84,13 @@ test('the solved elevation respects the per-weapon limits and the reticle range'
   const sim = new CombatSim({ run, random: () => .5 });
   sim.aimAt(0, 400);
   assert.ok(sim.player.aimDistance <= COMBAT.aim.max + 1e-9, 'the reticle left the map (' + sim.player.aimDistance + ')');
-  assert.ok(Math.abs(sim.solveAimPitch() - .32) < 1e-6, 'cannon max elevation ' + sim.solveAimPitch());
+  // At 80 m/s the 235 m reticle cap sits inside the gun's physical reach, so the solver never
+  // needs the max clamp here; manual elevation can still drive the barrel to .32.
+  const far = sim.solveAimPitch();
+  assert.ok(far > 0 && far <= .32 + 1e-9, 'cannon elevation left the band (' + far + ')');
   sim.aimAt(0, 2);
   assert.ok(sim.player.aimDistance >= COMBAT.aim.min - 1e-9, 'the reticle came too close (' + sim.player.aimDistance + ')');
-  assert.ok(Math.abs(sim.solveAimPitch() - -.06) < 1e-6, 'cannon min elevation ' + sim.solveAimPitch());
+  assert.ok(Math.abs(sim.solveAimPitch() - -.15) < 1e-6, 'cannon min elevation ' + sim.solveAimPitch());
   const artillery = new CombatSim({ run: await bareRun({ enemies: [], type: 'artillery' }), random: () => .5 });
   artillery.aimAt(0, 200);
   assert.ok(artillery.solveAimPitch() > .4, 'the mortar must be able to lob (' + artillery.solveAimPitch() + ')');

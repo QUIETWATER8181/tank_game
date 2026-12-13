@@ -59,7 +59,7 @@ export const COMBAT = Object.freeze({
     turnScale: 1.75
   }),
   // Kept for the weapon clamp and for tests: per-weapon limits live in PROJECTILES.
-  elevation: Object.freeze({ speed: .3, step: .01, min: -.06, max: 1.2 }),
+  elevation: Object.freeze({ speed: .3, step: .01, min: -.15, max: 1.2 }),
   arenaX: 31.4,
   arenaZ: [-2, 236],
   pickup: Object.freeze({ heal: .28, radius: 3.4, life: 26 }),

@@ -190,7 +190,8 @@ test('the dossier leads with combat numbers: DPS, effective HP, TTK and range', 
   // 25 raw -> 22.7 after 10 defence -> 7 shots for a 140 HP target -> 6 s at 1 shot/s.
   assert.equal(c.shotsToKill, Math.ceil(140 / (c.alpha * 100 / 110)));
   assert.equal(c.ttk, Math.round((c.shotsToKill - 1) / s.fireRate * 1000) / 1000);
-  assert.ok(c.maxRange > 190 && c.maxRange < 230, 'max range ' + c.maxRange);
+  // 80 m/s shell at the .32 rad elevation cap: ~397 m of flat range (was ~212 m at 58 m/s).
+  assert.ok(c.maxRange > 350 && c.maxRange < 450, 'max range ' + c.maxRange);
   const heavy = evaluateTank(createStarterBlueprint('heavy')).combat;
   assert.ok(heavy.effectiveHealth > c.effectiveHealth, 'heavy should survive more raw damage');
   assert.ok(heavy.dps < c.dps, 'heavy should trade rate for punch');
