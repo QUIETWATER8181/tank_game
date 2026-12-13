@@ -72,10 +72,13 @@ function asphaltTexture() {
 function skyTexture() {
   return canvasTexture(256, (context, size) => {
     const gradient = context.createLinearGradient(0, 0, 0, size);
-    gradient.addColorStop(0, '#4b6f86');
-    gradient.addColorStop(.42, '#8aa6ad');
-    gradient.addColorStop(.68, '#c4c9b6');
-    gradient.addColorStop(1, '#e0c9a2');
+    // Small Magic's visual constitution: warm sun, blue sky light, and the horizon band is what
+    // the fog must match (runtime ENVIRONMENTS.level.fog[0]) so distance melts into air instead
+    // of into a mismatched band. Zenith deepens, horizon stays blue-grey, ground haze warm.
+    gradient.addColorStop(0, '#3f637d');
+    gradient.addColorStop(.45, '#82a0ab');
+    gradient.addColorStop(.7, '#a9bfc6');
+    gradient.addColorStop(1, '#d9c9a6');
     context.fillStyle = gradient;
     context.fillRect(0, 0, size, size);
   });

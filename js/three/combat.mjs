@@ -1221,6 +1221,75 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     effects.add(sprite);
     halos.push(sprite);
   }
+  // Presentation-layer destruction debris. The pattern comes from the Small Magic research
+  // (第一人称奶龙大战/docs/学习SmallMagic.md §2 Phase 2): blast is a notification, never part
+  // of hit resolution; debris is pooled and always has a degradation path (pool exhausted =
+  // no debris, battle unchanged). Simple ballistic integrator, no physics engine, no sync.
+  const DEBRIS_TONE = { sandbag: '#c9b285', crate: '#a97e4f', berm: '#8f7f5f', wall: '#b7aca0', ammo: '#7d6a52' };
+  const debrisGeometry = new THREE.BoxGeometry(1, 1, 1);
+  const debris = [];
+  for (let index = 0; index < 24; index++) {
+    const material = new THREE.MeshStandardMaterial({ color: '#b9a67f', roughness: .95, transparent: true, opacity: 1 });
+    const mesh = new THREE.Mesh(debrisGeometry, material);
+    mesh.visible = false;
+    effects.add(mesh);
+    debris.push({ mesh, material, life: 0, half: .2, vel: { x: 0, y: 0, z: 0 }, spin: { x: 0, y: 0, z: 0 } });
+  }
+  function spawnDebris(cover) {
+    if (!cover) return;
+    const tone = DEBRIS_TONE[cover?.kind] || '#b9a67f';
+    let spawned = 0;
+    for (const piece of debris) {
+      if (spawned >= 10) break;
+      if (piece.life > 0) continue;
+      spawned += 1;
+      piece.life = 1.5;
+      piece.half = .12 + Math.random() * .22;
+      piece.mesh.scale.set(piece.half * (1 + Math.random()), piece.half, piece.half * (1 + Math.random()));
+      piece.mesh.position.set(
+        cover.x + (Math.random() - .5) * cover.half[0] * 1.6,
+        Math.max(.3, cover.top * Math.random()),
+        cover.z + (Math.random() - .5) * cover.half[2] * 1.6
+      );
+      piece.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      // Push away from the player's tank: the blast reads as coming from the shot that killed it.
+      const away = Math.atan2(piece.mesh.position.x - sim.player.position.x, piece.mesh.position.z - sim.player.position.z);
+      const push = 3 + Math.random() * 5;
+      piece.vel.x = Math.sin(away) * push;
+      piece.vel.z = Math.cos(away) * push;
+      piece.vel.y = 4 + Math.random() * 5;
+      piece.spin.x = (Math.random() - .5) * 8;
+      piece.spin.y = (Math.random() - .5) * 8;
+      piece.spin.z = (Math.random() - .5) * 8;
+      piece.material.color.set(tone);
+      piece.material.opacity = 1;
+      piece.mesh.visible = true;
+    }
+  }
+  function updateDebris(delta) {
+    for (const piece of debris) {
+      if (piece.life <= 0) continue;
+      piece.life -= delta;
+      piece.vel.y -= 9.8 * delta;
+      piece.mesh.position.x += piece.vel.x * delta;
+      piece.mesh.position.y += piece.vel.y * delta;
+      piece.mesh.position.z += piece.vel.z * delta;
+      piece.mesh.rotation.x += piece.spin.x * delta;
+      piece.mesh.rotation.y += piece.spin.y * delta;
+      piece.mesh.rotation.z += piece.spin.z * delta;
+      if (piece.mesh.position.y < piece.half) {
+        piece.mesh.position.y = piece.half;
+        piece.vel.y *= -.35;
+        piece.vel.x *= .6;
+        piece.vel.z *= .6;
+        piece.spin.x *= .5;
+        piece.spin.y *= .5;
+        piece.spin.z *= .5;
+      }
+      piece.material.opacity = Math.max(0, Math.min(1, piece.life / .45));
+      if (piece.life <= 0) piece.mesh.visible = false;
+    }
+  }
   for (let index = 0; index < 16; index++) {
     const material = new THREE.MeshBasicMaterial({ color: '#ffb457', transparent: true, opacity: 0, depthWrite: false });
     const mesh = new THREE.Mesh(burstGeometry, material);
@@ -1718,7 +1787,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
           if (target) pushPing(target.position.x, target.position.z, 'good', .55);
         }
       }
-      else if (event.type === 'cover-destroyed') { hideCover(event.id); spawnBurst(event.position, 3, '#c8a271'); }
+      else if (event.type === 'cover-destroyed') { hideCover(event.id); spawnBurst(event.position, 3, '#c8a271'); spawnDebris(sim.cover.find(entry => entry.id === event.id)); }
       else if (event.type === 'strike-called') {
         feed('炮火支援：' + COMBAT.strike.shells + ' 发覆盖，注意落点', 'warn');
         const inZone = Math.hypot(sim.player.position.x - event.position.x, sim.player.position.z - event.position.z) < COMBAT.strike.spread + COMBAT.strike.radius;
@@ -1872,6 +1941,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       puff.mesh.scale.setScalar(.5 + progress * 1.7);
       puff.mesh.material.opacity = Math.max(0, .3 * (1 - progress));
     }
+    updateDebris(delta);
     for (let index = smokeUpdates.length - 1; index >= 0; index--) smokeUpdates[index](delta);
     syncPickups();
   }

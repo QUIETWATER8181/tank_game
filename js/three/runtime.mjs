@@ -17,7 +17,10 @@ const ENVIRONMENTS = {
   level: {
     // 55° vertical FOV: the old 42° frame made a 3.9 m-wide hull fill a third of the screen and
     // squeezed the battlefield into a slot. The level is the only place that needs the wide view.
-    background: '#a9bcb4', fog: ['#b9c3b6', 130, 640], floor: false, grid: false, environmentIntensity: .6,
+    // Fog color = the sky dome's horizon band (level-scene skyTexture), so the corridor end
+    // melts into air. Near/far tightened for stronger aerial perspective: distance layers
+    // instead of one flat haze wall (Small Magic's "the air is thick and blue" rule).
+    background: '#a9bcb4', fog: ['#9db4bb', 60, 420], floor: false, grid: false, environmentIntensity: .6,
     sun: [90, 140, 20], target: [0, 0, 115], shadow: 130, far: 900, distance: [4, 380], exposure: .95, fov: 55
   }
 };
