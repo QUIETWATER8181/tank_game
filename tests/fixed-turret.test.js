@@ -19,6 +19,7 @@ TankGame.Audio = {
 require(path.join(root, "js", "game.js"));
 require(path.join(root, "js", "shop.js"));
 require(path.join(root, "js", "result.js"));
+require(path.join(root, "js", "boss.js"));
 
 function createContext() {
   return {

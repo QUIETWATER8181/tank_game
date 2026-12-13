@@ -71,6 +71,7 @@ TankGame.Multiplayer = { now: function () { return 503000; } };
 require(path.join(root, "js", "game.js"));
 require(path.join(root, "js", "shop.js"));
 require(path.join(root, "js", "result.js"));
+require(path.join(root, "js", "boss.js"));
 
 var shieldGame = Object.create(TankGame.Game.prototype);
 var remoteLike = { name: "Guest", remoteId: "guest" };
