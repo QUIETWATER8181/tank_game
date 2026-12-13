@@ -86,6 +86,9 @@ export const COMBAT = Object.freeze({
     // rather than mirroring it, so raising the gun moves the impact point up the screen by the
     // remaining 30% instead of spinning the whole view 1:1.
     pitchOffset: -.03, pitchFollow: .7,
+    // Rest look-down shared by both camera modes: the reference chase rig rests at -10°, which
+    // keeps the hull and the ground under the reticle in frame instead of staring at the sky.
+    pitchBase: -.08,
     // 0.0012 rad/px ≈ one screen width (1400 px) = 96°, i.e. roughly 1:1 with the 55° vertical
     // / ~85° horizontal frame. The previous 0.0024 was twice that and read as twitchy.
     sensitivity: .0012, shakeDecay: 7,
@@ -158,7 +161,7 @@ export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambd
 // without a browser camera.
 export function cameraPitchFor(elevation) {
   const cam = COMBAT.camera;
-  return cam.pitchOffset + cam.pitchFollow * (Number.isFinite(elevation) ? elevation : 0);
+  return cam.pitchOffset + cam.pitchBase + cam.pitchFollow * (Number.isFinite(elevation) ? elevation : 0);
 }
 // How many radians of barrel travel one pixel of vertical mouse movement buys. Normalised so a
 // full sweep of the weapon's elevation band is always `elevationSweep` pixels of hand travel —
@@ -281,6 +284,7 @@ export class CombatSim {
     this.autoElevation = true;
     this.events = [];
     this.projectiles = [];
+    this.shotSeq = 0;
     this.pendingImpacts = [];
     this.pickups = [];
     this.strikes = [];
@@ -862,6 +866,7 @@ export class CombatSim {
       return;
     }
     this.projectiles.push({
+      id: ++this.shotSeq,
       owner: owner.id, team: owner.team,
       position: { x: origin.x, y: origin.y, z: origin.z },
       velocity: { x: Math.sin(angle) * horizontal, y: Math.sin(pitch) * speed, z: Math.cos(angle) * horizontal },
@@ -1160,13 +1165,61 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const bursts = [];
   const shells = [];
   const burstGeometry = new THREE.SphereGeometry(1, 10, 7);
-  const shellGeometry = new THREE.SphereGeometry(.17, 8, 6);
+  const shellGeometry = new THREE.SphereGeometry(.22, 8, 6);
   const shellMaterial = new THREE.MeshBasicMaterial({ color: '#ffe2a6' });
   for (let index = 0; index < 32; index++) {
     const mesh = new THREE.Mesh(shellGeometry, shellMaterial);
     mesh.visible = false;
     effects.add(mesh);
     shells.push(mesh);
+  }
+  // Tracer trail: one additive line per shell slot, vertices fading from head to tail. The
+  // reference tracer renderer draws screen-space capsules with a halo; a fading line is the
+  // cheapest thing at this budget that still reads as a streak instead of a travelling dot.
+  const TRAIL_POINTS = 12;
+  const trails = [];
+  const trailHistory = [];
+  for (let index = 0; index < 32; index++) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3));
+    const material = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
+    const line = new THREE.Line(geometry, material);
+    line.visible = false;
+    line.frustumCulled = false;
+    effects.add(line);
+    trails.push(line);
+    trailHistory.push([]);
+  }
+  // Muzzle flash and smoke puff: pooled so firing never allocates mid-fight.
+  const FLASH_TIME = .09;
+  const flashGeometry = new THREE.SphereGeometry(.5, 8, 6);
+  const flashes = [];
+  for (let index = 0; index < 4; index++) {
+    const mesh = new THREE.Mesh(flashGeometry, new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    mesh.visible = false;
+    effects.add(mesh);
+    flashes.push({ mesh, life: 0 });
+  }
+  const puffs = [];
+  for (let index = 0; index < 6; index++) {
+    const mesh = new THREE.Mesh(burstGeometry, new THREE.MeshBasicMaterial({ color: '#b9b2a6', transparent: true, opacity: 0, depthWrite: false }));
+    mesh.visible = false;
+    effects.add(mesh);
+    puffs.push({ mesh, life: 0, duration: .55 });
+  }
+  // Halo sprite per shell slot: a 1 px trail line disappears at range, and the reference
+  // tracers are screen-space quads with a halo. The sprite keeps the burning round readable
+  // against the sky and the sand; the stretched sphere plus trail line add the streak.
+  const halos = [];
+  for (let index = 0; index < 32; index++) {
+    // Normal blending, not additive: the level is a bright daytime scene and an additive glow
+    // vanishes against sunlit road and sky. A saturated soft dot reads on both.
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: '#ffb45c', transparent: true, opacity: .9, depthWrite: false }));
+    sprite.scale.setScalar(1.8);
+    sprite.visible = false;
+    effects.add(sprite);
+    halos.push(sprite);
   }
   for (let index = 0; index < 16; index++) {
     const material = new THREE.MeshBasicMaterial({ color: '#ffb457', transparent: true, opacity: 0, depthWrite: false });
@@ -1633,6 +1686,13 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       else if (event.type === 'fired') {
         const playerShot = event.owner === 'player';
         spawnBurst(event.position, playerShot ? 1.9 : 1.2, '#ffe7b8');
+        // Muzzle flash + smoke puff at the barrel, for every shot whoever fired it.
+        const flash = flashes.find(entry => entry.life <= 0) || flashes[0];
+        flash.life = FLASH_TIME;
+        flash.mesh.position.set(event.position.x, event.position.y, event.position.z);
+        const puff = puffs.find(entry => entry.life <= 0) || puffs[0];
+        puff.life = puff.duration;
+        puff.mesh.position.set(event.position.x, Math.max(.5, event.position.y - .3), event.position.z);
         if (playerShot) {
           // Recoil, muzzle light and boom: the three things that make a shot read as a shot.
           recoil = 1;
@@ -1743,9 +1803,19 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     for (let index = 0; index < shells.length; index++) {
       const shot = sim.projectiles[index];
       const mesh = shells[index];
-      if (!shot) { mesh.visible = false; continue; }
+      const line = trails[index];
+      const history = trailHistory[index];
+      if (!shot) {
+        mesh.visible = false;
+        history.length = 0;
+        line.visible = false;
+        halos[index].visible = false;
+        continue;
+      }
       mesh.visible = true;
       mesh.position.set(shot.position.x, shot.position.y, shot.position.z);
+      halos[index].position.set(shot.position.x, shot.position.y, shot.position.z);
+      halos[index].visible = true;
       // Stretch the sphere along its velocity so a fast shell reads as a tracer instead of a
       // dot that teleports between frames.
       shotDirection.set(shot.velocity.x, shot.velocity.y, shot.velocity.z);
@@ -1753,8 +1823,30 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       if (length > 1e-4) {
         shotDirection.multiplyScalar(1 / length);
         mesh.quaternion.setFromUnitVectors(FORWARD, shotDirection);
-        mesh.scale.set(1, 1, 2.6);
+        mesh.scale.set(1, 1, 3.2);
       }
+      // Trail: newest sample at the head, fading toward the tail. Reset when a slot is reused
+      // by a different shell so the streak never jumps across the map.
+      const last = history[history.length - 1];
+      if (!last || last.id !== shot.id) {
+        history.length = 0;
+        history.push({ x: shot.position.x, y: shot.position.y, z: shot.position.z, id: shot.id });
+      } else {
+        history.push({ x: shot.position.x, y: shot.position.y, z: shot.position.z, id: shot.id });
+        if (history.length > TRAIL_POINTS) history.shift();
+      }
+      if (history.length < 2) { line.visible = false; continue; }
+      const positions = line.geometry.getAttribute('position');
+      const colors = line.geometry.getAttribute('color');
+      for (let point = 0; point < TRAIL_POINTS; point++) {
+        const sample = history[Math.max(0, history.length - 1 - point)];
+        positions.setXYZ(point, sample.x, sample.y, sample.z);
+        const fade = 1 - point / (TRAIL_POINTS - 1);
+        colors.setXYZ(point, fade, fade * .85, fade * .5);
+      }
+      positions.needsUpdate = true;
+      colors.needsUpdate = true;
+      line.visible = true;
     }
     for (const burst of bursts) {
       if (burst.life <= 0) { burst.mesh.visible = false; continue; }
@@ -1763,6 +1855,22 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       burst.mesh.visible = true;
       burst.mesh.scale.setScalar(burst.radius * (.35 + progress * .9));
       burst.mesh.material.opacity = Math.max(0, .85 * (1 - progress));
+    }
+    for (const flash of flashes) {
+      if (flash.life <= 0) { flash.mesh.visible = false; continue; }
+      flash.life -= delta;
+      const progress = 1 - Math.max(flash.life, 0) / FLASH_TIME;
+      flash.mesh.visible = true;
+      flash.mesh.scale.setScalar(.6 + progress * 1.2);
+      flash.mesh.material.opacity = Math.max(0, .9 * (1 - progress));
+    }
+    for (const puff of puffs) {
+      if (puff.life <= 0) { puff.mesh.visible = false; continue; }
+      puff.life -= delta;
+      const progress = 1 - Math.max(puff.life, 0) / puff.duration;
+      puff.mesh.visible = true;
+      puff.mesh.scale.setScalar(.5 + progress * 1.7);
+      puff.mesh.material.opacity = Math.max(0, .3 * (1 - progress));
     }
     for (let index = smokeUpdates.length - 1; index >= 0; index--) smokeUpdates[index](delta);
     syncPickups();
@@ -1850,7 +1958,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     // Hull mode follows the hull with a small share of the barrel so a long shot does not push
     // the reticle off the top of the screen; gun mode keeps the WoT contract (trail the gun).
     const wantPitch = hullCamera
-      ? hullPitch + cam.hullPitchFollow * player.pitch
+      ? hullPitch + cam.pitchBase + cam.hullPitchFollow * player.pitch
       : (locked ? cameraPitchFor(player.pitch) : hullPitch);
     if (!cameraReady) {
       // Start from wherever the player left the free camera, so entering the battle eases in
@@ -1868,7 +1976,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     cameraPitch = damp(cameraPitch, wantPitch, cam.pitchLambda, delta);
     // Recoil is a view kick only; the next shell still leaves along the simulated barrel.
     const viewPitch = cameraPitch + recoil * COMBAT.control.recoilKick;
-    const pivot = { x: player.position.x, y: 1.7, z: player.position.z };
+    // Pivot at the turret ring, not mid-hull: the camera looks over the barrel instead of at
+    // the middle of the vehicle (the reference rig pivots over the turret).
+    const pivot = { x: player.position.x, y: 2.1, z: player.position.z };
     const want = {
       x: player.position.x - Math.sin(cameraYaw) * distance,
       y: player.position.y + height,
@@ -1889,15 +1999,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       runtime.camera.position.y + Math.sin(viewPitch) * 40,
       runtime.camera.position.z + Math.cos(cameraYaw) * cos * 40
     );
-    // Impact shake decays quickly so it adds punch without making aiming impossible.
-    if (shake > .001) {
-      shake = Math.max(0, shake - delta * COMBAT.camera.shakeDecay);
-      const amount = shake * .55;
-      runtime.camera.position.x += (Math.random() - .5) * amount;
-      runtime.camera.position.y += (Math.random() - .5) * amount * .6;
-      cameraTarget.x += (Math.random() - .5) * amount * .4;
-      cameraTarget.z += (Math.random() - .5) * amount * .4;
-    }
+    // Impact shake decays quickly; the punch itself is applied as rotation further down, after
+    // the aim raycast, so shaking never drags the view off the target or shakes the aim.
+    if (shake > .001) shake = Math.max(0, shake - delta * COMBAT.camera.shakeDecay);
     runtime.controls.target.copy(cameraTarget);
     runtime.camera.lookAt(cameraTarget);
     // The renderer refreshes these, but the reticle raycast and the HUD projection run before
@@ -1905,6 +2009,13 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     runtime.camera.updateMatrixWorld();
     applyAimFromCamera();
     updateCrosshair(delta);
+    // Trauma-style rotational shake (the reference rig shakes rotation, not position): punch
+    // without displacing the view. Applied after the aim raycast and the crosshair projection
+    // so neither is shaken; the renderer picks the rotation up on the next draw.
+    if (shake > .001) {
+      runtime.camera.rotateZ((Math.random() - .5) * shake * .05);
+      runtime.camera.rotateX((Math.random() - .5) * shake * .035);
+    }
   }
   // Projecting a world point to host pixels. The old version treated `ndc.z > 1` as "behind
   // the camera", but near the far plane ndc.z also approaches 1 (a shell landing 120 m out sits
