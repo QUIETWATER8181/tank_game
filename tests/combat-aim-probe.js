@@ -121,16 +121,16 @@
     + ' vs ' + expected.x.toFixed(0) + ',' + expected.y.toFixed(0) + ')');
   checks.push('crosshair sits on the impact point');
 
-  // Mouse Y drives the BARREL ELEVATION. Raising it must extend the gun range, and the reticle
-  // must keep sitting on the (recomputed) impact point afterwards — a static reticle that only
-  // tracked the camera would still read "right" at the old range.
+  // Mouse Y tilts the view; the centre ray then picks a farther point and the gunner re-solves
+  // the barrel for it. The reticle must keep sitting on the (recomputed) impact point — a static
+  // reticle that only tracked the camera would still read "right" at the old range.
   const elevationBefore = battle().elevation;
   const rangeBefore = battle().range;
   move(0, -120);
   await wait(700);
   const elevationUp = battle().elevation;
   const rangeUp = battle().range;
-  check(elevationUp > elevationBefore + .02,
+  check(elevationUp > elevationBefore + .01,
     'mouse Y did not raise the barrel (' + elevationBefore.toFixed(3) + ' -> ' + elevationUp.toFixed(3) + ')');
   check(rangeUp > rangeBefore + 8, 'raising the barrel did not extend the range (' + rangeBefore.toFixed(0) + ' -> ' + rangeUp.toFixed(0) + ')');
   const expectedUp = projectPreview();
@@ -139,10 +139,10 @@
     'the crosshair stopped tracking the impact point after the elevation change');
   move(0, 120);
   await wait(700);
-  check(battle().elevation < elevationUp - .02, 'lowering the mouse did not press the barrel back down');
+  check(battle().elevation < elevationUp - .01, 'lowering the mouse did not press the barrel back down');
   check(Math.abs(battle().range - rangeBefore) < 12,
     'the range did not come back with the barrel (' + rangeBefore.toFixed(0) + ' vs ' + battle().range.toFixed(0) + ')');
-  checks.push('mouse Y drives barrel elevation');
+  checks.push('mouse Y re-ranges the gunner (view free-look, barrel solved)');
 
   // Firing still produces a shell.
   const shots = battle().shots;

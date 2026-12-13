@@ -39,9 +39,9 @@ test('a level shot is a real parabola: gravity applies and it lands at the physi
   const run = await bareRun({ enemies: [] });
   const sim = new CombatSim({ run, random: () => .5 });
   // Point the reticle at the distance a level barrel naturally reaches; the gunner then
-  // solves a near-zero elevation on its own. (At 80 m/s that natural range is ~55 m; it was
-  // ~44 m at the old 58 m/s.)
-  sim.aimAt(0, 55);
+  // solves a near-zero elevation on its own. (At 160 m/s that natural range is ~111 m; it was
+  // ~55 m at 80 m/s and ~44 m at the original 58 m/s.)
+  sim.aimAt(0, 111);
   settle(sim, 30, {});
   sim.fixedUpdate(1 / 60, { fire: true });
   const fired = sim.takeEvents().find(event => event.type === 'fired' && event.owner === 'player');
@@ -51,7 +51,7 @@ test('a level shot is a real parabola: gravity applies and it lands at the physi
   assert.ok(shot, 'the shell did not survive its first tick');
   assert.equal(shot.gravity, 9.8, 'a shell must be subject to gravity');
   const predicted = groundRange(shot.speed, 0, shot.position.y, shot.gravity).distance;
-  assert.ok(predicted > 30 && predicted < 60, 'level range ' + predicted.toFixed(1) + ' m');
+  assert.ok(predicted > 80 && predicted < 140, 'level range ' + predicted.toFixed(1) + ' m');
   const startZ = shot.position.z;
   let landed = null;
   for (let index = 0; index < 300 && !landed; index++) {
@@ -205,14 +205,14 @@ test('the reticle range is the distance to the aim point, so the gun and the rin
   assert.equal(sim.player.yaw, 0, 'aiming turned the hull');
 });
 
-test('the camera trails the barrel instead of mirroring it', () => {
+test('the view is free-look: the barrel never steers the camera', () => {
   const rest = cameraPitchFor(0);
-  const raised = cameraPitchFor(.32);
-  assert.ok(raised > rest, 'raising the barrel did not raise the camera (' + rest.toFixed(3) + ' -> ' + raised.toFixed(3) + ')');
-  // Trailing, not 1:1 — otherwise raising the gun would swing the whole view with it.
-  const followed = raised - rest;
-  assert.ok(followed > .1 && followed < .32, 'camera follows the barrel by ' + followed.toFixed(3) + ' rad (expected ~70%)');
-  assert.ok(Math.abs(followed - .32 * COMBAT.camera.pitchFollow) < 1e-9, 'pitchFollow is not applied');
+  const raised = cameraPitchFor(.2);
+  assert.ok(raised > rest, 'looking up did not raise the camera (' + rest.toFixed(3) + ' -> ' + raised.toFixed(3) + ')');
+  // A straight 1:1 free-look offset. The old `pitchFollow` coupling (barrel x 0.7) is what made
+  // the whole picture swing while aiming; the gunner owns the barrel now.
+  assert.ok(Math.abs(raised - rest - .2) < 1e-9, 'camera pitch is not a straight free-look offset');
+  assert.ok(Math.abs(rest - COMBAT.camera.pitchBase) < 1e-9, 'rest pitch is not pitchBase (' + rest + ')');
 });
 
 test('the elevation gain normalises every weapon to the same hand travel', () => {

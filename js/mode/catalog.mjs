@@ -24,18 +24,19 @@ export const PARTS = Object.freeze({
 // Every shell is a real projectile: fixed muzzle velocity + gravity, no exceptions. Range
 // comes from the launch angle, which the player controls with Q/E or the wheel, so the
 // numbers below are what makes the arc readable.
-// - shell (cannon / rapid): 80 m/s (2026-12-13 playtest tuning, was 58). 0 deg lands at
-//   ~55 m, 5 deg at ~136 m, 10 deg at ~236 m — the whole 240 m corridor sits inside 0-10 deg.
-//   A 100 m target needs ~4 deg: ~1.4 s of flight and an apex only ~1.5 m over the muzzle —
-//   flat enough to read as direct fire, still a real parabola (58 m/s needed 7 deg / 1.7 s
-//   and read as a mortar lob). The -0.15 rad (-8.6 deg) depression puts the closest landing
-//   point ~14 m from the hull: enemies hold at 14-26 m (COMBAT.enemy.holdNear/holdFar), and
-//   the old -0.06 clamp made anything inside ~24 m unhittable (the shell always landed long).
+// - shell (cannon / rapid): 160 m/s (2026-12-13 playtest tuning, was 58 then 80). 0 deg lands
+//   at ~111 m, 2 deg at ~300 m; a 100 m target needs ~1.4 deg / 0.63 s and the apex is ~0.6 m
+//   over the muzzle — a flat, fast tank gun that still obeys gravity (the 58 m/s version needed
+//   7 deg / 1.7 s and read as a mortar lob). Speed alone is not enough: at this flatness the
+//   elevation-to-range mapping is far too sensitive for hand cranking, which is why the locked
+//   camera now points-and-solves (gunner sets the elevation) instead of asking for mouse-Y
+//   ranging. The -0.15 rad (-8.6 deg) depression puts the closest landing point ~14 m from the
+//   hull: enemies hold at 14-26 m (COMBAT.enemy.holdNear/holdFar).
 // - bomb: 42 m/s, short lob.
 // - mortar: 48 m/s, can go all the way to 63 deg for a proper high arc.
 // `elevation` is [min, max] in radians, measured from horizontal.
 export const PROJECTILES = Object.freeze({
-  shell: { launchSpeed: 80, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.15, .32] },
+  shell: { launchSpeed: 160, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.15, .32] },
   bomb: { launchSpeed: 42, gravity: 9.8, blastRadius: 3, lifetime: 6, impactDelay: null, elevation: [-.06, .55] },
   mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 5, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
 });

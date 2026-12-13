@@ -78,17 +78,22 @@ export const COMBAT = Object.freeze({
     // one rung. 55° vertical FOV is what makes a 3.9 m-wide hull read as a vehicle instead of
     // a wall — the old 42° frame put the tank across a third of the screen.
     //
-    // 2026-12-01: lowered and pulled in (21 m / 6.9 m read as a drone shot), and the camera now
-    // FOLLOWS the gun elevation instead of owning the pitch — see `pitchFollow`.
-    zoom: [22, 18, 15, 12], zoomDefault: 1, heightRatio: .24,
+    // 2026-12-01: lowered and pulled in (21 m / 6.9 m read as a drone shot) and the pitch was
+    // slaved to the barrel — that coupling is gone, see `lookSensitivity` below.
+    // 2026-12-13 playtest: the rig sat so low (4.3 m at 18 m) that the player's own turret
+    // covered the reticle and the enemy 60 m out. Raised and pulled back a rung — the tank now
+    // clears the centre of the frame. The look direction is still nearly level (`pitchBase`),
+    // so this reads as a shoulder view, not the old "drone" shot.
+    zoom: [24, 20, 16, 13], zoomDefault: 1, heightRatio: .30,
     yawLambda: 26, positionLambda: 14, pitchLambda: 9, entryTime: .6,
-    // Camera pitch = `pitchOffset + pitchFollow * gunElevation`. The camera trails the barrel
-    // rather than mirroring it, so raising the gun moves the impact point up the screen by the
-    // remaining 30% instead of spinning the whole view 1:1.
-    pitchOffset: -.03, pitchFollow: .7,
-    // Rest look-down shared by both camera modes: the reference chase rig rests at -10°, which
-    // keeps the hull and the ground under the reticle in frame instead of staring at the sky.
-    pitchBase: -.08,
+    // Gun mode (the default) pitch is FREE-LOOK, decoupled from the barrel (2026-12-13 playtest:
+    // the old `pitchFollow 0.7` dragged the whole picture up and down while aiming, which is what
+    // read as "视角难受"). Mouse Y now tilts the view; the centre ray picks the target and the
+    // gunner solves the barrel for it. `lookMin` stops the ray from landing behind the hull.
+    lookSensitivity: .0012, lookMin: -.18, lookMax: .25,
+    // Rest look-down for gun mode: 4.3 m up and 18 m back, so -0.05 rad puts the centre ray on
+    // the ground ~70 m out and keeps the horizon in the upper third of the frame.
+    pitchBase: -.05,
     // 0.0012 rad/px ≈ one screen width (1400 px) = 96°, i.e. roughly 1:1 with the 55° vertical
     // / ~85° horizontal frame. The previous 0.0024 was twice that and read as twitchy.
     sensitivity: .0012, shakeDecay: 7,
@@ -155,13 +160,12 @@ export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambd
 // Steering assist as a pure function so the rule is testable: while the player is not aiming
 // (no mouse travel for `delay` seconds and not firing), a hull turn carries the gun heading
 // with it. Aiming wins — the gun stays on its world bearing the moment the mouse moves.
-// Camera pitch for a given barrel elevation: the camera trails the gun by `pitchFollow` and
-// adds a fixed look-down offset, so raising the barrel moves the impact point up the screen by
-// the remaining share instead of mirroring the barrel 1:1. Exported so the mapping is testable
-// without a browser camera.
-export function cameraPitchFor(elevation) {
+// Gun-mode camera pitch for a given free-look offset. The barrel is deliberately absent: the
+// gunner solves it, and letting it steer the view was the "the whole picture swings while I aim"
+// report. Exported so the invariant is testable without a browser camera.
+export function cameraPitchFor(lookPitch = 0) {
   const cam = COMBAT.camera;
-  return cam.pitchOffset + cam.pitchBase + cam.pitchFollow * (Number.isFinite(elevation) ? elevation : 0);
+  return cam.pitchBase + (Number.isFinite(lookPitch) ? lookPitch : 0);
 }
 // How many radians of barrel travel one pixel of vertical mouse movement buys. Normalised so a
 // full sweep of the weapon's elevation band is always `elevationSweep` pixels of hand travel —
@@ -1427,10 +1431,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // It is diagnostic only: nothing in normal play sets it.
   let forcedLock = false;
   let cameraPitch = 0, cursorAim = null, ignoreNextMove = false;
-  // `pendingPitch` accumulates mouse-Y travel (radians of barrel elevation) between fixed steps;
-  // `cursorAim` is the reticle position in host-local pixels, which only the unlocked fallback
-  // uses. The camera pitch itself is derived from the barrel, never dialled directly.
-  let pendingPitch = 0;
+  // `lookPitch` is the gun-mode free-look offset the mouse Y walks; the camera pitch is
+  // `pitchBase + lookPitch` and never reads the barrel. `cursorAim` is the reticle position in
+  // host-local pixels, which only the unlocked fallback uses.
+  let lookPitch = 0;
   let firePressed = false;
   const feedItems = [];
   const damageItems = [];
@@ -1455,35 +1459,46 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       ? '移动鼠标瞄准 · 左键开火 · A/D 转车体 · Q/E 缩放 · V 镜头 · F 炮火支援 · M 静音'
       : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标调炮管高度';
   }
-  // Push the aim from the camera onto the world. Locked: both the heading (mouse X) and the
-  // elevation (mouse Y) are the player's, so nothing here may touch the gun — it only switches
-  // the simulated elevation into manual mode. Unlocked: the cursor ray sets heading, range and
-  // height, and the gunner solve is re-enabled.
+  // Push the aim from the camera onto the world. Both paths now mean the same thing: the ray
+  // under the crosshair picks the target point and the gunner solves the barrel for it, so the
+  // player points at the target instead of cranking the elevation by hand. Locked uses the
+  // centre ray built from `aimYaw` + the free-look pitch (not the live camera matrix: the camera
+  // yaw lags the gun by a few frames, and aiming from the lagging matrix made the reticle drift
+  // while turning). Unlocked uses the cursor ray.
   function applyAimFromCamera() {
     const player = sim.player;
     if (!player.alive) return;
     const rect = hostRect();
     if (!rect.width || !rect.height) return;
-    sim.autoElevation = !locked;
-    if (locked) return;
-    // While the chase camera is still easing in from the free camera, its centre ray points
-    // wherever the free camera happened to look — aiming from it spun the turret sideways on the
-    // first frames. Hold the straight-ahead aim until the entry tween is done.
+    sim.autoElevation = true;
+    // While the chase camera is still easing in from the free camera, hold the straight-ahead
+    // aim; otherwise the first frames spin the turret towards whatever the free camera faced.
     if (cameraEntry < 1) return;
-    const point = cursorAim || cursorCentre();
-    aimNdc.set((point.x / rect.width) * 2 - 1, -((point.y / rect.height) * 2 - 1));
-    raycaster.setFromCamera(aimNdc, runtime.camera);
-    const origin = raycaster.ray.origin, direction = raycaster.ray.direction;
+    let origin, direction;
+    if (locked) {
+      const pitch = cameraPitch + recoil * COMBAT.control.recoilKick;
+      const cos = Math.cos(pitch);
+      origin = runtime.camera.position;
+      direction = { x: Math.sin(player.aimYaw) * cos, y: Math.sin(pitch), z: Math.cos(player.aimYaw) * cos };
+    } else {
+      const point = cursorAim || cursorCentre();
+      aimNdc.set((point.x / rect.width) * 2 - 1, -((point.y / rect.height) * 2 - 1));
+      raycaster.setFromCamera(aimNdc, runtime.camera);
+      origin = raycaster.ray.origin; direction = raycaster.ray.direction;
+    }
     const hit = sim.aimPointAt(origin, direction);
-    const heading = Math.atan2(direction.x, direction.z);
+    const rayHeading = Math.atan2(direction.x, direction.z);
     const dx = hit.x - player.position.x, dz = hit.z - player.position.z;
-    const distance = Math.hypot(dx, dz);
+    // A point behind the hull would spin the turret 180° (the old cursor bug), so clamp the
+    // range instead of aiming backwards.
+    const forward = dx * Math.sin(rayHeading) + dz * Math.cos(rayHeading);
+    const distance = forward > 0 ? Math.hypot(dx, dz) : COMBAT.aim.min;
+    // Locked: the ray was built from `aimYaw`, so the gun keeps that bearing. Cursor: use the
+    // bearing from the HULL to the point under the cursor — the camera sits 18 m behind, and its
+    // ray bearing is several degrees off for a target to the side.
+    const heading = locked ? player.aimYaw : (forward > 0 ? Math.atan2(dx, dz) : rayHeading);
     const height = hit.hit ? clamp(hit.y, 0, 4) : COMBAT.aim.height;
-    // Cursor: use the exact bearing to the point under the reticle when it is in front of the
-    // hull, otherwise the ray heading. Deriving the bearing from a point behind the tank is the
-    // old "the turret spins 180°" bug.
-    const forward = dx * Math.sin(heading) + dz * Math.cos(heading);
-    sim.aimAlong(forward > 0 ? Math.atan2(dx, dz) : heading, distance, height);
+    sim.aimAlong(heading, distance, height);
   }
 
   const isLocked = () => forcedLock || (typeof document !== 'undefined' && document.pointerLockElement === host);
@@ -1528,9 +1543,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     // that axis, i.e. it turns the view LEFT. Hence the negation — without it the turret swings
     // opposite to the hand.
     sim.turnAim(-dx * COMBAT.camera.sensitivity);
-    // Mouse up (dy < 0) raises the barrel. The gain is normalised per weapon, so one full sweep
-    // of the elevation band always costs `elevationSweep` pixels of hand travel.
-    pendingPitch -= dy * elevationGain(sim.player.weapon);
+    // Mouse up (dy < 0) tilts the view up, which walks the centre ray further out; the gunner
+    // then solves the barrel for that range. The barrel itself is never hand-cranked any more.
+    lookPitch = clamp(lookPitch - dy * COMBAT.camera.lookSensitivity, COMBAT.camera.lookMin, COMBAT.camera.lookMax);
   };
   // Cursor fallback: without pointer lock (embedded pane, or a headless probe) the turret
   // chases the world point under the real cursor, the way the reference build falls back. The
@@ -2029,7 +2044,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     // the reticle off the top of the screen; gun mode keeps the WoT contract (trail the gun).
     const wantPitch = hullCamera
       ? hullPitch + cam.pitchBase + cam.hullPitchFollow * player.pitch
-      : (locked ? cameraPitchFor(player.pitch) : hullPitch);
+      : (locked ? cameraPitchFor(lookPitch) : hullPitch);
     if (!cameraReady) {
       // Start from wherever the player left the free camera, so entering the battle eases in
       // instead of snapping to a new angle.
@@ -2304,7 +2319,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       baseHealth: sim.base.health, baseMax: sim.base.maxHealth,
       baseDestroyed: !sim.base.alive,
       elapsed: sim.elapsed, strikeCooldown: sim.strikeCooldown,
-      elevation: sim.player.pitch, range: sim.rangeNow(), aimDistance: sim.player.aimDistance,
+      // "射程" is the distance to what the crosshair is on, not the flat-ground range of the
+      // current barrel angle: with the gunner solving the elevation, a tank 43 m away reads
+      // "43 m" even though the barrel is angled for 169 m of ground. Same number the shell is
+      // solved to, so the HUD and the reticle agree.
+      elevation: sim.player.pitch, range: sim.player.aimDistance, aimDistance: sim.player.aimDistance,
       turretYaw: sim.player.turretYaw, aimYaw: sim.player.aimYaw,
       zoom: COMBAT.camera.zoom[zoomIndex], locked, outcome: sim.outcome,
       facing: { ...facingDamage }, lastHit: lastHit ? { ...lastHit } : null,
@@ -2342,16 +2361,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   const system = {
     fixedUpdate(dt) {
-      // The mouse travel is consumed by the first fixed step of the frame; feeding the same
-      // delta to every substep would multiply the elevation by the catch-up count.
-      const pitchDelta = pendingPitch;
-      pendingPitch = 0;
       const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer,
         fire: fireHeld,
-        pitchDelta,
         // Edge flag: the sim buffers a tap for a fraction of a second instead of dropping it
         // when the reload timer has not quite finished.
         firePressed
