@@ -536,6 +536,39 @@ test('a point-blank shot hits instead of spawning past the target', async () => 
   assert.ok(sim.enemies[0].health < sim.enemies[0].maxHealth, 'the shell left from the muzzle and never hit a tank 6 m away');
 });
 
+test('a wall inside the barrel length stops the shell instead of being shot through', async () => {
+  // The muzzle sits 3.5 m in front of the hull, so a wall 2 m ahead is behind the spawn point.
+  // Without a ray from the turret ring to the muzzle the shell appears on the far side of it.
+  const run = await bareRun({
+    enemies: [enemyAt('far', [0, 0, 40], { triggerZ: 999 })],
+    cover: [{ id: 'nose', kind: 'wall', position: [0, 1.5, 2], size: [10, 3, 1], solid: true }]
+  });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.aimAt(0, 40);
+  settle(sim, 45, {});
+  const wall = sim.cover[0];
+  const before = wall.health;
+  assert.equal(sim.preview.kind, 'cover', 'the reticle did not stop at the wall in front of the barrel');
+  assert.ok(sim.preview.z < 3.2, 'the reticle sat past the wall (' + sim.preview.z.toFixed(1) + ' m)');
+  sim.fixedUpdate(1 / 60, { fire: true });
+  settle(sim, 60, {});
+  assert.ok(wall.health < before, 'the shell spawned past a wall 2 m ahead');
+  assert.equal(sim.enemies[0].health, sim.enemies[0].maxHealth, 'the shell went through the wall and hit the tank');
+});
+
+test('a tank sitting on the barrel is hit by the muzzle ray, not shot through', async () => {
+  // Enemies have no hull-to-hull collision, so one can end up overlapping the player. Its box
+  // contains the whole barrel, and the barrel ray is what makes the point-blank shot land.
+  const run = await bareRun({ enemies: [enemyAt('hug', [0, 0, 1.5], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  const enemy = sim.enemies[0];
+  sim.aimAt(0, 1.5);
+  settle(sim, 30, {});
+  sim.fixedUpdate(1 / 60, { fire: true });
+  settle(sim, 30, {});
+  assert.ok(enemy.health < enemy.maxHealth, 'a tank overlapping the muzzle was never hit');
+});
+
 test('an enemy behind a wall steers around it instead of grinding in place', async () => {
   const run = await bareRun({
     enemies: [enemyAt('blocked', [0, 0, 50], { triggerZ: 0 })],
@@ -577,4 +610,3 @@ test('player death outranks a simultaneous victory in the same tick', async () =
   sim.checkOutcome();
   assert.equal(sim.outcome, 'defeat', 'a base kill must not rescue a dead player');
 });
-

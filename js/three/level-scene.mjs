@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTankModel } from './tank-model.mjs';
 
 // Deterministic battlefield proxy for level 01. Everything is procedural: no external assets.
@@ -531,6 +532,85 @@ function rigPlayerTank(player) {
   return { turret, weapon, pivot, hasTurret: Boolean(turret) };
 }
 
+// ---------------------------------------------------------------- wrecks
+// A wreck never moves and never needs per-part picking, so the whole battlefield is flattened
+// into one mesh per material: 27 meshes per wreck (each one drawn twice, once for the shadow
+// map) was the single largest item in the combat draw budget — 409 draws after a victory on
+// 2026-12-13 against a 350 budget. Merging across wrecks keeps the count at one batch per
+// material no matter how many tanks burned.
+function wreckMaterialKey(material) {
+  return [
+    material.type,
+    material.color ? material.color.getHexString() : '',
+    material.emissive ? material.emissive.getHexString() : '',
+    material.emissiveIntensity ?? '',
+    material.roughness ?? '',
+    material.metalness ?? '',
+    material.flatShading ? 'flat' : 'smooth',
+    material.opacity ?? '',
+    material.side ?? '',
+    material.transparent ? 'transparent' : 'opaque'
+  ].join('|');
+}
+function addWrecks(group, wrecks) {
+  if (!wrecks.length) return [];
+  group.updateMatrixWorld(true);
+  const toGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const local = new THREE.Matrix4();
+  const buckets = new Map();
+  // `weapon.visible = false` is how a wreck loses its barrel; merging works on geometry, so an
+  // invisible part has to be filtered out explicitly or the barrel comes back.
+  const shown = (object, root) => {
+    for (let node = object; node && node !== root; node = node.parent) if (!node.visible) return false;
+    return true;
+  };
+  for (const wreck of wrecks) {
+    wreck.updateMatrixWorld(true);
+    wreck.traverse(object => {
+      if (!object.isMesh || object.isInstancedMesh) return;
+      if (!shown(object, wreck)) return;
+      const key = wreckMaterialKey(object.material);
+      let bucket = buckets.get(key);
+      if (!bucket) { bucket = { material: object.material, geometries: [] }; buckets.set(key, bucket); }
+      let geometry = object.geometry.clone();
+      if (geometry.index) geometry = geometry.toNonIndexed();
+      for (const name of Object.keys(geometry.attributes)) if (!['position', 'normal', 'uv'].includes(name)) geometry.deleteAttribute(name);
+      if (!geometry.attributes.normal) geometry.computeVertexNormals();
+      // `mergeGeometries` refuses a bucket whose attribute sets differ, and the wreck batches mix
+      // blueprints. A missing uv would silently drop that material's geometry.
+      if (!geometry.attributes.uv) geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
+      geometry.clearGroups();
+      geometry.applyMatrix4(local.multiplyMatrices(toGroup, object.matrixWorld));
+      bucket.geometries.push(geometry);
+    });
+  }
+  const batches = [];
+  const kept = new Set();
+  for (const bucket of buckets.values()) {
+    const geometry = mergeGeometries(bucket.geometries, false);
+    for (const source of bucket.geometries) source.dispose();
+    if (!geometry) { console.warn('wreck batch skipped: mismatched attributes for', bucket.material.type); continue; }
+    const mesh = new THREE.Mesh(geometry, bucket.material);
+    mesh.name = 'wreck-batch';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    kept.add(bucket.material);
+    batches.push(mesh);
+  }
+  // The per-tank meshes are replaced by the batches; release their geometry (and the duplicate
+  // materials) now instead of holding them until the whole level is torn down.
+  for (const wreck of wrecks) {
+    wreck.traverse(object => {
+      if (!object.isMesh) return;
+      object.geometry.dispose();
+      if (!kept.has(object.material)) object.material.dispose();
+    });
+    wreck.removeFromParent();
+  }
+  return batches;
+}
+
 function addTanks(group, run, focus, updates, smokeMap, { combat = false, playerPose = null } = {}) {
   const level = run.level;
   const templates = level.enemyTemplates || {};
@@ -551,6 +631,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
   if (!combat) ring(group, [spawn.x, 0, spawn.z], 3.4, '#b9d38f', .32);
   focus.set('player', { position: new THREE.Vector3(spawn.x, 1.6, spawn.z), radius: 5, label: '玩家坦克', view: { distance: 20, height: 5.2 } });
 
+  const wrecks = [];
   level.enemies.forEach((enemy, index) => {
     const defeated = run.defeatedEnemies.includes(enemy.id);
     const template = templates[enemy.templateId];
@@ -566,7 +647,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       wreck.rotation.z = .05;
       wreck.position.set(enemy.position[0], 0, enemy.position[2]);
       wreck.rotation.y = yaw;
-      group.add(wreck);
+      wrecks.push(wreck);
       if (!combat) ring(group, enemy.position, 4.2, '#6b3a2a', .35);
       updates.push(smokeColumn(group, [enemy.position[0], .4, enemy.position[2]], { count: 20, size: 2.8, map: smokeMap }));
       const label = labelSprite('已摧毁 · ' + (index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`), '#a9846a');
@@ -590,6 +671,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       focus.set(enemy.id, { position: new THREE.Vector3(enemy.position[0], 1.6, enemy.position[2]), radius: 5, label: roles[index], view: { distance: 17, height: 6.5 } });
     }
   });
+  units.wrecks = addWrecks(group, wrecks);
   focus.set('base', { position: new THREE.Vector3(level.base.position[0], 2.4, level.base.position[2]), radius: 20, label: '敌方基地', view: { distance: 64, height: 30 } });
   focus.set('overview', { position: new THREE.Vector3(0, 6, 116), radius: 140, label: '第一关全景', view: { distance: 205, height: 125, azimuth: -1.0 } });
   const baseLabel = labelSprite('敌方基地', '#e8d08a', '需摧毁');

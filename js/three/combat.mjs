@@ -188,6 +188,13 @@ function muzzleOf(unit, pitch = 0) {
     z: unit.position.z + Math.cos(angle) * reach
   };
 }
+// The turret ring: the point the barrel pivots around, at the height of the muzzle. The shell
+// starts at the muzzle 3.5 m further out, so anything standing between the two — a wall the
+// hull is nosed up against, a tank sitting on the barrel — is behind the spawn point unless it
+// is checked explicitly.
+function ringOf(unit, muzzle) {
+  return { x: unit.position.x, y: muzzle.y, z: unit.position.z };
+}
 function weaponFrom(stats) {
   return {
     kind: stats.kind, launchSpeed: stats.launchSpeed,
@@ -308,6 +315,18 @@ export class CombatSim {
     const player = this.player;
     if (!player.alive) { this.preview = null; return null; }
     const muzzle = muzzleOf(player, player.pitch);
+    const blocked = this.barrelObstruction(player, muzzle);
+    if (blocked) {
+      // The barrel is buried in something: the reticle has to sit on that thing, not on the
+      // point 100 m past it.
+      const result = {
+        x: blocked.position.x, y: blocked.position.y, z: blocked.position.z,
+        kind: blocked.kind, unit: blocked.unit || null, cover: blocked.cover || null
+      };
+      this.preview = result;
+      this.playerAim = { x: result.x, y: result.y, z: result.z, kind: result.kind };
+      return result;
+    }
     const result = traceShot(point => this.hitTest(point), {
       origin: muzzle, angle: player.yaw + player.turretYaw, pitch: player.pitch,
       speed: player.weapon.launchSpeed, weapon: player.weapon, team: player.team
@@ -321,6 +340,8 @@ export class CombatSim {
     const player = this.player;
     const weapon = player.weapon;
     const origin = muzzleOf(player, player.pitch);
+    const blocked = this.barrelObstruction(player, origin);
+    if (blocked) return [{ x: origin.x, y: origin.y, z: origin.z }, { ...blocked.position }];
     const speed = weapon.launchSpeed;
     const angle = player.yaw + player.turretYaw;
     const horizontal = Math.cos(player.pitch) * speed;
@@ -602,10 +623,39 @@ export class CombatSim {
       }
     }
   }
+  // First solid thing between the turret ring and the muzzle, or null. The barrel is 3.5 m
+  // long, so a hull nosed up against a wall leaves the muzzle on the far side of it; without
+  // this check the shell spawns past the wall and the wall is never hit. The same test covers
+  // a tank sitting on the barrel, which used to be shot straight through.
+  barrelObstruction(owner, muzzle) {
+    const ring = ringOf(owner, muzzle);
+    const dx = muzzle.x - ring.x, dz = muzzle.z - ring.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-4) return null;
+    const steps = Math.max(1, Math.ceil(length / .25));
+    for (let index = 1; index <= steps; index++) {
+      const t = index / steps;
+      const position = { x: ring.x + dx * t, y: ring.y, z: ring.z + dz * t };
+      const hit = this.hitTest({ position, team: owner.team });
+      if (hit) return { ...hit, position };
+    }
+    return null;
+  }
   spawnProjectile(owner, origin, angle, pitch) {
     const weapon = owner.weapon;
     const speed = weapon.launchSpeed;
     const horizontal = Math.cos(pitch) * speed;
+    this.events.push({ type: 'fired', owner: owner.id, position: { ...origin }, angle, pitch });
+    const blocked = this.barrelObstruction(owner, origin);
+    if (blocked) {
+      // The muzzle is inside something solid: the shell goes off there instead of appearing on
+      // the far side of it.
+      this.impact({
+        position: blocked.position, team: owner.team, owner: owner.id,
+        damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind
+      }, blocked);
+      return;
+    }
     this.projectiles.push({
       owner: owner.id, team: owner.team,
       position: { x: origin.x, y: origin.y, z: origin.z },
@@ -615,7 +665,6 @@ export class CombatSim {
       damage: owner.attack, blastRadius: weapon.blastRadius, kind: weapon.kind
     });
     if (this.projectiles.length > COMBAT.maxProjectiles) this.projectiles.shift();
-    this.events.push({ type: 'fired', owner: owner.id, position: { ...origin }, angle, pitch });
   }
   hitTest(shot) {
     const point = shot.position;

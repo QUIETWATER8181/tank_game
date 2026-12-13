@@ -49,6 +49,37 @@ test('destroyed enemies become wrecks with smoke and a destroyed base loses the 
   assert.doesNotThrow(() => scene.update(0.05));
 });
 
+test('wrecks are batched into one mesh per material instead of one per part', async () => {
+  const ready = await preparedRun();
+  const started = transitionRun(ready, { type: 'start' });
+  let one = started;
+  for (const enemy of ready.level.enemies.slice(0, 1)) one = transitionRun(one, { type: 'enemy-destroyed', id: enemy.id });
+  let all = started;
+  for (const enemy of ready.level.enemies) all = transitionRun(all, { type: 'enemy-destroyed', id: enemy.id });
+  const single = buildLevelScene(one);
+  const whole = buildLevelScene(all);
+  const batches = group => { const list = []; group.traverse(object => { if (object.name === 'wreck-batch') list.push(object); }); return list; };
+  const oneBatches = batches(single.group), allBatches = batches(whole.group);
+  assert.ok(oneBatches.length > 0, 'no wreck geometry was added to the scene');
+  // A wreck is 27 meshes per tank before batching, so the count must not grow with the number
+  // of destroyed tanks.
+  assert.equal(allBatches.length, oneBatches.length, 'batching did not merge wrecks across tanks');
+  assert.ok(allBatches.length <= 12, 'a wreck still costs one mesh per part (' + allBatches.length + ' batches)');
+  const box = new THREE.Box3();
+  for (const batch of allBatches) {
+    batch.geometry.computeBoundingBox();
+    box.union(batch.geometry.boundingBox.clone().applyMatrix4(batch.matrixWorld));
+  }
+  for (const enemy of ready.level.enemies) {
+    assert.ok(box.containsPoint(new THREE.Vector3(enemy.position[0], 1, enemy.position[2])), 'the wreck batch does not cover ' + enemy.id);
+  }
+  // A wreck has no barrel: the model hides the weapon group, and the merge must not bring the
+  // geometry back. Measured 6.8 m along the hull with the barrel hidden, 9.8 m without.
+  const wreckBox = new THREE.Box3();
+  for (const batch of oneBatches) { batch.geometry.computeBoundingBox(); wreckBox.union(batch.geometry.boundingBox.clone().applyMatrix4(batch.matrixWorld)); }
+  assert.ok(wreckBox.max.z - wreckBox.min.z < 8, 'the wreck batch still carries the hidden barrel (' + (wreckBox.max.z - wreckBox.min.z).toFixed(1) + ' m long)');
+});
+
 test('level scene resources are released together', async () => {
   const run = await preparedRun();
   const scene = buildLevelScene(run);
