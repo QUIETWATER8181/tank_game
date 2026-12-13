@@ -925,10 +925,12 @@ export class CombatSim {
   }
   impact(shot, hit) {
     const point = { x: shot.position.x, y: Math.max(shot.position.y, 0), z: shot.position.z };
-    // Mortar rounds do not detonate on contact: the round is down, the landing point is
-    // telegraphed, and the blast follows `impactDelay` seconds later. Everything else keeps
-    // the immediate path.
-    if (shot.impactDelay > 0) {
+    // Telegraphing is a courtesy to the PLAYER, so it only applies to incoming (enemy) rounds:
+    // the round lands, the ring shows where, and the blast follows `impactDelay` later so the
+    // player can drive out. The player's own mortar detonates on contact — waiting 2.5 s for
+    // your own hit read as "伤害有延迟" in the 2026-12-13 playtest (and no enemy carries a
+    // mortar, so the delay only ever cost the player).
+    if (shot.impactDelay > 0 && shot.team === 'enemy') {
       this.pendingImpacts.push({
         timer: shot.impactDelay, point, team: shot.team, owner: shot.owner,
         damage: shot.damage, blastRadius: shot.blastRadius, kind: shot.kind, hit

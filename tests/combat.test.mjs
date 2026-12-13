@@ -698,25 +698,47 @@ test('a destroyed weapon cannot fire, and a repair crate patches broken sections
   assert.equal(sim.shots, 1, 'the repaired gun did not fire');
 });
 
-test('a mortar round telegraphed its landing point before the delayed blast', async () => {
+test('the player mortar detonates on contact instead of waiting out a delayed blast', async () => {
   const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999 })], type: 'artillery' });
   const sim = new CombatSim({ run, random: () => .5 });
   aimAndSettle(sim, 100);
   sim.fixedUpdate(1 / 60, { fire: true });
+  const before = sim.enemies[0].health;
+  let impact = null;
+  for (let index = 0; index < 900 && !impact; index++) {
+    sim.fixedUpdate(1 / 60, {});
+    impact = sim.takeEvents().find(event => event.type === 'impact') || null;
+  }
+  assert.ok(impact, 'the player mortar never impacted');
+  // Same tick as the impact: no pending queue, damage already applied. A 2.5 s wait on your own
+  // hit read as "伤害有延迟" in the 2026-12-13 playtest.
+  assert.equal(sim.pendingImpacts.length, 0, 'the player mortar still queued a delayed blast');
+  assert.ok(sim.enemies[0].health < before, 'the player mortar did not damage on contact');
+});
+
+test('an enemy mortar round still telegraphs its landing point before the delayed blast', async () => {
+  const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 60], { triggerZ: 999 })] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.enemies[0].reload = 999;
+  // A mortar round already over the player: straight down, so the landing point is the hull.
+  sim.projectiles.push({
+    id: 999, owner: 'far', team: 'enemy',
+    position: { x: 0, y: 2.35, z: 0 }, velocity: { x: 0, y: 0, z: 0 },
+    gravity: 9.8, speed: 0, life: 10, damage: 30, blastRadius: 7, kind: 'mortar', impactDelay: 2.5
+  });
   let warning = null;
-  for (let index = 0; index < 900 && !warning; index++) {
+  for (let index = 0; index < 180 && !warning; index++) {
     sim.fixedUpdate(1 / 60, {});
     warning = sim.takeEvents().find(event => event.type === 'impact-warning') || null;
   }
-  assert.ok(warning, 'the mortar round never telegraphed its landing point');
+  assert.ok(warning, 'the enemy mortar never telegraphed its landing point');
   assert.ok(Math.abs(warning.delay - 2.5) < 1e-6, 'impact delay ' + warning.delay);
   assert.equal(sim.pendingImpacts.length, 1, 'the round did not wait for the delay');
-  const enemy = sim.enemies[0];
-  const before = enemy.health;
+  const before = sim.player.health;
   settle(sim, 120, {});
-  assert.equal(enemy.health, before, 'the mortar detonated before the delay elapsed');
+  assert.equal(sim.player.health, before, 'the enemy mortar detonated before the delay elapsed');
   settle(sim, 60, {});
-  assert.ok(enemy.health < before || sim.pendingImpacts.length === 0, 'the delayed mortar never detonated');
+  assert.ok(sim.player.health < before, 'the delayed enemy blast never landed');
   assert.equal(sim.pendingImpacts.length, 0, 'the pending impact was not cleared');
 });
 

@@ -38,7 +38,7 @@ export const PARTS = Object.freeze({
 export const PROJECTILES = Object.freeze({
   shell: { launchSpeed: 160, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.15, .32] },
   bomb: { launchSpeed: 42, gravity: 9.8, blastRadius: 3, lifetime: 6, impactDelay: null, elevation: [-.06, .55] },
-  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 5, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
+  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 7, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
 });
 export const STAT_DEFINITIONS = Object.freeze({
   maxHealth: '生命值', moveSpeed: '米/秒', fireRate: '次/秒', attack: '伤害/发',
