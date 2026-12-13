@@ -143,6 +143,20 @@ export function solveLaunchPitch(distance, speed, gravity = 9.8, height = 0) {
   if (discriminant < 0) return Math.PI / 4; // out of range: best effort, caller clamps
   return Math.atan2(v2 - Math.sqrt(discriminant), gravity * d);
 }
+// The other half of the mortar solution: with the tube pinned at a high elevation, the CHARGE
+// (muzzle speed) is what sets the range — `v² = g·d² / (2cos²θ·(d·tanθ − h))`. This is how a
+// real mortar works, and it is what makes the high arc possible: solving for speed at 45° gives
+// a shell that climbs over a 3 m wall 10 m away and comes down almost vertically, instead of
+// the shallow low-angle lob a fixed-speed solve produces. Returns `null` when the geometry has
+// no solution (target above the apex line) so callers can fall back to the maximum charge.
+export function solveLaunchSpeed(distance, pitch, height = 0, gravity = 9.8) {
+  const d = Math.max(0, Number(distance) || 0);
+  if (d < 1e-4) return 0;
+  const cos = Math.cos(pitch);
+  const drop = 2 * cos * cos * (d * Math.tan(pitch) - (Number(height) || 0));
+  if (!(drop > 1e-6)) return null;
+  return Math.sqrt(gravity * d * d / drop);
+}
 // Where a shot from height at pitch hits flat ground, and how long it takes. This is the
 // number the HUD shows as range and the number the barrage uses as its target.
 export function groundRange(speed, pitch, height, gravity = 9.8) {
@@ -179,6 +193,12 @@ export function elevationGain(weapon) {
 export function solveShot(weapon, origin, point) {
   const distance = Math.hypot(point.x - origin.x, point.z - origin.z);
   const height = point.y - origin.y;
+  if (weapon.fixedElevation) {
+    // High-arc weapon: the tube stays at its fixed elevation and the charge is solved instead.
+    const pitch = clamp(weapon.fixedElevation, -.2, 1.2);
+    const charge = solveLaunchSpeed(distance, pitch, height, weapon.gravity);
+    return { speed: charge === null ? weapon.launchSpeed : clamp(charge, 8, weapon.launchSpeed), pitch };
+  }
   return { speed: weapon.launchSpeed, pitch: clamp(solveLaunchPitch(distance, weapon.launchSpeed, weapon.gravity, height), -.2, 1.2) };
 }
 // Distance from a point to an axis-aligned footprint in the XZ plane.
@@ -247,6 +267,8 @@ function weaponFrom(stats) {
     // Mortars are the only weapon with a design impact delay (catalog.mjs). It is applied
     // between the shell touching down and the blast, so the landing point is telegraphed.
     impactDelay: Number.isFinite(stats.impactDelay) ? stats.impactDelay : null,
+    // High-arc weapons (mortars) pin the tube and solve the charge instead of the angle.
+    fixedElevation: Number.isFinite(stats.fixedElevation) ? stats.fixedElevation : null,
     elevation: Array.isArray(stats.elevation) ? stats.elevation : [COMBAT.elevation.min, .32]
   };
 }
@@ -303,6 +325,7 @@ export class CombatSim {
       id: 'player', levelId: null, team: 'player', kind: 'tank',
       position: { x: run.level.playerSpawn[0], y: 0, z: run.level.playerSpawn[2] },
       yaw: 0, yawRate: 0, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, aimHeight: COMBAT.aim.height, pitch: 0, pitchTarget: 0, fireBuffer: 0,
+      charge: stats.launchSpeed,
       health: stats.maxHealth, maxHealth: stats.maxHealth, defense: stats.defense,
       attack: stats.attack, fireRate: stats.fireRate, moveSpeed: stats.moveSpeed, turnSpeed: stats.turnSpeed,
       turretSpeed: stats.turretSpeed ?? null, weapon: weaponFrom(stats),
@@ -316,6 +339,7 @@ export class CombatSim {
         id: enemy.id, levelId: enemy.id, team: 'enemy', kind: 'tank',
         position: { x: enemy.position[0], y: 0, z: enemy.position[2] },
         yaw: Math.PI, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, pitch: 0, pitchTarget: 0,
+        charge: enemyStats.launchSpeed,
         health: enemyStats.maxHealth, maxHealth: enemyStats.maxHealth, defense: enemyStats.defense,
         attack: enemyStats.attack, fireRate: enemyStats.fireRate, moveSpeed: enemyStats.moveSpeed,
         turnSpeed: enemyStats.turnSpeed * COMBAT.enemy.turnScale, turretSpeed: null, weapon: weaponFrom(enemyStats),
@@ -413,7 +437,8 @@ export class CombatSim {
   rangeNow() {
     const player = this.player;
     const muzzle = muzzleOf(player, player.pitch);
-    return groundRange(player.weapon.launchSpeed, player.pitch, muzzle.y, player.weapon.gravity).distance;
+    const speed = Number.isFinite(player.charge) ? player.charge : player.weapon.launchSpeed;
+    return groundRange(speed, player.pitch, muzzle.y, player.weapon.gravity).distance;
   }
   refreshAim() {
     const player = this.player;
@@ -433,7 +458,8 @@ export class CombatSim {
     }
     const result = traceShot(point => this.hitTest(point), {
       origin: muzzle, angle: player.yaw + player.turretYaw, pitch: player.pitch,
-      speed: player.weapon.launchSpeed, weapon: player.weapon, team: player.team
+      speed: Number.isFinite(player.charge) ? player.charge : player.weapon.launchSpeed,
+      weapon: player.weapon, team: player.team
     });
     this.preview = result;
     this.playerAim = { x: result.x, y: result.y, z: result.z, kind: result.kind };
@@ -520,21 +546,38 @@ export class CombatSim {
       distance, hit: nearest !== null
     };
   }
-  // Elevation that lands the shell on flat ground `aimDistance` away. Two iterations because
-  // the muzzle rises with the elevation it is solving for.
-  solveAimPitch() {
+  // Gunner solution for the aim point: `{ pitch, speed }`. Two families:
+  // - flat guns solve the elevation for a fixed muzzle velocity;
+  // - high-arc weapons (mortars) pin the tube at `fixedElevation` and solve the CHARGE, which is
+  //   what lets the shell climb over cover and come down steeply. Both iterate twice because the
+  //   muzzle rises with the elevation it is solving for.
+  solveAim() {
     const player = this.player;
     const limits = player.weapon?.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
-    if (!player.weapon) return 0;
+    if (!player.weapon) return { pitch: 0, speed: 0 };
+    const weapon = player.weapon;
     // The reticle is measured from the hull centre; the ballistics run from the muzzle 3.5 m
     // further out, so the solve works on the remaining distance.
     const reach = Math.max(1, player.aimDistance - 3.5);
     let pitch = clamp(player.pitchTarget, limits[0], limits[1]);
+    if (weapon.fixedElevation) {
+      pitch = clamp(weapon.fixedElevation, limits[0], limits[1]);
+      let speed = weapon.launchSpeed;
+      for (let pass = 0; pass < 2; pass++) {
+        const muzzle = muzzleOf(player, pitch);
+        const charge = solveLaunchSpeed(reach, pitch, player.aimHeight - muzzle.y, weapon.gravity);
+        speed = charge === null ? weapon.launchSpeed : clamp(charge, 8, weapon.launchSpeed);
+      }
+      return { pitch, speed };
+    }
     for (let pass = 0; pass < 2; pass++) {
       const muzzle = muzzleOf(player, pitch);
-      pitch = clamp(solveLaunchPitch(reach, player.weapon.launchSpeed, player.weapon.gravity, player.aimHeight - muzzle.y), limits[0], limits[1]);
+      pitch = clamp(solveLaunchPitch(reach, weapon.launchSpeed, weapon.gravity, player.aimHeight - muzzle.y), limits[0], limits[1]);
     }
-    return pitch;
+    return { pitch, speed: weapon.launchSpeed };
+  }
+  solveAimPitch() {
+    return this.solveAim().pitch;
   }
   moveUnit(unit, dx, dz) {
     let x = clamp(unit.position.x + dx, -this.limits.x, this.limits.x);
@@ -643,10 +686,14 @@ export class CombatSim {
     // unlocked fallback (embedded pane / probes) where there is no relative mouse motion, so the
     // gunner solve lands the shell on the cursor's ground point instead.
     const limits = player.weapon.elevation || [COMBAT.elevation.min, COMBAT.elevation.max];
-    if (this.autoElevation) player.pitchTarget = this.solveAimPitch();
-    else {
+    if (this.autoElevation) {
+      const aim = this.solveAim();
+      player.pitchTarget = aim.pitch;
+      player.charge = aim.speed;
+    } else {
       if (input.pitchDelta) player.pitchTarget = clamp(player.pitchTarget + input.pitchDelta, limits[0], limits[1]);
       player.pitchTarget = clamp(player.pitchTarget, limits[0], limits[1]);
+      player.charge = player.weapon.launchSpeed;
     }
     player.pitch = damp(player.pitch, player.pitchTarget, 14, dt);
     player.reload = Math.max(0, player.reload - dt);
@@ -656,7 +703,7 @@ export class CombatSim {
     if (player.fireBuffer > 0) player.fireBuffer = Math.max(0, player.fireBuffer - dt);
     if ((input.fire || player.fireBuffer > 0) && player.reload <= 0 && this.canFire(player)) {
       // Fire along the barrel as it is actually drawn, turret included.
-      this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw + player.turretYaw, player.pitch);
+      this.spawnProjectile(player, muzzleOf(player, player.pitch), player.yaw + player.turretYaw, player.pitch, player.charge);
       player.reload = 1 / Math.max(player.fireRate, .2);
       player.fireBuffer = 0;
       this.shots++;
@@ -830,7 +877,11 @@ export class CombatSim {
         // Enemies aim at the hull centre with a little human error; without it a stationary
         // player is hit by every single shell and the four-enemy level is unwinnable.
         const jitter = () => this.random() - .5;
-        this.spawnProjectile(enemy, muzzle, enemy.yaw + jitter() * .28, clamp(solution.pitch + jitter() * .03, -.2, 1.2));
+        // A high-arc tube cannot be re-aimed cheaply, so its error goes into the charge instead
+        // of the angle (the level has no enemy mortar yet; this keeps the path honest).
+        const pitch = enemy.weapon.fixedElevation ? solution.pitch : clamp(solution.pitch + jitter() * .03, -.2, 1.2);
+        const speed = enemy.weapon.fixedElevation ? solution.speed * (1 + jitter() * .06) : solution.speed;
+        this.spawnProjectile(enemy, muzzle, enemy.yaw + jitter() * .28, pitch, speed);
         enemy.reload = 1 / Math.max(enemy.fireRate, .2) + .35 + this.random() * .5;
       }
     }
@@ -853,9 +904,11 @@ export class CombatSim {
     }
     return null;
   }
-  spawnProjectile(owner, origin, angle, pitch) {
+  spawnProjectile(owner, origin, angle, pitch, speedOverride) {
     const weapon = owner.weapon;
-    const speed = weapon.launchSpeed;
+    // `speedOverride` is the solved charge for high-arc weapons; flat guns always pass the fixed
+    // muzzle velocity. The barrel-obstruction path below does not need it.
+    const speed = Number.isFinite(speedOverride) ? speedOverride : weapon.launchSpeed;
     const horizontal = Math.cos(pitch) * speed;
     this.events.push({ type: 'fired', owner: owner.id, position: { ...origin }, angle, pitch });
     const blocked = this.barrelObstruction(owner, origin);
@@ -2326,6 +2379,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       // "43 m" even though the barrel is angled for 169 m of ground. Same number the shell is
       // solved to, so the HUD and the reticle agree.
       elevation: sim.player.pitch, range: sim.player.aimDistance, aimDistance: sim.player.aimDistance,
+      // High-arc weapons pin the elevation and vary the charge; the HUD shows the charge so the
+      // mechanic is legible (a constant 45.8° with no number would look broken).
+      charge: Number.isFinite(sim.player.charge) ? Math.round(sim.player.charge) : null,
+      highArc: Boolean(sim.player.weapon?.fixedElevation),
       turretYaw: sim.player.turretYaw, aimYaw: sim.player.aimYaw,
       zoom: COMBAT.camera.zoom[zoomIndex], locked, outcome: sim.outcome,
       facing: { ...facingDamage }, lastHit: lastHit ? { ...lastHit } : null,
@@ -2344,7 +2401,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ui.reload) ui.reload.style.width = String(Math.max(0, Math.min(1, 1 - state.reload / state.reloadMax)) * 100) + '%';
     if (ui.objective) ui.objective.innerHTML = '剩余敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
     if (ui.timer) ui.timer.textContent = String(Math.floor(state.elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(state.elapsed % 60)).padStart(2, '0');
-    if (ui.gun) ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m · 视距 ' + Math.round(state.zoom) + ' m';
+    if (ui.gun) {
+      const charge = state.highArc && state.charge ? ' · 装药 ' + state.charge + ' m/s' : '';
+      ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m' + charge + ' · 视距 ' + Math.round(state.zoom) + ' m';
+    }
     if (ui.skill) {
       const ready = state.strikeCooldown <= 0;
       ui.skill.classList.toggle('ready', ready);

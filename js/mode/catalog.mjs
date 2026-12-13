@@ -33,12 +33,17 @@ export const PARTS = Object.freeze({
 //   ranging. The -0.15 rad (-8.6 deg) depression puts the closest landing point ~14 m from the
 //   hull: enemies hold at 14-26 m (COMBAT.enemy.holdNear/holdFar).
 // - bomb: 42 m/s, short lob.
-// - mortar: 48 m/s, can go all the way to 63 deg for a proper high arc.
+// - mortar: 48 m/s is the MAXIMUM charge, not a fixed speed. `fixedElevation 0.8 rad (~46°)`
+//   pins the tube and the gunner solves the charge for the range (solveLaunchSpeed), which is
+//   how a mortar actually works and what gives it its advantage: the shell climbs over a 3 m
+//   wall 10 m away and drops steeply on the far side, instead of the shallow low-angle lob a
+//   fixed-speed solve produces. Cost: a long flight (≈4 s at 100 m), so it is an area weapon
+//   for stationary / dug-in targets, not a chase weapon.
 // `elevation` is [min, max] in radians, measured from horizontal.
 export const PROJECTILES = Object.freeze({
   shell: { launchSpeed: 160, gravity: 9.8, blastRadius: .15, lifetime: 6, impactDelay: null, elevation: [-.15, .32] },
   bomb: { launchSpeed: 42, gravity: 9.8, blastRadius: 3, lifetime: 6, impactDelay: null, elevation: [-.06, .55] },
-  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 7, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1] }
+  mortar: { launchSpeed: 48, gravity: 9.8, blastRadius: 7, lifetime: 10, impactDelay: 2.5, elevation: [-.06, 1.1], fixedElevation: .8 }
 });
 export const STAT_DEFINITIONS = Object.freeze({
   maxHealth: '生命值', moveSpeed: '米/秒', fireRate: '次/秒', attack: '伤害/发',

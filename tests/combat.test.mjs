@@ -699,7 +699,9 @@ test('a destroyed weapon cannot fire, and a repair crate patches broken sections
 });
 
 test('the player mortar detonates on contact instead of waiting out a delayed blast', async () => {
-  const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999 })], type: 'artillery' });
+  // `guard` keeps the target parked: a high-arc round spends ~5 s in the air and a moving hull
+  // would simply drive out from under it (that is the weapon's known trade-off, not this test).
+  const run = await bareRun({ enemies: [enemyAt('far', [0, 0, 100], { triggerZ: 999, behavior: 'guard' })], type: 'artillery' });
   const sim = new CombatSim({ run, random: () => .5 });
   aimAndSettle(sim, 100);
   sim.fixedUpdate(1 / 60, { fire: true });
