@@ -53,7 +53,10 @@ export const COMBAT = Object.freeze({
     // within `coverRange`, hides behind it while reloading and pulls out to the side to shoot.
     // Two or more engaged tanks split into opposite wings instead of driving into one another.
     coverRange: 26, coverThink: 1.6, coverHideReload: .65, coverReach: 1.6,
-    flankMin: 2, flankOffset: 15
+    flankMin: 2, flankOffset: 15,
+    // The player's hull was slowed for feel (ARCADE.turn 4.2 -> 2.4); the AI keeps its old
+    // traverse so the cover/flank choreography is unchanged (0.911 * 1.75 ~= 1.59 rad/s).
+    turnScale: 1.75
   }),
   // Kept for the weapon clamp and for tests: per-weapon limits live in PROJECTILES.
   elevation: Object.freeze({ speed: .3, step: .01, min: -.06, max: 1.2 }),
@@ -85,7 +88,11 @@ export const COMBAT = Object.freeze({
     pitchOffset: -.03, pitchFollow: .7,
     // 0.0012 rad/px ≈ one screen width (1400 px) = 96°, i.e. roughly 1:1 with the 55° vertical
     // / ~85° horizontal frame. The previous 0.0024 was twice that and read as twitchy.
-    sensitivity: .0012, shakeDecay: 7
+    sensitivity: .0012, shakeDecay: 7,
+    // Hull camera (`V`): the chase camera rides the hull heading with a soft lag, so driving
+    // reads like a vehicle. The gun stays world-locked, which means the reticle drifts off
+    // centre — that is the decoupled-turret trade, and why this is opt-in, not the default.
+    hullYawLambda: 7, hullPitchFollow: .25
   }),
   // Aiming and camera contract (2026-12-01). The camera rides the gun heading: mouse X turns
   // the gun in world space, A/D turns only the hull — the turret counter-rotates at its own
@@ -103,11 +110,11 @@ export const COMBAT = Object.freeze({
     // Hull turn weight (2026-12-13): the yaw rate eases in and out instead of snapping to
     // `turnSpeed` on the first tick, so a heavy tank reads as heavy.
     yawAccel: 9,
-    // Steering assist: A/D turns the hull, but a player who is only driving (no mouse travel,
-    // not firing) expects the view to come with it. After this long without aiming, the gun
-    // follows the hull, so the camera turns with the tank; any mouse movement or shot takes
-    // the aim back instantly and the gun stays world-locked again.
-    steerAssistDelay: .28,
+    // A tracked vehicle bleeds speed while it turns; full-lock costs `turnLoss` per second.
+    turnLoss: .22,
+    // Arcade engine model. The reference tank games ramp to top speed over seconds, not over
+    // a few frames: accel 1.8 reaches 95% in ~1.7 s, braking is quicker, coasting is slow.
+    accelRate: 1.8, brakeRate: 2.8, coastRate: .9,
     // Camera pitch kick per shot; decays with `recoil` in the render loop.
     recoilKick: .05
   })
@@ -145,10 +152,6 @@ export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambd
 // Steering assist as a pure function so the rule is testable: while the player is not aiming
 // (no mouse travel for `delay` seconds and not firing), a hull turn carries the gun heading
 // with it. Aiming wins — the gun stays on its world bearing the moment the mouse moves.
-export function assistedAimYaw(aimYaw, hullDelta, { idle = 0, delay = COMBAT.control.steerAssistDelay, aiming = false } = {}) {
-  if (aiming || !Number.isFinite(hullDelta) || idle < delay) return aimYaw;
-  return wrap(aimYaw + hullDelta);
-}
 // Camera pitch for a given barrel elevation: the camera trails the gun by `pitchFollow` and
 // adds a fixed look-down offset, so raising the barrel moves the impact point up the screen by
 // the remaining share instead of mirroring the barrel 1:1. Exported so the mapping is testable
@@ -307,7 +310,7 @@ export class CombatSim {
         yaw: Math.PI, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, pitch: 0, pitchTarget: 0,
         health: enemyStats.maxHealth, maxHealth: enemyStats.maxHealth, defense: enemyStats.defense,
         attack: enemyStats.attack, fireRate: enemyStats.fireRate, moveSpeed: enemyStats.moveSpeed,
-        turnSpeed: enemyStats.turnSpeed, turretSpeed: null, weapon: weaponFrom(enemyStats),
+        turnSpeed: enemyStats.turnSpeed * COMBAT.enemy.turnScale, turretSpeed: null, weapon: weaponFrom(enemyStats),
         parts: makePartState(enemyStats.maxHealth),
         // A tank that opens fire the instant it is spotted gives the player no time to react
         // now that engagement is sight-based rather than a scripted line.
@@ -597,9 +600,13 @@ export class CombatSim {
     // A thrown track cuts the reachable speed and most of the turn rate; it does not stop the
     // tank dead, so the player can still limp out of a barrage.
     const factor = this.zoneFactorAt(player.position.x, player.position.z) * this.mobilityFactor(player);
-    // Arcade driving: reach top speed quickly, stop quickly, and keep most of the turn
-    // rate at a standstill so the hull does not feel like a barge.
-    player.speed = damp(player.speed, throttle * player.moveSpeed * factor, throttle ? 4.4 : 5.2, dt);
+    // Arcade engine: a tank reaches its top speed over seconds, brakes harder than it
+    // accelerates, and coasts when the throttle is released. The old lambda 4.4/5.2 made
+    // 0-40 km/h and a full stop happen in about half a second, which is what read as "toy".
+    const targetSpeed = throttle * player.moveSpeed * factor;
+    const reversing = player.speed !== 0 && Math.sign(throttle) !== Math.sign(player.speed);
+    const rate = throttle === 0 ? COMBAT.control.coastRate : reversing ? COMBAT.control.brakeRate : COMBAT.control.accelRate;
+    player.speed = damp(player.speed, targetSpeed, rate, dt);
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
     // The hull is turned by A/D and by nothing else. `aimYaw` stays in world space, so the
@@ -610,6 +617,9 @@ export class CombatSim {
       * this.turnFactor(player) * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
     player.yawRate = damp(player.yawRate || 0, turnRate, COMBAT.control.yawAccel, dt);
     player.yaw = wrap(player.yaw + player.yawRate * dt);
+    // Turning costs speed: a tracked vehicle drags both tracks through a corner.
+    const turnRatio = Math.min(1, Math.abs(player.yawRate) / Math.max(.01, player.turnSpeed));
+    if (turnRatio > 0) player.speed *= 1 - COMBAT.control.turnLoss * turnRatio * dt;
     this.moveUnit(player, Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt);
     // The turret chases the world heading at its own traverse speed; a hull without a turret
     // keeps the gun welded forward.
@@ -1282,11 +1292,15 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   // Chase camera state. `cameraYaw` rides the gun heading while the pointer is locked and falls
   // back to the hull heading when it is not.
-  let cameraYaw = sim.player.aimYaw, cameraEntry = 0, cameraReady = false;
+  let cameraYaw = sim.player.yaw, cameraEntry = 0, cameraReady = false;
   let zoomIndex = COMBAT.camera.zoomDefault, shake = 0, locked = false;
+  // `gun` (default, WoT-style: the camera rides the gun heading) or `hull` (arcade: the camera
+  // rides the hull so driving turns the view; the turret stays world-locked and the reticle
+  // moves off centre). V switches; there is no hidden idle heuristic.
+  let cameraMode = 'gun';
   // Recoil is a visual-only kick: the shell still leaves along the simulated barrel, so a
   // shot never changes where the next one goes.
-  let recoil = 0, aimIdle = 0, reloadWas = 0;
+  let recoil = 0, reloadWas = 0;
   // Headless Chrome never grants pointer lock, so the probes can force the locked branch on.
   // It is diagnostic only: nothing in normal play sets it.
   let forcedLock = false;
@@ -1316,7 +1330,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   function updateHint() {
     if (!ui.hint) return;
     ui.hint.textContent = locked
-      ? '移动鼠标瞄准 · 上下抬压炮管 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援 · M 静音'
+      ? '移动鼠标瞄准 · 左键开火 · A/D 转车体 · Q/E 缩放 · V 镜头 · F 炮火支援 · M 静音'
       : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标调炮管高度';
   }
   // Push the aim from the camera onto the world. Locked: both the heading (mouse X) and the
@@ -1363,7 +1377,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const onPointerDown = event => {
     if (event.button !== 0) return;
     sfx.unlock();
-    aimIdle = 0;
     if (!locked && host.requestPointerLock) {
       // Pointer lock needs a real user gesture; a rejected promise must not surface as an
       // unhandled error in the console (the probe and some embeds call this headless).
@@ -1386,8 +1399,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ignoreNextMove) { ignoreNextMove = false; return; }
     const dx = clampDelta(event.movementX), dy = clampDelta(event.movementY);
     if (!dx && !dy) return;
-    // Any mouse travel means "I am aiming now": the steering assist stands down.
-    aimIdle = 0;
     // The mouse owns the gun heading and the barrel elevation; A/D never touches either.
     //
     // Mouse right must turn the view right. The chase camera is `lookAt` a point ahead, so its
@@ -1444,6 +1455,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (event.code === 'KeyQ') { stepZoom(1); event.preventDefault(); }
     if (event.code === 'KeyE') { stepZoom(-1); event.preventDefault(); }
     if (event.code === 'KeyC') { sim.recenter(); event.preventDefault(); }
+    if (event.code === 'KeyV') {
+      cameraMode = cameraMode === 'gun' ? 'hull' : 'gun';
+      feed(cameraMode === 'hull' ? '镜头：跟车体（准星会偏离画面中心）' : '镜头：跟炮口', 'warn');
+      event.preventDefault();
+    }
     if (event.code === 'KeyM') {
       const muted = sfx.toggleMuted();
       feed(muted ? '音效已静音（M 恢复）' : '音效已开启', 'warn');
@@ -1828,10 +1844,14 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     // While locked the camera rides the gun heading and trails the barrel elevation, so the
     // impact point stays on screen while raising the gun does not spin the view 1:1. Without the
     // lock it parks behind the hull and the cursor picks the target.
-    const anchorYaw = locked ? player.aimYaw : player.yaw;
-    const gunPitch = cameraPitchFor(player.pitch);
+    const hullCamera = cameraMode === 'hull';
+    const anchorYaw = hullCamera ? player.yaw : (locked ? player.aimYaw : player.yaw);
     const hullPitch = -Math.atan2(height, distance + COMBAT.aim.fallback);
-    const wantPitch = locked ? gunPitch : hullPitch;
+    // Hull mode follows the hull with a small share of the barrel so a long shot does not push
+    // the reticle off the top of the screen; gun mode keeps the WoT contract (trail the gun).
+    const wantPitch = hullCamera
+      ? hullPitch + cam.hullPitchFollow * player.pitch
+      : (locked ? cameraPitchFor(player.pitch) : hullPitch);
     if (!cameraReady) {
       // Start from wherever the player left the free camera, so entering the battle eases in
       // instead of snapping to a new angle.
@@ -1844,7 +1864,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     cameraEntry = Math.min(1, cameraEntry + delta / cam.entryTime);
     const ease = cameraEntry * cameraEntry * (3 - 2 * cameraEntry);
-    cameraYaw = followYaw(cameraYaw, anchorYaw, delta, { lambda: cam.yawLambda * (.35 + .65 * ease) });
+    cameraYaw = followYaw(cameraYaw, anchorYaw, delta, { lambda: (hullCamera ? cam.hullYawLambda : cam.yawLambda) * (.35 + .65 * ease) });
     cameraPitch = damp(cameraPitch, wantPitch, cam.pitchLambda, delta);
     // Recoil is a view kick only; the next shell still leaves along the simulated barrel.
     const viewPitch = cameraPitch + recoil * COMBAT.control.recoilKick;
@@ -2146,8 +2166,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       const pitchDelta = pendingPitch;
       pendingPitch = 0;
       const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
-      const aiming = fireHeld || firePressed;
-      const yawBefore = sim.player.yaw;
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         steer,
@@ -2158,10 +2176,6 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
         firePressed
       });
       firePressed = false;
-      // Steering assist: while the player is only driving, the gun follows the hull so the
-      // view turns with the tank. Firing or moving the mouse keeps the gun world-locked.
-      aimIdle = aiming ? 0 : aimIdle + dt;
-      if (locked && steer) sim.turnAim(assistedAimYaw(sim.player.aimYaw, wrap(sim.player.yaw - yawBefore), { idle: aimIdle, aiming }));
       if (strikePressed) {
         strikePressed = false;
         if (!sim.callStrike()) { feed('炮火支援装填中', 'warn'); radio.say(RADIO_LINES.cooldown); }
@@ -2174,6 +2188,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       if (disposed) return;
       recoil = Math.max(0, recoil - delta * 4.5);
       if (muzzleLight.intensity > 0) muzzleLight.intensity = Math.max(0, muzzleLight.intensity - delta * 16);
+      // Engine / track loop: speed is audible even when the camera is looking at the target.
+      if (sim.player.alive) sfx.engine(Math.abs(sim.player.speed) / Math.max(1, sim.player.moveSpeed), (keys.has('KeyW') ? 1 : 0) + (keys.has('KeyS') ? .7 : 0));
       // Reload cue: the bar filling is easy to miss in a firefight, the click is not.
       if (sim.player.alive && reloadWas > 0 && sim.player.reload <= 0) sfx.ready();
       reloadWas = sim.player.reload;
@@ -2226,6 +2242,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     clearTimeout(bannerTimer);
     clearTimeout(radioTimer);
     radio.dispose();
+    sfx.stopEngine();
     sfx.dispose();
     if (ui.radio) ui.radio.hidden = true;
     effects.removeFromParent();

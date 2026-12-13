@@ -8,6 +8,7 @@ export function createSfx({ contextFactory, muted = false } = {}) {
   let context = null;
   let master = null;
   let noiseBuffer = null;
+  let engineNodes = null;
   let silenced = Boolean(muted);
   let broken = false;
 
@@ -87,6 +88,43 @@ export function createSfx({ contextFactory, muted = false } = {}) {
     return silenced;
   }
 
+  // Engine + tracks: one sawtooth rumble and one filtered noise loop, both started on the first
+  // call after the audio context exists. Volume and pitch follow speed, so driving has a speed
+  // read-out even when the camera is looking somewhere else.
+  function ensureEngine() {
+    const ctx = ensure();
+    if (!ctx || !noiseBuffer) return null;
+    if (engineNodes) return engineNodes;
+    try {
+      const rumble = ctx.createOscillator();
+      rumble.type = 'sawtooth';
+      rumble.frequency.value = 40;
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 190;
+      const rumbleGain = ctx.createGain();
+      rumbleGain.gain.value = 0;
+      rumble.connect(lowpass).connect(rumbleGain).connect(master);
+      rumble.start();
+      const tracks = ctx.createBufferSource();
+      tracks.buffer = noiseBuffer;
+      tracks.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 900;
+      band.Q.value = .7;
+      const trackGain = ctx.createGain();
+      trackGain.gain.value = 0;
+      tracks.connect(band).connect(trackGain).connect(master);
+      tracks.start();
+      engineNodes = { rumble, rumbleGain, band, trackGain, tracks };
+      return engineNodes;
+    } catch {
+      engineNodes = null;
+      return null;
+    }
+  }
+
   return {
     unlock() { ensure(); },
     get muted() { return silenced; },
@@ -121,7 +159,35 @@ export function createSfx({ contextFactory, muted = false } = {}) {
       tone(1320, 1320, .05, .028, { type: 'square', when: .07 });
     },
     click() { noise(.03, .035, { type: 'highpass', frequency: 1800 }); },
+    // 0..1 speed ratio; `load` is 0..1 throttle. Safe to call every frame.
+    engine(ratio = 0, load = 0) {
+      const nodes = ensureEngine();
+      if (!nodes) return;
+      const speed = Math.min(1, Math.max(0, Number(ratio) || 0));
+      const push = Math.min(1, Math.max(0, Number(load) || 0));
+      try {
+        nodes.rumble.frequency.value = 38 + speed * 32 + push * 4;
+        nodes.rumbleGain.gain.value = .018 + speed * .03 + push * .012;
+        nodes.trackGain.gain.value = .004 + speed * .016;
+        nodes.band.frequency.value = 720 + speed * 520;
+      } catch { /* optional */ }
+    },
+    stopEngine() {
+      if (!engineNodes) return;
+      try {
+        engineNodes.rumbleGain.gain.value = 0;
+        engineNodes.trackGain.gain.value = 0;
+        engineNodes.rumble.stop();
+        engineNodes.tracks.stop();
+      } catch { /* optional */ }
+      engineNodes = null;
+    },
     dispose() {
+      try {
+        engineNodes?.rumble.stop?.();
+        engineNodes?.tracks.stop?.();
+      } catch { /* optional */ }
+      engineNodes = null;
       try { context?.close?.(); } catch { /* optional */ }
       context = null;
       master = null;

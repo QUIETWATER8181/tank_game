@@ -5,7 +5,10 @@ const owns = (object, key) => typeof key === 'string' && Object.hasOwn(object, k
 // Arcade multipliers. The assessment panel and the combat simulation read the same
 // `stats`, so a displayed 11 m/s really is what the tank reaches on the field. Change
 // these numbers (not combat.mjs) when the whole roster feels sluggish or twitchy.
-const ARCADE = Object.freeze({ speed: 2.8, turn: 4.2, turret: 1.5 });
+// 2026-12-13: hull turn was 4.2 (starter 91°/s, faster than a light tank in any reference
+// game). 2.4 puts the starter at ~52°/s, heavy ~37°/s, assassin ~73°/s — heavy enough to read
+// as a tank, still quick enough for the 240 m corridor.
+const ARCADE = Object.freeze({ speed: 2.8, turn: 2.4, turret: 1.5 });
 export function boundsOf(instance) {
   const size = PARTS[instance.partId].size;
   const c = Math.abs(Math.cos(instance.yaw)), s = Math.abs(Math.sin(instance.yaw));

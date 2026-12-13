@@ -163,7 +163,7 @@ export async function mountWorkbench(runtime) {
       onHud: snapshot => { combatHud = snapshot; if (tab === 'mission') renderCombatHud(); }
     });
     render();
-    notify('战斗开始：移动鼠标瞄准，左键开火；W/S 驾驶、A/D 转车体，Q/E 或滚轮缩放视距。');
+    notify('战斗开始：移动鼠标瞄准，左键开火；W/S 驾驶、A/D 转车体，Q/E 缩放视距，V 切镜头（跟炮口 / 跟车体）。');
     return true;
   }
   function endCombat() {
@@ -658,7 +658,7 @@ export async function mountWorkbench(runtime) {
     setDocTitle('第一关 · 突破走廊', '三段式场地 · 64 × 240 米');
     workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>出击准备</h1>
       <div class="brief-meta"><span class="pill">${labels[run.status]}</span><span>出战 · ${escape(run.tank.blueprint.name)}</span></div>
-      <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，Q/E 或滚轮缩放，C 回正炮塔。' : '接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
+      <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，V 切镜头，C 回正炮塔。' : '接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
       ${run.status === 'victory' ? `<div class="total"><span>关卡奖励</span><span><b>+${rewardParts} 零件</b> · ${rewardPaid ? '已发放' : '发放中'}</span></div>` : ''}
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary brief-start" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
@@ -671,7 +671,7 @@ export async function mountWorkbench(runtime) {
       <details class="memo-fold"><summary>操作与规则</summary>
         <div class="memo">
           <p><b>W/S</b> 驾驶 · <b>A/D</b> 转车体 · 鼠标瞄准 · <b>左键/空格</b> 开火</p>
-          <p><b>Q/E</b> 或滚轮缩放 · <b>C</b> 回正炮塔 · <b>F</b> 炮火支援 · <b>M</b> 静音</p>
+          <p><b>Q/E</b> 或滚轮缩放 · <b>C</b> 回正炮塔 · <b>V</b> 切换镜头（跟炮口 / 跟车体） · <b>F</b> 炮火支援 · <b>M</b> 静音</p>
           <p>炮弹是真抛体：准星指方向，地面圆环是落点。击毁敌坦掉维修箱；沙袋、木箱和残骸都能打烂。</p>
         </div>
       </details>
@@ -706,7 +706,7 @@ export async function mountWorkbench(runtime) {
     document.documentElement.classList.toggle('combat-mode', inBattle);
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
-      ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · F 炮火支援 · M 静音'
+      ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · V 镜头 · F 炮火支援 · M 静音'
       : '拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {

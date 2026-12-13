@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApplication, MemoryRepository, createStarterBlueprint, evaluateTank, generateLevel } from '../js/mode/index.mjs';
-import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, cameraPitchFor, elevationGain, assistedAimYaw } from '../js/three/combat.mjs';
+import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, cameraPitchFor, elevationGain } from '../js/three/combat.mjs';
 
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -271,16 +271,26 @@ test('the hull eases into a turn instead of snapping to full rate', async () => 
   sim.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
   assert.ok(sim.player.yaw > 0 && sim.player.yaw < .03, 'first tick turned ' + sim.player.yaw.toFixed(3) + ' rad (should ramp)');
   for (let index = 0; index < 60; index++) sim.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
-  assert.ok(Math.abs(sim.player.yawRate) > 1.3, 'the hull never reached its turn rate (' + sim.player.yawRate.toFixed(2) + ')');
+  assert.ok(Math.abs(sim.player.yawRate) > .7, 'the hull never reached its turn rate (' + sim.player.yawRate.toFixed(2) + ')');
   for (let index = 0; index < 30; index++) sim.fixedUpdate(1 / 60, { throttle: 1 });
   assert.ok(Math.abs(sim.player.yawRate) < .05, 'the hull kept turning after release (' + sim.player.yawRate.toFixed(3) + ')');
 });
 
-test('steering assist turns the gun with the hull only when the player is not aiming', () => {
-  assert.equal(assistedAimYaw(.4, .2, { idle: .1 }), .4, 'the gun moved before the assist delay');
-  assert.ok(Math.abs(assistedAimYaw(.4, .2, { idle: .5 }) - .6) < 1e-9, 'the gun did not follow the hull');
-  assert.equal(assistedAimYaw(.4, .2, { idle: .5, aiming: true }), .4, 'firing did not keep the gun world-locked');
-  assert.ok(Math.abs(assistedAimYaw(3.1, .2, { idle: .5 }) - wrapAngle(3.3)) < 1e-9, 'the assist broke across the wrap boundary');
+test('the hull accelerates over seconds and scrubs speed in a turn', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.fixedUpdate(1 / 60, { throttle: 1 });
+  assert.ok(sim.player.speed > 0 && sim.player.speed < 1, 'first tick speed ' + sim.player.speed.toFixed(2));
+  for (let index = 0; index < 60; index++) sim.fixedUpdate(1 / 60, { throttle: 1 });
+  assert.ok(sim.player.speed > 7 && sim.player.speed < sim.player.moveSpeed, 'speed after 1 s ' + sim.player.speed.toFixed(2));
+  // Two identical tanks, one straight and one in a full-lock turn: the turning one must be slower.
+  const straight = new CombatSim({ run, random: () => .5 });
+  const turning = new CombatSim({ run, random: () => .5 });
+  for (let index = 0; index < 120; index++) {
+    straight.fixedUpdate(1 / 60, { throttle: 1 });
+    turning.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
+  }
+  assert.ok(turning.player.speed < straight.player.speed - .5, 'turning did not scrub speed (' + turning.player.speed.toFixed(2) + ' vs ' + straight.player.speed.toFixed(2) + ')');
 });
 
 test('the aim ring sits where the shell will actually land', async () => {
@@ -313,7 +323,7 @@ test('the cursor raycast measures to the tank under it, not to the ground behind
 test('arcade tuning gives the starter tank game speeds', () => {
   const stats = evaluateTank(createStarterBlueprint('infantry')).stats;
   assert.ok(stats.moveSpeed >= 9 && stats.moveSpeed <= 13, 'moveSpeed ' + stats.moveSpeed + ' m/s');
-  assert.ok(stats.turnSpeed >= 1.3 && stats.turnSpeed <= 2, 'turnSpeed ' + stats.turnSpeed + ' rad/s');
+  assert.ok(stats.turnSpeed >= .7 && stats.turnSpeed <= 1.1, 'turnSpeed ' + stats.turnSpeed + ' rad/s');
   assert.ok(stats.turretSpeed >= 2.2 && stats.turretSpeed <= 3, 'turretSpeed ' + stats.turretSpeed + ' rad/s');
   const heavy = evaluateTank(createStarterBlueprint('heavy')).stats;
   assert.ok(heavy.turnSpeed < stats.turnSpeed, 'heavy tank should still turn slower');
