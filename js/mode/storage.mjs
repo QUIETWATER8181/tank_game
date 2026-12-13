@@ -7,7 +7,7 @@ export function newProfile() {
     blueprints: [], tanks: [],
     // Campaign progress lives next to the wallet so a reward and its "already paid" marker
     // are written in the same IndexedDB transaction.
-    campaign: { cleared: [], rewards: {} }
+    campaign: { cleared: [], rewards: {}, currentLevelId: null }
   };
 }
 function validateProfile(profile) {
@@ -28,6 +28,9 @@ export function migrateProfile(profile) {
   if (!profile.campaign || typeof profile.campaign !== 'object') profile.campaign = { cleared: [], rewards: {} };
   if (!Array.isArray(profile.campaign.cleared)) profile.campaign.cleared = [];
   if (!profile.campaign.rewards || typeof profile.campaign.rewards !== 'object') profile.campaign.rewards = {};
+  // Where the campaign is. Old profiles have no key at all; null means "start from level 01",
+  // and the workbench falls back to the first level when the id is not a known level.
+  if (typeof profile.campaign.currentLevelId !== 'string') profile.campaign.currentLevelId = null;
   return profile;
 }
 // Reducers are synchronous and run inside one transaction. Never await in a reducer.

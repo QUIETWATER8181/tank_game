@@ -51,15 +51,61 @@ const MAP_PLAN = {
   ]
 };
 
+// 河谷（river-v1）：一条 40 m 宽的河把场地切成两段。河床能过，但只有 14 m 宽的桥面是干路
+// （speedFactor 1），涉水段只有 0.3 —— 这是这一关的核心选择：走桥快但暴露在桥头，涉水慢但
+// 可以从任何位置过。断崖用 `kind: 'cliff'`：`combat.mjs` 给未知 kind 的血量是 Infinity，
+// 所以崖壁永远打不烂，地形骨架不会因为玩家打光掩体而消失。
+// 三个河区在 x 上互不重叠（桥 -7..7，西岸 -36..-7，东岸 7..36），`zoneFactorAt()` 取第一个
+// 命中项，所以顺序不影响结果；桥区仍然列在最前面，避免以后有人把它挪宽后踩到顺序。
+const RIVER_PLAN = {
+  cover: [
+    // ① 近岸滩地（z 20–90）：两侧断崖 + 两段土堤，把接近路线挤到桥头。
+    { id: 'cliff-west-a', kind: 'cliff', position: [-31, 3.5, 44], size: [10, 7, 34], solid: true },
+    { id: 'cliff-east-a', kind: 'cliff', position: [31, 3.5, 52], size: [10, 7, 30], solid: true },
+    { id: 'bank-berm-w', kind: 'berm', position: [-18, 1.7, 64], size: [16, 3.4, 5], solid: true },
+    { id: 'bank-berm-e', kind: 'berm', position: [18, 1.7, 64], size: [16, 3.4, 5], solid: true },
+    { id: 'ford-wreck', kind: 'wreck', position: [6, 1.7, 84], size: [5, 3.4, 3.6], solid: true },
+    { id: 'abutment-w', kind: 'wall', position: [-12, 2, 90], size: [10, 4, 1.4], solid: true },
+    { id: 'abutment-e', kind: 'wall', position: [12, 2, 90], size: [10, 4, 1.4], solid: true },
+    // ② 对岸（z 140–215）：崖壁把对岸压成 34 m 的走廊，两个废弃车体当掩体。
+    { id: 'cliff-west-b', kind: 'cliff', position: [-30, 4, 178], size: [12, 8, 40], solid: true },
+    { id: 'cliff-east-b', kind: 'cliff', position: [30, 4, 184], size: [12, 8, 36], solid: true },
+    { id: 'deadfall-a', kind: 'wreck', position: [-9, 1.7, 168], size: [5, 3.4, 3.6], solid: true },
+    { id: 'deadfall-b', kind: 'wreck', position: [10, 1.7, 180], size: [4.4, 3.4, 3.2], solid: true },
+    { id: 'sandbag-far-w', kind: 'sandbag', position: [-11, 1.2, 198], size: [10, 2.4, 2.6], solid: true },
+    { id: 'sandbag-far-e', kind: 'sandbag', position: [11, 1.2, 198], size: [10, 2.4, 2.6], solid: true },
+    // ③ 基地（z 220–260）：院内弹药堆 + 门口沙袋，基地血量比第一关高 30。
+    { id: 'ammo-west', kind: 'ammo', position: [-10, .55, 240], size: [2.6, 1.1, 2.6], solid: true, explosive: { radius: 4, damage: 70 } },
+    { id: 'ammo-east', kind: 'ammo', position: [10, .55, 240], size: [2.6, 1.1, 2.6], solid: true, explosive: { radius: 4, damage: 70 } },
+    { id: 'gate-sandbag-w', kind: 'sandbag', position: [-7, 1.2, 234], size: [5, 2.4, 2.2], solid: true },
+    { id: 'gate-sandbag-e', kind: 'sandbag', position: [7, 1.2, 234], size: [5, 2.4, 2.2], solid: true },
+    { id: 'crate-gate-w', kind: 'crate', position: [-22, 1, 214], size: [2.4, 2, 2.4], solid: true },
+    { id: 'crate-gate-e', kind: 'crate', position: [22, 1, 210], size: [2.4, 2, 2.4], solid: true }
+  ],
+  zones: [
+    { id: 'bridge', kind: 'gravel', position: [0, .005, 116], size: [14, 48], speedFactor: 1 },
+    { id: 'river-west', kind: 'water', position: [-21.5, .01, 116], size: [29, 40], speedFactor: .3 },
+    { id: 'river-east', kind: 'water', position: [21.5, .01, 116], size: [29, 40], speedFactor: .3 },
+    { id: 'gravel-near', kind: 'gravel', position: [0, .008, 58], size: [64, 56], speedFactor: .9 },
+    { id: 'gravel-far', kind: 'gravel', position: [0, .008, 176], size: [64, 56], speedFactor: .92 }
+  ]
+};
+
+// The map plan is keyed by generator name, not by level id: a save written before this window
+// carries `generator: 'corridor-v4'` and no cover, so back-filling has to find the plan from
+// the generator the save already names.
+const LEVEL_PLANS = { 'corridor-v4': MAP_PLAN, 'river-v1': RIVER_PLAN };
+
 // Scenery is data, not code: the level plan owns every prop transform, so the scene builder
 // only has to pick a mesh for a `kind` and place it. The generator is seeded, so the same
 // level always produces the same battlefield (and old saves can be back-filled).
 const SCENERY_SEED = 97;
+const RIVER_SCENERY_SEED = 131;
 function sceneryRandom(seed) {
   let state = seed >>> 0;
   return () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
 }
-export function generateScenery(map = {}) {
+function corridorScenery(map) {
   const next = sceneryRandom(SCENERY_SEED);
   const length = Number(map.length) || 240;
   const start = -10, end = length + 10;
@@ -98,8 +144,70 @@ export function generateScenery(map = {}) {
   return scenery;
 }
 
+// 河谷布景：石滩 + 枯树 + 芦苇 + 木桥。桥板只是表现——「桥面是干路」这件事写在
+// `RIVER_PLAN.zones` 的 `bridge` 区里，两边不能各说各话。
+function riverScenery(map) {
+  const next = sceneryRandom(RIVER_SCENERY_SEED);
+  const length = Number(map.length) || 260;
+  const start = -10, end = length + 10;
+  const scenery = [];
+  for (let index = 0; index < 54; index++) {
+    const side = next() < .5 ? -1 : 1;
+    const x = side * (11 + next() * 24), z = start + next() * (end - start);
+    const scale = .4 + next() * 1.7;
+    scenery.push({
+      kind: 'rock', position: [x, scale * .32, z],
+      rotation: [next() * 3, next() * 3, next() * 3],
+      scale: [scale, scale * (.45 + next() * .5), scale * (.7 + next() * .6)]
+    });
+  }
+  // 石滩：贴地的大片卵石，只出现在两岸滩地（z 60–160），不铺到桥面上。
+  for (let index = 0; index < 22; index++) {
+    const side = next() < .5 ? -1 : 1;
+    scenery.push({
+      kind: 'gravel', position: [side * (9 + next() * 24), .05, 60 + next() * 100],
+      rotation: [0, next() * 3, 0],
+      scale: [.8 + next() * 2.2, 1, .8 + next() * 2.2]
+    });
+  }
+  for (let index = 0; index < 30; index++) {
+    const side = next() < .5 ? -1 : 1;
+    const z = start + 4 + next() * (end - start - 8);
+    const x = side * (10 + next() * 22);
+    if (z > 88 && z < 144 && Math.abs(x) < 18) continue;
+    scenery.push({
+      kind: 'dead-tree', position: [x, 0, z],
+      rotation: [0, next() * 6.3, 0],
+      scale: [.7 + next() * .7, .7 + next() * .8, .7 + next() * .7]
+    });
+  }
+  for (let index = 0; index < 44; index++) {
+    const side = next() < .5 ? -1 : 1;
+    scenery.push({
+      kind: 'reed', position: [side * (8.5 + next() * 12), .55, 86 + next() * 62],
+      rotation: [0, next() * 3, 0],
+      scale: [.7 + next() * .8, .7 + next() * 1.1, .7 + next() * .8]
+    });
+  }
+  // 木桥：48 块桥板（z 92–140，与 bridge 区同长）+ 两根纵梁 + 每 4 m 一对栏杆柱。
+  for (let index = 0; index < 48; index++) {
+    scenery.push({ kind: 'plank', position: [0, .02, 92 + index + .5], scale: [13.6, .1, .92] });
+  }
+  for (const side of [-1, 1]) {
+    scenery.push({ kind: 'plank', position: [side * 6.5, 1.15, 116], scale: [.7, .34, 48] });
+    for (let z = 94; z <= 138; z += 4) scenery.push({ kind: 'rail-post', position: [side * 6.5, .6, z] });
+  }
+  return scenery;
+}
+// Scenery depends on the map's generator, and both branches are seeded: the corridor keeps
+// the exact sequence it shipped with (old saves back-fill to the same battlefield), the river
+// gets its own seed so the two levels never share a rock layout.
+export function generateScenery(map = {}) {
+  return map.generator === 'river-v1' ? riverScenery(map) : corridorScenery(map);
+}
+
 export const FIRST_LEVEL = {
-  schemaVersion: 1, id: 'steel-journey-01', name: '钢铁征途 · 第一关', nextLevelId: null,
+  schemaVersion: 1, id: 'steel-journey-01', name: '第一关 · 突破走廊', nextLevelId: 'steel-journey-02',
   map: { generator: 'corridor-v4', width: 64, length: 240, forwardAxis: '+Z', terrainModelId: null },
   playerSpawn: [0, 0, 8],
   enemies: [
@@ -116,22 +224,55 @@ export const FIRST_LEVEL = {
   reward: { parts: 60, unlockParts: [] }
 };
 
+// 第二关：河谷。比第一关更长（260 m）、更宽（72 m），5 辆敌坦（两辆是刺坦型的快速侧翼），
+// 基地血量 150 → 180，首通 90 零件并解锁硬装甲板。难度上调的地方只有三处：涉水段慢、桥面窄、
+// 侧翼是快车——地形本身就是这一关的新变量。
+export const SECOND_LEVEL = {
+  schemaVersion: 1, id: 'steel-journey-02', name: '第二关 · 河谷', nextLevelId: null,
+  map: { generator: 'river-v1', width: 72, length: 260, forwardAxis: '+Z', terrainModelId: null, road: { width: 16, surface: 'dirt' } },
+  playerSpawn: [0, 0, 10],
+  enemies: [
+    { id: 'bank-1', templateId: 'basic-infantry', modelId: null, position: [9, 0, 74], behavior: 'frontal', triggerZ: 46 },
+    { id: 'ford-w', templateId: 'river-skirmisher', modelId: null, position: [-16, 0, 152], behavior: 'flank-left', triggerZ: 104 },
+    { id: 'ford-e', templateId: 'river-skirmisher', modelId: null, position: [16, 0, 152], behavior: 'flank-right', triggerZ: 104 },
+    { id: 'far-bank', templateId: 'basic-infantry', modelId: null, position: [0, 0, 190], behavior: 'frontal', triggerZ: 160 },
+    { id: 'river-guard', templateId: 'river-guard', modelId: null, position: [0, 0, 228], behavior: 'guard', triggerZ: 208 }
+  ],
+  base: { id: 'enemy-base', position: [0, 0, 247], maxHealth: 180, effects: [] },
+  victory: { allEnemiesDestroyed: true, baseDestroyed: true },
+  reward: { parts: 90, unlockParts: ['armor'] }
+};
+
+// The level chain is data: `generateLevel(id)` reads this table, `resultActions()` enables the
+// next button from `nextLevelId`, and nothing in the combat layer is allowed to hard-code a
+// level. Order matters only for display (level 1 is the entry point).
+export const LEVELS = { 'steel-journey-01': FIRST_LEVEL, 'steel-journey-02': SECOND_LEVEL };
+export const LEVEL_ORDER = Object.keys(LEVELS);
+
+const segmentsFor = map => Array.from({ length: Math.max(1, Math.ceil(map.length / 20)) },
+  (_, index) => ({ id: `segment-${index}`, center: [0, 0, index * 20 + 10], size: [map.width, 20], terrainModelId: null }));
+
 // Saves written before corridor-v3 have no cover/zones; fill them in instead of crashing.
+// Defaults come from the level's own plan (found by the generator the level names), never from
+// FIRST_LEVEL: a second level that inherited the corridor's 64 x 240 and its cover would be
+// silently wrong in a way no assertion would catch.
 export function normalizeLevel(level) {
   const next = level || {};
-  next.map = { ...FIRST_LEVEL.map, ...(next.map || {}) };
-  if (!Array.isArray(next.map.segments)) {
-    next.map.segments = Array.from({ length: 12 }, (_, index) => ({ id: `segment-${index}`, center: [0, 0, index * 20 + 10], size: [next.map.width, 20], terrainModelId: null }));
-  }
-  if (!Array.isArray(next.map.cover)) next.map.cover = MAP_PLAN.cover.map(entry => structuredClone(entry));
-  if (!Array.isArray(next.map.zones)) next.map.zones = MAP_PLAN.zones.map(entry => structuredClone(entry));
+  const base = LEVELS[next.id] || FIRST_LEVEL;
+  next.map = { ...base.map, ...(next.map || {}) };
+  if (!Array.isArray(next.map.segments)) next.map.segments = segmentsFor(next.map);
+  const plan = LEVEL_PLANS[next.map.generator] || MAP_PLAN;
+  if (!Array.isArray(next.map.cover)) next.map.cover = plan.cover.map(entry => structuredClone(entry));
+  if (!Array.isArray(next.map.zones)) next.map.zones = plan.zones.map(entry => structuredClone(entry));
   if (!Array.isArray(next.map.scenery)) next.map.scenery = generateScenery(next.map);
   return next;
 }
-export function generateLevel() {
-  const level = normalizeLevel(structuredClone(FIRST_LEVEL));
+export function generateLevel(id = FIRST_LEVEL.id) {
+  const source = LEVELS[id];
+  if (!source) throw new Error(`未知关卡：${id}`);
+  const level = normalizeLevel(structuredClone(source));
   // Deterministic, data-only map plan. The 3D adapter creates terrain meshes.
-  level.map.segments = Array.from({ length: Math.ceil(level.map.length / 20) }, (_, index) => ({ id: `segment-${index}`, center: [0, 0, index * 20 + 10], size: [level.map.width, 20], terrainModelId: null }));
+  level.map.segments = segmentsFor(level.map);
   return level;
 }
 export function createRun(tank, level = generateLevel()) {

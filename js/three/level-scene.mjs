@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTankModel } from './tank-model.mjs';
 
-// Deterministic battlefield proxy for level 01. Everything is procedural: no external assets.
-const ROAD_WIDTH = 20;
-const CORRIDOR_START = -10;
-const CORRIDOR_END = 250;
+// Deterministic battlefield proxy. Everything is procedural: no external assets.
+// Nothing here may assume level 01's 64 x 240 any more: the extent comes from `map.length` and
+// the track from `map.road` (width + surface). The defaults below are level 01's values, so a
+// save that predates `map.road` still builds the same road it shipped with.
+const DEFAULT_ROAD = Object.freeze({ width: 20, surface: 'asphalt' });
+const CORRIDOR_TAIL = 10;
 
 function random(seed) {
   let state = seed >>> 0;
@@ -65,6 +67,22 @@ function asphaltTexture() {
       let x = next() * size, y = next() * size;
       context.moveTo(x, y);
       for (let step = 0; step < 4; step++) { x += (next() - .5) * 40; y += next() * 24; context.lineTo(x, y); }
+      context.stroke();
+    }
+  }, [2, 26]);
+}
+// A dirt track instead of asphalt: no paint, warmer flecks, and the level's own width.
+function dirtTexture() {
+  return canvasTexture(256, (context, size) => {
+    noiseFill(context, size, '#6d6047', [['#7a6c4f', 190, 3, 12], ['#5b5138', 150, 2, 10], ['#87795a', 80, 1, 4]], 67);
+    const next = random(71);
+    context.strokeStyle = '#4f4632';
+    context.lineWidth = 1.6;
+    for (let index = 0; index < 8; index++) {
+      context.beginPath();
+      let x = next() * size, y = next() * size;
+      context.moveTo(x, y);
+      for (let step = 0; step < 4; step++) { x += (next() - .5) * 34; y += next() * 26; context.lineTo(x, y); }
       context.stroke();
     }
   }, [2, 26]);
@@ -168,59 +186,98 @@ function addSky(group) {
   instanced(group, new THREE.ConeGeometry(1, 1, 5), ridgeMaterial, ridge);
 }
 
-function addGround(group) {
+function addGround(group, level) {
+  const map = level?.map || {};
+  const length = Number(map.length) || 240;
+  const start = -CORRIDOR_TAIL, end = length + CORRIDOR_TAIL;
+  const span = end - start, middle = (end + start) / 2;
+  const roadStyle = { ...DEFAULT_ROAD, ...(map.road || {}) };
+  const roadWidth = Number(roadStyle.width) || DEFAULT_ROAD.width;
+  const dirt = roadStyle.surface === 'dirt';
   const groundMap = groundTexture();
   const groundMaterial = new THREE.MeshStandardMaterial({ map: groundMap || null, color: groundMap ? '#d8d2bc' : '#5f5a41', roughness: .96, metalness: 0 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(760, 820), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -.02, 110);
+  ground.position.set(0, -.02, length / 2 - 10);
   ground.receiveShadow = true;
   ground.name = 'ground';
   group.add(ground);
-  // Road with shoulders, edge lines and centre dashes.
-  const asphalt = asphaltTexture();
-  const roadMaterial = new THREE.MeshStandardMaterial({ map: asphalt || null, color: asphalt ? '#ffffff' : '#3c3f3c', roughness: .92, metalness: .05 });
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, CORRIDOR_END - CORRIDOR_START), roadMaterial);
+  // Road with shoulders; asphalt also gets edge lines and centre dashes, a dirt track only ruts.
+  const surface = dirt ? dirtTexture() : asphaltTexture();
+  const roadMaterial = new THREE.MeshStandardMaterial({ map: surface || null, color: surface ? '#ffffff' : '#3c3f3c', roughness: .92, metalness: .05 });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, span), roadMaterial);
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, .01, (CORRIDOR_END + CORRIDOR_START) / 2);
+  road.position.set(0, .01, middle);
   road.receiveShadow = true;
   road.name = 'road';
   group.add(road);
   const shoulderMaterial = new THREE.MeshStandardMaterial({ color: '#6a6148', roughness: 1 });
   for (const side of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(3.2, CORRIDOR_END - CORRIDOR_START), shoulderMaterial);
+    const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(3.2, span), shoulderMaterial);
     shoulder.rotation.x = -Math.PI / 2;
-    shoulder.position.set(side * (ROAD_WIDTH / 2 + 1.6), .005, (CORRIDOR_END + CORRIDOR_START) / 2);
+    shoulder.position.set(side * (roadWidth / 2 + 1.6), .005, middle);
     shoulder.receiveShadow = true;
     group.add(shoulder);
+    if (dirt) {
+      // Two wheel ruts, no paint: a valley track is two grooves in the mud.
+      const rut = new THREE.Mesh(new THREE.PlaneGeometry(.9, span - 8), new THREE.MeshBasicMaterial({ color: '#43392a', transparent: true, opacity: .28, depthWrite: false }));
+      rut.rotation.x = -Math.PI / 2;
+      rut.position.set(side * (roadWidth / 4), .02, middle);
+      group.add(rut);
+      continue;
+    }
     // Edge line.
-    const line = new THREE.Mesh(new THREE.BoxGeometry(.16, .02, CORRIDOR_END - CORRIDOR_START - 6), new THREE.MeshStandardMaterial({ color: '#cfc9a8', roughness: .8 }));
-    line.position.set(side * (ROAD_WIDTH / 2 - .5), .03, (CORRIDOR_END + CORRIDOR_START) / 2);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(.16, .02, span - 6), new THREE.MeshStandardMaterial({ color: '#cfc9a8', roughness: .8 }));
+    line.position.set(side * (roadWidth / 2 - .5), .03, middle);
     line.receiveShadow = true;
     group.add(line);
     // Tyre ruts.
-    const rut = new THREE.Mesh(new THREE.PlaneGeometry(.7, CORRIDOR_END - CORRIDOR_START - 8), new THREE.MeshBasicMaterial({ color: '#2c2f2c', transparent: true, opacity: .18, depthWrite: false }));
+    const rut = new THREE.Mesh(new THREE.PlaneGeometry(.7, span - 8), new THREE.MeshBasicMaterial({ color: '#2c2f2c', transparent: true, opacity: .18, depthWrite: false }));
     rut.rotation.x = -Math.PI / 2;
-    rut.position.set(side * 2.6, .02, (CORRIDOR_END + CORRIDOR_START) / 2);
+    rut.position.set(side * 2.6, .02, middle);
     group.add(rut);
   }
-  const dashMaterial = new THREE.MeshStandardMaterial({ color: '#d8d2b2', roughness: .8 });
-  for (let z = CORRIDOR_START + 6; z < CORRIDOR_END - 4; z += 7) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(.2, .02, 3), dashMaterial);
-    dash.position.set(0, .03, z);
-    dash.receiveShadow = true;
-    group.add(dash);
+  if (!dirt) {
+    const dashMaterial = new THREE.MeshStandardMaterial({ color: '#d8d2b2', roughness: .8 });
+    for (let z = start + 6; z < end - 4; z += 7) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(.2, .02, 3), dashMaterial);
+      dash.position.set(0, .03, z);
+      dash.receiveShadow = true;
+      group.add(dash);
+    }
   }
 }
 
 // Scenery transforms live in `level.map.scenery` (campaign.mjs). This file only owns the
 // meshes: one instanced draw per kind, plus a small group for each watchtower.
+// A dead tree is trunk + three branches merged into one geometry, so a whole stand of them is
+// still a single instanced draw (the same trick the wreck batching uses).
+function deadTreeGeometry() {
+  const parts = [];
+  const trunk = new THREE.CylinderGeometry(.14, .3, 3.4, 6);
+  trunk.translate(0, 1.7, 0);
+  parts.push(trunk);
+  for (const [x, y, z, tilt, length] of [[.75, 2.4, .1, .55, .9], [-.6, 2.0, -.25, -.5, 1.1], [.2, 2.8, -.5, .25, .8]]) {
+    const branch = new THREE.CylinderGeometry(.05, .12, length, 5);
+    branch.translate(0, length / 2, 0);
+    branch.rotateZ(tilt);
+    branch.translate(x, y, z);
+    parts.push(branch);
+  }
+  return mergeGeometries(parts);
+}
 const SCENERY_STYLE = {
   rock: { geometry: () => new THREE.DodecahedronGeometry(.5, 0), material: () => new THREE.MeshStandardMaterial({ color: '#6b6656', roughness: .95, flatShading: true }) },
   shrub: { geometry: () => new THREE.IcosahedronGeometry(.45, 0), material: () => new THREE.MeshStandardMaterial({ color: '#4f5b3c', roughness: 1, flatShading: true }) },
   crate: { geometry: () => new THREE.BoxGeometry(.9, .7, .9), material: () => new THREE.MeshStandardMaterial({ color: '#7c6a45', roughness: .9 }) },
   post: { geometry: () => new THREE.BoxGeometry(.12, 1, .12), material: () => new THREE.MeshStandardMaterial({ color: '#4a4a42', roughness: .8 }) },
-  'post-cap': { geometry: () => new THREE.BoxGeometry(.16, .16, .16), material: () => new THREE.MeshStandardMaterial({ color: '#e8d58a', emissive: '#8a6a1e', emissiveIntensity: .5, roughness: .5 }) }
+  'post-cap': { geometry: () => new THREE.BoxGeometry(.16, .16, .16), material: () => new THREE.MeshStandardMaterial({ color: '#e8d58a', emissive: '#8a6a1e', emissiveIntensity: .5, roughness: .5 }) },
+  // 河谷（river-v1）新增：枯树、卵石滩、芦苇、木桥板与栏杆柱。
+  'dead-tree': { geometry: deadTreeGeometry, material: () => new THREE.MeshStandardMaterial({ color: '#4c4136', roughness: 1, flatShading: true }) },
+  gravel: { geometry: () => new THREE.CylinderGeometry(1, 1.05, .06, 7), material: () => new THREE.MeshStandardMaterial({ color: '#a49a86', roughness: 1, flatShading: true }) },
+  reed: { geometry: () => new THREE.ConeGeometry(.06, 1.1, 4), material: () => new THREE.MeshStandardMaterial({ color: '#6f7346', roughness: 1, flatShading: true }) },
+  plank: { geometry: () => new THREE.BoxGeometry(1, 1, 1), material: () => new THREE.MeshStandardMaterial({ color: '#6b5638', roughness: .95 }) },
+  'rail-post': { geometry: () => new THREE.BoxGeometry(.18, 1.2, .18), material: () => new THREE.MeshStandardMaterial({ color: '#57452f', roughness: .95 }) }
 };
 function addWatchtower(group, [x, z]) {
   const tower = new THREE.Group();
@@ -265,7 +322,7 @@ function addScenery(group, level) {
 // ---------------------------------------------------------------- cover & terrain zones
 // Cover comes from `level.map.cover`, so the mesh the player sees is exactly the shape
 // the combat layer collides against. One InstancedMesh per kind keeps the draw count low.
-const COVER_COLORS = { wreck: '#5a5044', sandbag: '#8b7f5c', berm: '#6d6247', ammo: '#6b5a3a', crate: '#7c6a45', rock: '#6b6656', wall: '#8b8578', building: '#6b6459' };
+const COVER_COLORS = { wreck: '#5a5044', sandbag: '#8b7f5c', berm: '#6d6247', ammo: '#6b5a3a', crate: '#7c6a45', rock: '#6b6656', wall: '#8b8578', building: '#6b6459', cliff: '#6f6754' };
 function coverTransforms(cover) {
   const [w, h, d] = cover.size, [x, y, z] = cover.position;
   const list = [];
@@ -307,6 +364,16 @@ function coverTransforms(cover) {
     push([x - w * .04, y + h * .5 - .25, z + d * .06], [w * .92, .5, d * .78], [0, 0, .05]);
     push([x + w * .18, y - h * .5 + .3, z - d * .1], [w * .5, .6, d * .6], [0, .3, 0]);
     push([x - w * .3, y + h * .18, z + d * .46], [w * .28, h * .42, thickness * 1.7], [0, .1, .18]);
+  } else if (cover.kind === 'cliff') {
+    // 断崖：三层错位的岩块，读起来是天然崖壁而不是一堵墙。血量是 Infinity（combat.mjs 的
+    // 默认分支），所以玩家打不掉它——地形骨架必须一直在。
+    push([x, y - h * .12, z], [w, h * .78, d]);
+    push([x - w * .05, y + h * .3, z + d * .04], [w * .94, h * .34, d * .9], [0, .06, .03]);
+    const lumps = Math.max(3, Math.round(d / 5));
+    for (let index = 0; index < lumps; index++) {
+      push([x + (index % 2 ? .4 : -.4), y + h * .48, z - d / 2 + (index + .5) * (d / lumps)],
+        [w * .82, h * .12, (d / lumps) * .8], [0, index * .5, 0]);
+    }
   } else if (cover.kind === 'ammo') {
     for (let index = 0; index < 3; index++) push([x - .5 + index * .5, y - h * .28, z], [.62, .34, .62], [0, index * .3, 0]);
     push([x, y + h * .18, z], [w * .8, h * .3, d * .8], [0, .2, 0]);
@@ -371,10 +438,18 @@ function addCover(group, level) {
   return { ranges, meshes };
 }
 function addZones(group, level) {
-  const colors = { mud: '#463b28', rubble: '#7b776b' };
+  // Water reads dark and wet; the gravel banks stay a warm sand so they do not turn the whole
+  // valley into grey. Both are translucent enough that the ground texture still shows through.
+  const colors = { mud: '#463b28', rubble: '#7b776b', water: '#25414d', gravel: '#9a8f74' };
   for (const zone of level.map?.zones || []) {
     const [x, y, z] = zone.position, [w, d] = zone.size;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: colors[zone.kind] || '#5f5a41', roughness: 1, transparent: true, opacity: .72 }));
+    const water = zone.kind === 'water';
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({
+      // Matte, like everything else in this proxy scene: a glossy water plane picks up the sky
+      // and reads as ice from the planning camera.
+      color: colors[zone.kind] || '#5f5a41', roughness: .9, metalness: 0,
+      transparent: true, opacity: water ? .9 : zone.kind === 'gravel' ? .5 : .72
+    }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, y + .025, z);
     mesh.receiveShadow = true;
@@ -491,14 +566,14 @@ export function smokeColumn(group, position, { color = '#8f8a80', count = 26, si
   };
 }
 
-function dustMotes(group) {
+function dustMotes(group, length) {
   const count = 180, geometry = new THREE.BufferGeometry();
   const positions = new Float32Array(count * 3);
   const next = random(311);
   for (let index = 0; index < count; index++) {
     positions[index * 3] = (next() - .5) * 80;
     positions[index * 3 + 1] = .4 + next() * 9;
-    positions[index * 3 + 2] = CORRIDOR_START + next() * (CORRIDOR_END - CORRIDOR_START);
+    positions[index * 3 + 2] = -CORRIDOR_TAIL + next() * (length + CORRIDOR_TAIL * 2);
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   const material = new THREE.PointsMaterial({ color: '#e8dcc0', size: .09, transparent: true, opacity: .5, depthWrite: false });
@@ -611,6 +686,12 @@ function addWrecks(group, wrecks) {
   return batches;
 }
 
+// Role labels come from the enemy's behavior, not from its index: a level may field five tanks
+// with two flankers, and `index === 3 ? '终点守卫'` would silently mislabel it.
+const ROLE_LABELS = { frontal: '正面对抗', 'flank-left': '左侧偷袭', 'flank-right': '右侧偷袭', guard: '基地守卫' };
+const roleLabel = enemy => ROLE_LABELS[enemy.behavior] || '正面对抗';
+const enemyName = (enemy, index) => enemy.behavior === 'guard' ? '终点守卫' : `途中敌坦 ${index + 1}`;
+
 function addTanks(group, run, focus, updates, smokeMap, { combat = false, playerPose = null } = {}) {
   const level = run.level;
   const templates = level.enemyTemplates || {};
@@ -650,7 +731,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       wrecks.push(wreck);
       if (!combat) ring(group, enemy.position, 4.2, '#6b3a2a', .35);
       updates.push(smokeColumn(group, [enemy.position[0], .4, enemy.position[2]], { count: 20, size: 2.8, map: smokeMap }));
-      const label = labelSprite('已摧毁 · ' + (index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`), '#a9846a');
+      const label = labelSprite('已摧毁 · ' + enemyName(enemy, index), '#a9846a');
       if (label) { label.scale.set(4.2, 1.05, 1); label.position.set(enemy.position[0], 4.4, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
     } else {
       const tank = buildTankModel(blueprint, { faction: guard ? 'guard' : 'enemy', variant: index % 3, merged: true, whole: true });
@@ -660,20 +741,27 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       group.add(tank);
       if (combat) units.enemies.set(enemy.id, tank);
       if (!combat) ring(group, enemy.position, 4.2, guard ? '#c24a32' : '#b4543a', .5);
-      const roles = ['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'];
-      const label = labelSprite(index === 3 ? '终点守卫' : `途中敌坦 ${index + 1}`, guard ? '#e0896f' : '#e2a184', roles[index]);
+      const label = labelSprite(enemyName(enemy, index), guard ? '#e0896f' : '#e2a184', roleLabel(enemy));
       if (label) { label.scale.set(4.4, 1.1, 1); label.position.set(enemy.position[0], 5.2, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
       // Idle scan: a small, deterministic yaw sway so the static scene is not frozen.
       if (!combat) {
         const baseYaw = tank.rotation.y;
         updates.push(() => { tank.rotation.y = baseYaw + Math.sin(performance.now() * .00035 + index) * .04; });
       }
-      focus.set(enemy.id, { position: new THREE.Vector3(enemy.position[0], 1.6, enemy.position[2]), radius: 5, label: roles[index], view: { distance: 17, height: 6.5 } });
+      focus.set(enemy.id, { position: new THREE.Vector3(enemy.position[0], 1.6, enemy.position[2]), radius: 5, label: roleLabel(enemy), view: { distance: 17, height: 6.5 } });
     }
   });
   units.wrecks = addWrecks(group, wrecks);
   focus.set('base', { position: new THREE.Vector3(level.base.position[0], 2.4, level.base.position[2]), radius: 20, label: '敌方基地', view: { distance: 64, height: 30 } });
-  focus.set('overview', { position: new THREE.Vector3(0, 6, 116), radius: 140, label: '第一关全景', view: { distance: 205, height: 125, azimuth: -1.0 } });
+  // The overview frames the level it is actually showing: 116 m / 205 m are level 01's numbers,
+  // so they are derived from the map length instead of being hard-coded.
+  const overviewZ = (Number(level.map?.length) || 240) / 2 - 4;
+  const overviewScale = (Number(level.map?.length) || 240) / 240;
+  focus.set('overview', {
+    position: new THREE.Vector3(0, 6, overviewZ), radius: 140,
+    label: `${level.name || '关卡'} 全景`,
+    view: { distance: 205 * overviewScale, height: 125 * overviewScale, azimuth: -1.0 }
+  });
   const baseLabel = labelSprite('敌方基地', '#e8d08a', '需摧毁');
   if (baseLabel) { baseLabel.scale.set(5, 1.25, 1); baseLabel.position.set(level.base.position[0] + 9, 10, level.base.position[2]); group.add(baseLabel); units.labels.set('base', baseLabel); }
   return units;
@@ -681,8 +769,9 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
 
 function addTriggers(group, level) {
   const material = new THREE.MeshBasicMaterial({ color: '#d8b06a', transparent: true, opacity: .3, depthWrite: false });
+  const width = (Number(level.map?.road?.width) || DEFAULT_ROAD.width) - 1;
   for (const enemy of level.enemies) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH - 1, .02, .3), material);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(width, .02, .3), material);
     strip.position.set(0, .04, enemy.triggerZ);
     group.add(strip);
     const label = labelSprite(`触发 ${enemy.triggerZ} m`, '#d8c58c');
@@ -692,12 +781,12 @@ function addTriggers(group, level) {
 
 export function buildLevelScene(run, { showLabels = true, combat = false, playerPose = null } = {}) {
   const group = new THREE.Group();
-  group.name = 'level-01';
+  group.name = `level-${run.level?.id || 'steel-journey-01'}`;
   const updates = [];
   const focus = new Map();
   const smokeMap = (run.baseDestroyed || run.defeatedEnemies.length) ? smokeTexture() : null;
   addSky(group);
-  addGround(group);
+  addGround(group, run.level);
   addScenery(group, run.level);
   const coverInfo = addCover(group, run.level);
   group.userData.cover = coverInfo;
@@ -719,14 +808,14 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
       });
     }
   } else {
-    updates.push(smokeColumn(group, [0, 2, 231], { color: '#6b625a', count: 40, size: 5, speed: 2.2, map: smokeMap }));
+    updates.push(smokeColumn(group, [run.level.base.position[0], 2, run.level.base.position[2] + 4], { color: '#6b625a', count: 40, size: 5, speed: 2.2, map: smokeMap }));
   }
   const units = addTanks(group, run, focus, updates, smokeMap, { combat, playerPose });
   units.base = base.compound;
   // Trigger-line markers are planning annotations, not battle UI; hide them once the
   // shooting starts so the viewport is not covered in developer labels.
   if (!combat) addTriggers(group, run.level);
-  updates.push(dustMotes(group));
+  updates.push(dustMotes(group, Number(run.level.map?.length) || 240));
   if (!showLabels) group.traverse(object => { if (object.isSprite) object.visible = false; });
   group.userData.focus = focus;
   group.userData.units = units;

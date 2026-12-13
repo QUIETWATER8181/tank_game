@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE } from '../mode/index.mjs';
+import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE, LEVELS, LEVEL_ORDER, FIRST_LEVEL } from '../mode/index.mjs';
 import { blueprintScene, missionScene } from './workbench-scene.mjs';
 import { loadLocalModel } from './assets.mjs';
 import { disposeObject } from './resources.mjs';
@@ -27,6 +27,18 @@ const isEditable = target => {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 };
 const partIcon = role => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[role] || icons.hull}</svg>`;
+// Level presentation lives in the view layer: the data layer only knows ids, sizes and
+// behaviors. Anything not listed here falls back to the raw id / a neutral role name.
+const GENERATOR_LABELS = { 'corridor-v4': '三段式场地', 'river-v1': '河谷滩地' };
+const ENEMY_ROLES = { frontal: '正面', 'flank-left': '左翼', 'flank-right': '右翼', guard: '守卫' };
+const levelIndex = level => Math.max(1, LEVEL_ORDER.indexOf(level?.id) + 1);
+const levelSize = level => {
+  const map = level?.map || {};
+  return `${map.width || 64} × ${map.length || 240} 米`;
+};
+const levelTerrain = level => `${GENERATOR_LABELS[level?.map?.generator] || '战场'} · ${levelSize(level)}`;
+const enemyRole = enemy => ENEMY_ROLES[enemy.behavior] || '正面';
+const enemyName = (enemy, index) => enemy.behavior === 'guard' ? '终点守卫' : `途中敌坦 ${index + 1}`;
 
 export async function mountWorkbench(runtime) {
   const workspace = document.querySelector('#workspace'), report = document.querySelector('#report');
@@ -94,8 +106,8 @@ export async function mountWorkbench(runtime) {
     } else disposeObject(scene.group);
     sceneKey = levelStateKey();
     caption.textContent = combatMode
-      ? '第一关 · 移动鼠标瞄准 · 左键开火 · A/D 转车体 · F 炮火支援'
-      : '第一关 · 64 × 240 米 · 拖动旋转，右键平移，滚轮缩放';
+      ? `${run?.level?.name || '关卡'} · 移动鼠标瞄准 · 左键开火 · A/D 转车体 · F 炮火支援`
+      : `${run?.level?.name || '关卡'} · ${levelSize(run?.level)} · 拖动旋转，右键平移，滚轮缩放`;
     updateHud();
     return scene;
   }
@@ -642,12 +654,12 @@ export async function mountWorkbench(runtime) {
   // ---------------------------------------------------------------- mission
   function renderMission() {
     if (!run) {
-      setDocTitle('第一关', '尚未准备出战坦克');
-      workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>出击准备</h1>
+      setDocTitle('出击准备', '尚未准备出战坦克');
+      workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY</p><h1>出击准备</h1>
         <p class="subtle">还没有出战坦克。先在仓库里选一辆成品，再回来开战。</p>
         ${button('goGarage', '选择坦克', 'class="primary brief-start"')}`;
       report.innerHTML = `<p class="eyebrow">MISSION</p><h2>胜利条件</h2>
-        <dl class="brief-facts"><div><dt>目标</dt><dd>4 辆敌坦 + 敌方基地</dd></div><div><dt>场地</dt><dd>64 × 240 m 三段走廊</dd></div></dl>`;
+        <dl class="brief-facts"><div><dt>目标</dt><dd>${FIRST_LEVEL.enemies.length} 辆敌坦 + 敌方基地</dd></div><div><dt>场地</dt><dd>${levelTerrain(FIRST_LEVEL)}</dd></div></dl>`;
       return;
     }
     const labels = { ready: '准备就绪', running: '检验进行中', victory: '胜利条件达成', defeat: '失败条件达成' };
@@ -655,16 +667,16 @@ export async function mountWorkbench(runtime) {
     const inCombat = Boolean(combat?.state.active);
     const rewardParts = run.level.reward?.parts ?? 0;
     const rewardPaid = Boolean(reward?.claimed) || profile.campaign?.rewards?.[run.level.id] !== undefined;
-    setDocTitle('第一关 · 突破走廊', '三段式场地 · 64 × 240 米');
-    workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 01</p><h1>出击准备</h1>
+    setDocTitle(run.level.name, levelTerrain(run.level));
+    workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 0${levelIndex(run.level)}</p><h1>出击准备</h1>
       <div class="brief-meta"><span class="pill">${labels[run.status]}</span><span>出战 · ${escape(run.tank.blueprint.name)}</span></div>
-      <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，V 切镜头，C 回正炮塔。' : '接敌区 → 侧翼区 → 基地攻坚。点「开战」直接驾驶坦克。'}</p>
+      <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，V 切镜头，C 回正炮塔。' : `${levelTerrain(run.level)}。点「开战」直接驾驶坦克。`}</p>
       ${run.status === 'victory' ? `<div class="total"><span>关卡奖励</span><span><b>+${rewardParts} 零件</b> · ${rewardPaid ? '已发放' : '发放中'}</span></div>` : ''}
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary brief-start" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
-      ${run.status === 'victory' ? button('next', '后续关卡待开发', 'disabled') : ''}
+      ${run.status === 'victory' ? (run.level.nextLevelId ? button('next', '下一关', 'class="primary"') : button('next', '后续关卡待开发', 'disabled')) : ''}
       <dl class="brief-facts">
-        <div><dt>目标</dt><dd>4 敌坦 + 基地</dd></div>
+        <div><dt>目标</dt><dd>${run.level.enemies.length} 敌坦 + 基地</dd></div>
         <div><dt>首通</dt><dd>+${rewardParts} 零件</dd></div>
         <div><dt>操作</dt><dd>WASD + 鼠标</dd></div>
       </dl>
@@ -677,7 +689,7 @@ export async function mountWorkbench(runtime) {
       </details>
       <details class="dev-tools"><summary>规则自检（开发者）</summary>
         <p class="subtle">直接向状态机发送事件，不经过战斗模拟。</p>
-        ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${i === 3 ? '终点守卫' : `途中敌坦 ${i + 1}`}</strong><small>${['正面对抗', '左侧偷袭', '右侧偷袭', '基地守卫'][i]} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
+        ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${enemyName(enemy, i)}</strong><small>${enemyRole(enemy)} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
         <div class="row">${button('destroyBase', run.baseDestroyed ? '基地已摧毁' : '模拟摧毁基地', !running || run.baseDestroyed ? 'disabled' : '')}${button('destroyPlayer', '模拟玩家阵亡', !running ? 'disabled' : '')}</div>
       </details>`;
     report.innerHTML = `<p class="eyebrow">MISSION VALIDATION</p><h2>${labels[run.status]}</h2>
@@ -688,7 +700,7 @@ export async function mountWorkbench(runtime) {
         <tbody>${run.level.enemies.map((enemy, index) => {
           const down = run.defeatedEnemies.includes(enemy.id);
           return '<tr><td class="idx">' + String(index + 1).padStart(2, '0') + '</td>'
-            + '<td class="nm">' + (index === 3 ? '终点守卫' : '途中敌坦') + ' · ' + ['正面', '左翼', '右翼', '守卫'][index] + '</td>'
+            + '<td class="nm">' + enemyName(enemy, index) + ' · ' + enemyRole(enemy) + '</td>'
             + '<td class="sp">' + enemy.position[2] + ' m</td>'
             + '<td class="st' + (down ? '' : ' wait') + '">' + (down ? '已毁' : '存活') + '</td></tr>';
         }).join('')}
@@ -704,6 +716,9 @@ export async function mountWorkbench(runtime) {
     // takes over. It is the same page, just a different layout mode.
     const inBattle = Boolean(combat?.state.active);
     document.documentElement.classList.toggle('combat-mode', inBattle);
+    // The mission tab names the level the campaign is actually on, not a fixed "第一关".
+    const missionTab = document.querySelector('[data-tab="mission"]');
+    if (missionTab) missionTab.textContent = run?.level?.name ? run.level.name.split(' · ')[0] : '关卡';
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
       ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · V 镜头 · F 炮火支援 · M 静音'
@@ -953,9 +968,22 @@ export async function mountWorkbench(runtime) {
     async prepare(target) {
       playerPose = null;
       reward = null; rewardClaiming = false;
-      run = await app.prepareFirstLevel(target.dataset.id);
+      // Resume where the campaign stopped; an unknown id (a level removed since the save was
+      // written) falls back to level 01 instead of throwing at the player.
+      const levelId = LEVELS[profile.campaign?.currentLevelId] ? profile.campaign.currentLevelId : FIRST_LEVEL.id;
+      run = await app.prepareLevel(target.dataset.id, levelId);
       tab = 'mission'; sceneKind = null; garageKey = ''; render();
-      notify('第一关已准备。');
+      notify(`${run.level.name} 已准备。`);
+    },
+    // Chain the campaign: the level's own `nextLevelId` decides where "下一关" goes, so a new
+    // level is a data change (campaign.mjs) and never a UI change.
+    async next() {
+      if (!run?.level?.nextLevelId) return;
+      combat?.stop(); combat = null; combatHud = null;
+      reward = null; rewardClaiming = false; playerPose = null;
+      run = await app.prepareLevel(run.tank.id, run.level.nextLevelId);
+      tab = 'mission'; sceneKind = null; garageKey = ''; render();
+      notify(`${run.level.name} 已准备。`);
     },
     startTest() { playerPose = null; startCombat(); },
     destroyEnemy(target) { applyRunEvent({ type: 'enemy-destroyed', id: target.dataset.id }); },
@@ -965,7 +993,7 @@ export async function mountWorkbench(runtime) {
       combat?.stop(); combat = null; combatHud = null;
       reward = null; rewardClaiming = false;
       playerPose = null;
-      run = await app.prepareFirstLevel(run.tank.id); render();
+      run = await app.prepareLevel(run.tank.id, run.level.id); render();
     },
     goGarage() { combat?.stop(); combat = null; combatHud = null; tab = 'garage'; sceneKind = null; garageKey = ''; render(); },
     camPlayer() { if (combat?.state.active) return notify('战斗中镜头跟随车体。'); focusCamera('player'); },

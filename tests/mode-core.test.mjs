@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApplication, MemoryRepository, newProfile, createStarterBlueprint, evaluateTank, TYPES, transitionRun, resultActions, damageAfterDefense, ModelLibrary, suggestPlacement, nearestAttachment, snapValue, validateBlueprint, PARTS } from '../js/mode/index.mjs';
+import { createApplication, MemoryRepository, newProfile, createStarterBlueprint, evaluateTank, TYPES, transitionRun, resultActions, damageAfterDefense, ModelLibrary, suggestPlacement, nearestAttachment, snapValue, validateBlueprint, PARTS, generateLevel, normalizeLevel, FIRST_LEVEL, SECOND_LEVEL, LEVELS } from '../js/mode/index.mjs';
 
 test('all five starter types have a valid and reproducible assessment', () => {
   for (const type of Object.keys(TYPES)) {
@@ -113,7 +113,8 @@ test('workshop -> evaluated tank snapshot -> first level -> victory', async () =
   run = transitionRun(run, { type: 'base-destroyed' }); assert.equal(run.status, 'running');
   for (const enemy of run.level.enemies) run = transitionRun(run, { type: 'enemy-destroyed', id: enemy.id });
   assert.equal(run.status, 'victory'); assert.equal(ready.status, 'ready');
-  assert.equal(resultActions(run).find(a => a.id === 'next').enabled, false);
+  // Level 01 now chains into level 02, so the next button is live after a victory.
+  assert.equal(resultActions(run).find(a => a.id === 'next').enabled, true);
   assert.throws(() => transitionRun(run, { type: 'player-destroyed' }), /运行中/);
 });
 test('enemy kills alone cannot win; duplicate events do not inflate kills', async () => {
@@ -179,6 +180,56 @@ test('interaction contract: defense, friendly fire and malformed damage', () => 
   assert.equal(damageAfterDefense(100, 100, { sameTeam: true }), 0);
   assert.equal(damageAfterDefense(100, 100, { sameTeam: true, friendlyFire: true }), 50);
   assert.throws(() => damageAfterDefense(Infinity, 10));
+});
+test('the second level is its own map, not a copy of level 01', () => {
+  const first = generateLevel('steel-journey-01');
+  const second = generateLevel('steel-journey-02');
+  assert.equal(second.id, 'steel-journey-02');
+  assert.equal(second.map.generator, 'river-v1');
+  assert.notEqual(second.map.length, first.map.length);
+  assert.notEqual(second.map.width, first.map.width);
+  assert.equal(second.map.segments.length, Math.ceil(second.map.length / 20));
+  // The generator name decides the scenery, so the two levels never share a rock layout.
+  assert.notDeepEqual(second.map.scenery, first.map.scenery);
+  assert.ok(second.map.cover.some(cover => cover.kind === 'cliff'), 'the river level lost its cliffs');
+  assert.ok(second.map.zones.some(zone => zone.kind === 'water'), 'the river level has no water');
+  assert.equal(first.map.cover.some(cover => cover.id === 'berm-mid'), true);
+  assert.equal(second.map.cover.some(cover => cover.id === 'berm-mid'), false, 'level 02 inherited level 01 cover');
+  assert.equal(second.map.zones.some(zone => zone.id === 'mud-left'), false, 'level 02 inherited level 01 zones');
+  // A save with no map at all must be back-filled from its own level, not from FIRST_LEVEL.
+  const backfilled = normalizeLevel({ id: 'steel-journey-02', map: {} });
+  assert.equal(backfilled.map.length, second.map.length);
+  assert.equal(backfilled.map.width, second.map.width);
+  assert.equal(backfilled.map.generator, 'river-v1');
+  assert.throws(() => generateLevel('steel-journey-99'), /未知关卡/);
+});
+test('the level chain follows nextLevelId and pays each level once', async () => {
+  const app = createApplication(new MemoryRepository());
+  await app.saveDraft(createStarterBlueprint());
+  await app.manufacture({ blueprintId: 'starter', tankId: 't' });
+  const first = await app.prepareLevel('t');
+  assert.equal(first.level.id, FIRST_LEVEL.id);
+  assert.equal((await app.profile()).campaign.currentLevelId, FIRST_LEVEL.id, 'the campaign position was not recorded');
+  let run = transitionRun(first, { type: 'start' });
+  for (const enemy of run.level.enemies) run = transitionRun(run, { type: 'enemy-destroyed', id: enemy.id });
+  run = transitionRun(run, { type: 'base-destroyed' });
+  assert.equal(run.status, 'victory');
+  assert.equal(resultActions(run).find(action => action.id === 'next').enabled, true);
+  const second = await app.prepareLevel('t', run.level.nextLevelId);
+  assert.equal(second.level.id, SECOND_LEVEL.id);
+  assert.equal(second.level.enemies.length, SECOND_LEVEL.enemies.length);
+  assert.equal(Object.keys(second.level.enemyTemplates).sort().join(','), 'basic-infantry,river-guard,river-skirmisher');
+  assert.equal((await app.profile()).campaign.currentLevelId, SECOND_LEVEL.id);
+  const paid = await app.claimReward({ levelId: second.level.id, parts: second.level.reward.parts, unlockParts: second.level.reward.unlockParts });
+  assert.equal(paid.claimed, true);
+  assert.ok(paid.unlocked.includes('armor'), 'level 02 did not unlock the armour plate');
+  const again = await app.claimReward({ levelId: second.level.id, parts: second.level.reward.parts });
+  assert.equal(again.duplicate, true, 'replaying level 02 farmed the wallet');
+  // The chain ends here until a third level exists.
+  assert.equal(SECOND_LEVEL.nextLevelId, null);
+  assert.equal(resultActions({ ...second, status: 'victory' }).find(action => action.id === 'next').enabled, false);
+  await assert.rejects(app.prepareLevel('t', 'steel-journey-99'), /未知关卡/);
+  assert.equal(LEVELS['steel-journey-02'], SECOND_LEVEL);
 });
 test('the dossier leads with combat numbers: DPS, effective HP, TTK and range', () => {
   const infantry = evaluateTank(createStarterBlueprint('infantry'));

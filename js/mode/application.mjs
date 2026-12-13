@@ -1,10 +1,41 @@
 import { PARTS, createStarterBlueprint, RULES_VERSION } from './catalog.mjs';
 import { evaluateTank } from './evaluation.mjs';
 import { ModelLibrary } from './models.mjs';
-import { createRun, generateLevel } from './campaign.mjs';
+import { createRun, generateLevel, FIRST_LEVEL } from './campaign.mjs';
+
+// Enemy templates are level data too: a level may only use a `templateId` listed here, and an
+// unknown one throws instead of silently handing the enemy the player's stats (which is what
+// `combat.mjs` does when a template is missing — a typo would look like a balance bug).
+const ENEMY_TEMPLATES = {
+  'basic-infantry': 'infantry',
+  'base-guard': 'heavy',
+  'river-skirmisher': 'assassin',
+  'river-guard': 'heavy'
+};
 
 export function createApplication(repository) {
   const models = new ModelLibrary(repository);
+  const prepareLevel = async (tankId, levelId = FIRST_LEVEL.id) => {
+    const profile = await repository.readProfile();
+    const tank = profile.tanks.find(item => item.id === tankId);
+    if (!tank) throw new Error('坦克不存在');
+    // Never trust a saved assessment: recompute before entering a run.
+    const assessment = evaluateTank(tank.blueprint, profile.unlockedParts);
+    if (!assessment.valid) throw new Error('坦克需要返回车间修正');
+    const level = generateLevel(levelId);
+    const templateIds = [...new Set(level.enemies.map(enemy => enemy.templateId))];
+    level.enemyTemplates = Object.fromEntries(templateIds.map(id => {
+      const type = ENEMY_TEMPLATES[id];
+      if (!type) throw new Error(`未知敌坦模板：${id}`);
+      const blueprint = createStarterBlueprint(type, id);
+      return [id, { blueprint, assessment: evaluateTank(blueprint), modelId: null }];
+    }));
+    // Remember where the campaign is, so a refresh can resume instead of restarting level 01.
+    if (profile.campaign?.currentLevelId !== levelId) {
+      await repository.updateProfile(state => { state.campaign.currentLevelId = levelId; return levelId; });
+    }
+    return createRun({ ...tank, assessment, rulesVersion: RULES_VERSION }, level);
+  };
   return {
     models,
     profile: () => repository.readProfile(),
@@ -41,20 +72,9 @@ export function createApplication(repository) {
         profile.tanks.push(tank); return tank;
       });
     },
-    prepareFirstLevel: async tankId => {
-      const profile = await repository.readProfile();
-      const tank = profile.tanks.find(item => item.id === tankId);
-      if (!tank) throw new Error('坦克不存在');
-      // Never trust a saved assessment: recompute before entering a run.
-      const assessment = evaluateTank(tank.blueprint, profile.unlockedParts);
-      if (!assessment.valid) throw new Error('坦克需要返回车间修正');
-      const level = generateLevel();
-      level.enemyTemplates = Object.fromEntries(['basic-infantry', 'base-guard'].map(id => {
-        const blueprint = createStarterBlueprint(id === 'base-guard' ? 'heavy' : 'infantry', id);
-        return [id, { blueprint, assessment: evaluateTank(blueprint), modelId: null }];
-      }));
-      return createRun({ ...tank, assessment, rulesVersion: RULES_VERSION }, level);
-    },
+    prepareLevel,
+    // Kept as a compatibility wrapper: probes and tests call it to mean "level 01".
+    prepareFirstLevel: tankId => prepareLevel(tankId, FIRST_LEVEL.id),
     // Pay a cleared level once. The wallet, the unlock list and the "already paid" marker are
     // written by one reducer, i.e. one IndexedDB transaction: a crash can never leave the
     // parts in the wallet without the level marked as paid (or the other way round).

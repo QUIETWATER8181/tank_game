@@ -61,6 +61,8 @@ export const COMBAT = Object.freeze({
   // Kept for the weapon clamp and for tests: per-weapon limits live in PROJECTILES.
   elevation: Object.freeze({ speed: .3, step: .01, min: -.15, max: 1.2 }),
   arenaX: 31.4,
+  // Near edge only; the far edge is derived from `map.length` (level 01: 240 - 4 = 236, which is
+  // the value this constant used to hold). Keep it in sync with the level's own length.
   arenaZ: [-2, 236],
   // Aim assist (2026-12-13 playtest: "加一点微量索敌吸附"). The pull is anchored to the IMPACT
   // POINT, not to the view: a tank is only magnetised when the shell would already land within
@@ -375,10 +377,12 @@ export class CombatSim {
       };
     });
     this.zones = run.level.map?.zones || [];
-    // Arena bounds come from the map plan, so widening the corridor never leaves an invisible
-    // wall in the middle of the field.
+    // Arena bounds come from the map plan, so widening or lengthening a level never leaves an
+    // invisible wall in the middle of the field. The far edge is `length - 4`, which is exactly
+    // the old constant for level 01 (240 - 4 = 236).
     const halfWidth = (run.level.map?.width || 64) / 2;
-    this.limits = { x: Math.max(8, halfWidth - 1.2), z: [COMBAT.arenaZ[0], COMBAT.arenaZ[1]] };
+    const length = Number(run.level.map?.length) || 240;
+    this.limits = { x: Math.max(8, halfWidth - 1.2), z: [COMBAT.arenaZ[0], Math.max(8, length - 4)] };
     // Where the barrel is pointing right now. The HUD range, the impact ring and the barrage
     // all read this, so they can never disagree with the gun.
     this.playerAim = { x: this.player.position.x, y: 0, z: this.player.position.z + 40, kind: 'ground' };

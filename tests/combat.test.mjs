@@ -515,6 +515,30 @@ test('every berm gap is wide enough for a 3.9 m-wide, 6.6 m-long tank', () => {
   assert.ok(Math.min(...gaps) > tankLength, 'the gaps are shorter than the hull');
 });
 
+test('the river level keeps its cover inside its own map, and only the bridge is dry', async () => {
+  const level = generateLevel('steel-journey-02');
+  const halfWidth = level.map.width / 2;
+  for (const cover of level.map.cover) {
+    assert.ok(Math.abs(cover.position[0]) + cover.size[0] / 2 <= halfWidth + .01, cover.id + ' sticks out of the map');
+    assert.ok(cover.position[2] + cover.size[2] / 2 < level.map.length, cover.id + ' is past the level end');
+  }
+  for (const zone of level.map.zones) {
+    const [x, , z] = zone.position, [w, d] = zone.size;
+    const inside = Math.abs(level.playerSpawn[0] - x) <= w / 2 && Math.abs(level.playerSpawn[2] - z) <= d / 2;
+    assert.equal(inside, false, zone.id + ' covers the player spawn');
+  }
+  const app = createApplication(new MemoryRepository());
+  await app.saveDraft(createStarterBlueprint());
+  await app.manufacture({ blueprintId: 'starter', tankId: 't' });
+  const sim = new CombatSim({ run: await app.prepareLevel('t', 'steel-journey-02'), random: () => .5 });
+  assert.equal(sim.zoneFactorAt(0, 116), 1, 'the bridge must be a dry crossing');
+  assert.ok(sim.zoneFactorAt(-20, 116) < .4, 'the river must slow the tank down');
+  assert.ok(sim.zoneFactorAt(20, 116) < .4, 'the far side of the river must slow the tank down too');
+  assert.ok(sim.limits.z[1] >= sim.base.position.z, 'the arena ends before the base: ' + sim.limits.z[1] + ' < ' + sim.base.position.z);
+  // Cliffs are terrain, not cover: they must never be destructible.
+  for (const cliff of sim.cover.filter(entry => entry.kind === 'cliff')) assert.equal(cliff.health, Infinity, cliff.id + ' is destructible');
+});
+
 test('enemy shells carry aim error instead of hitting every time', async () => {
   const run = await bareRun({ enemies: [enemyAt('road-1', [0, 0, 40], { triggerZ: 0 })] });
   let seed = .13;

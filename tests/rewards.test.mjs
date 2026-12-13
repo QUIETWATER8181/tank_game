@@ -55,5 +55,5 @@ test('profiles written before the campaign block are migrated on read', async ()
   delete legacy.campaign;
   const repo = new MemoryRepository(legacy);
   const profile = await repo.readProfile();
-  assert.deepEqual(profile.campaign, { cleared: [], rewards: {} });
+  assert.deepEqual(profile.campaign, { cleared: [], rewards: {}, currentLevelId: null });
 });

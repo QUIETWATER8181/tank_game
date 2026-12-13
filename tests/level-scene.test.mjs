@@ -11,6 +11,12 @@ async function preparedRun() {
   await app.manufacture({ blueprintId: 'starter', tankId: 't' });
   return app.prepareFirstLevel('t');
 }
+async function preparedRun2() {
+  const app = createApplication(new MemoryRepository());
+  await app.saveDraft(createStarterBlueprint());
+  await app.manufacture({ blueprintId: 'starter', tankId: 't' });
+  return app.prepareLevel('t', 'steel-journey-02');
+}
 function namesOf(group) {
   const names = [];
   group.traverse(object => { if (object.name) names.push(object.name); });
@@ -21,7 +27,7 @@ test('first level scene contains terrain, road, base, player and four enemy tank
   const run = await preparedRun();
   const scene = buildLevelScene(run);
   const names = namesOf(scene.group);
-  for (const expected of ['level-01', 'sky', 'ground', 'road', 'enemy-base', 'player-tank']) assert.ok(names.includes(expected), `missing ${expected}`);
+  for (const expected of ['level-steel-journey-01', 'sky', 'ground', 'road', 'enemy-base', 'player-tank']) assert.ok(names.includes(expected), `missing ${expected}`);
   for (const enemy of run.level.enemies) assert.ok(names.includes(`enemy-${enemy.id}`), `missing enemy ${enemy.id}`);
   assert.ok(scene.focus.has('player') && scene.focus.has('base') && scene.focus.has('overview'));
   for (const enemy of run.level.enemies) assert.ok(scene.focus.has(enemy.id));
@@ -112,4 +118,22 @@ test('scenery transforms are level data, and the scene places exactly those entr
   assert.equal(rock.count, 1, 'the scene placed more rocks than the data contains');
   assert.equal(scene.group.getObjectByName('scenery-shrub'), undefined, 'the scene invented scenery that is not in the data');
   assert.equal(scene.group.getObjectByName('scenery-watchtower'), undefined, 'the scene invented a watchtower');
+});
+
+test('the river level builds its own scene: bridge, water, cliffs and five enemies', async () => {
+  const run = await preparedRun2();
+  const scene = buildLevelScene(run);
+  const names = namesOf(scene.group);
+  for (const expected of ['level-steel-journey-02', 'sky', 'ground', 'road', 'enemy-base', 'player-tank', 'cover-cliff', 'scenery-plank', 'scenery-dead-tree', 'scenery-reed']) {
+    assert.ok(names.includes(expected), `missing ${expected}`);
+  }
+  for (const expected of ['zone-river-west', 'zone-river-east', 'zone-bridge']) assert.ok(names.includes(expected), `missing ${expected}`);
+  assert.equal(run.level.enemies.length, 5);
+  for (const enemy of run.level.enemies) assert.ok(names.includes(`enemy-${enemy.id}`), `missing enemy ${enemy.id}`);
+  // The overview frames the level it is showing, so a longer level must pull the camera back.
+  assert.ok(scene.focus.get('overview').view.distance > 205, 'the overview still frames level 01');
+  const box = new THREE.Box3().setFromObject(scene.group);
+  assert.ok(box.max.z > run.level.base.position[2], 'the scene stops short of the river base');
+  assert.doesNotThrow(() => scene.update(0.016));
+  assert.doesNotThrow(() => scene.update(0.016));
 });

@@ -96,7 +96,15 @@
   check(text('#report').includes('检验进行中'), 'base alone won the level');
   for (const id of ['road-1', 'road-2', 'road-3', 'guard']) await click(`[data-action="destroyEnemy"][data-id="${id}"]`);
   check(text('#report').includes('胜利条件达成'), 'victory missing');
-  check(document.querySelector('[data-action="next"]').disabled, 'unfinished next level enabled');
+  const nextButton = document.querySelector('[data-action="next"]');
+  check(nextButton && !nextButton.disabled, 'the next level is still locked after clearing level 01');
+  await click('[data-action="next"]');
+  check(text('#docTitle').includes('第二关'), 'level 02 was not prepared: ' + text('#docTitle'));
+  check(info().environment === 'level', 'level 02 scene missing');
+  const riverFocus = window.__steel3d.levelFocus();
+  check(riverFocus && riverFocus['river-guard'] && riverFocus['ford-w'], 'level 02 focus points missing');
+  check(document.querySelector('[data-action="next"]') === null, 'level 02 offered a third level');
+  checks.push('level chain 01 -> 02');
   await click('[data-action="resetTest"]');
   await click('[data-action="startTest"]');
   await click('[data-action="destroyPlayer"]');
