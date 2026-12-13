@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { damageAfterDefense } from '../mode/campaign.mjs';
 import { smokeColumn, smokeTexture } from './level-scene.mjs';
 import { createRadio, strikeCallLine, strikeImpactLine, RADIO_LINES } from './radio.mjs';
+import { createSfx } from './sfx.mjs';
 
 // Combat is split in two: CombatSim is pure math (no Three.js objects) so it can be unit
 // tested in Node, and createCombat wires it to the scene, camera, input and HUD.
@@ -98,7 +99,17 @@ export const COMBAT = Object.freeze({
   control: Object.freeze({
     elevationSweep: 1100,
     // A tap that lands just before the gun is loaded still fires, instead of being swallowed.
-    fireBuffer: .14
+    fireBuffer: .14,
+    // Hull turn weight (2026-12-13): the yaw rate eases in and out instead of snapping to
+    // `turnSpeed` on the first tick, so a heavy tank reads as heavy.
+    yawAccel: 9,
+    // Steering assist: A/D turns the hull, but a player who is only driving (no mouse travel,
+    // not firing) expects the view to come with it. After this long without aiming, the gun
+    // follows the hull, so the camera turns with the tank; any mouse movement or shot takes
+    // the aim back instantly and the gun stays world-locked again.
+    steerAssistDelay: .28,
+    // Camera pitch kick per shot; decays with `recoil` in the render loop.
+    recoilKick: .05
   })
 });
 
@@ -130,6 +141,13 @@ export function groundRange(speed, pitch, height, gravity = 9.8) {
 export function followYaw(current, target, dt, { lambda = COMBAT.camera.yawLambda } = {}) {
   const error = wrap(target - current);
   return wrap(current + error * (1 - Math.exp(-lambda * Math.max(0, dt))));
+}
+// Steering assist as a pure function so the rule is testable: while the player is not aiming
+// (no mouse travel for `delay` seconds and not firing), a hull turn carries the gun heading
+// with it. Aiming wins — the gun stays on its world bearing the moment the mouse moves.
+export function assistedAimYaw(aimYaw, hullDelta, { idle = 0, delay = COMBAT.control.steerAssistDelay, aiming = false } = {}) {
+  if (aiming || !Number.isFinite(hullDelta) || idle < delay) return aimYaw;
+  return wrap(aimYaw + hullDelta);
 }
 // Camera pitch for a given barrel elevation: the camera trails the gun by `pitchFollow` and
 // adds a fixed look-down offset, so raising the barrel moves the impact point up the screen by
@@ -273,7 +291,7 @@ export class CombatSim {
     this.player = {
       id: 'player', levelId: null, team: 'player', kind: 'tank',
       position: { x: run.level.playerSpawn[0], y: 0, z: run.level.playerSpawn[2] },
-      yaw: 0, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, aimHeight: COMBAT.aim.height, pitch: 0, pitchTarget: 0, fireBuffer: 0,
+      yaw: 0, yawRate: 0, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, aimHeight: COMBAT.aim.height, pitch: 0, pitchTarget: 0, fireBuffer: 0,
       health: stats.maxHealth, maxHealth: stats.maxHealth, defense: stats.defense,
       attack: stats.attack, fireRate: stats.fireRate, moveSpeed: stats.moveSpeed, turnSpeed: stats.turnSpeed,
       turretSpeed: stats.turretSpeed ?? null, weapon: weaponFrom(stats),
@@ -584,11 +602,14 @@ export class CombatSim {
     player.speed = damp(player.speed, throttle * player.moveSpeed * factor, throttle ? 4.4 : 5.2, dt);
     if (Math.abs(player.speed) < .01) player.speed = 0;
     const grip = clamp(Math.abs(player.speed) / (player.moveSpeed * .4), 0, 1);
-    const limit = player.turnSpeed * this.zoneFactorAt(player.position.x, player.position.z) * this.turnFactor(player) * dt;
     // The hull is turned by A/D and by nothing else. `aimYaw` stays in world space, so the
     // turret has to counter-rotate: steering never drags the gun or the view off its target.
-    const turn = clamp(steer * limit * (Math.sign(player.speed) || 1) * (.62 + .38 * grip), -limit, limit);
-    player.yaw = wrap(player.yaw + turn);
+    // The rate itself is damped (`yawAccel`), so the turn eases in and coasts out instead of
+    // snapping on the first tick — that snap was most of the "the tank feels like a toy" read.
+    const turnRate = steer * player.turnSpeed * this.zoneFactorAt(player.position.x, player.position.z)
+      * this.turnFactor(player) * (Math.sign(player.speed) || 1) * (.62 + .38 * grip);
+    player.yawRate = damp(player.yawRate || 0, turnRate, COMBAT.control.yawAccel, dt);
+    player.yaw = wrap(player.yaw + player.yawRate * dt);
     this.moveUnit(player, Math.sin(player.yaw) * player.speed * dt, Math.cos(player.yaw) * player.speed * dt);
     // The turret chases the world heading at its own traverse speed; a hull without a turret
     // keeps the gun welded forward.
@@ -1153,6 +1174,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   marker.rotation.x = -Math.PI / 2;
   marker.visible = false;
   effects.add(marker);
+  // One reusable muzzle light instead of a light per shot: a brief flash at the barrel makes
+  // firing read at a glance without adding draw calls or shader variants.
+  const muzzleLight = new THREE.PointLight(0xffd9a0, 0, 24, 2);
+  effects.add(muzzleLight);
   const strikeRing = new THREE.Mesh(
     new THREE.RingGeometry(2.4, 3, 36),
     new THREE.MeshBasicMaterial({ color: '#ff9a5a', transparent: true, opacity: .55, side: THREE.DoubleSide, depthWrite: false })
@@ -1244,6 +1269,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // always subtitled. The subtitle outlives the voice by design — sound is optional.
   let radioTimer = 0;
   const radio = createRadio({ onLine: line => showRadioLine(line) });
+  // Procedural gun / hit / explosion audio. Silent in Node and until the first user gesture.
+  const sfx = createSfx();
   function showRadioLine(line) {
     if (!line || !ui.radio || !ui.radioText) return;
     ui.radioText.textContent = line.text;
@@ -1257,6 +1284,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // back to the hull heading when it is not.
   let cameraYaw = sim.player.aimYaw, cameraEntry = 0, cameraReady = false;
   let zoomIndex = COMBAT.camera.zoomDefault, shake = 0, locked = false;
+  // Recoil is a visual-only kick: the shell still leaves along the simulated barrel, so a
+  // shot never changes where the next one goes.
+  let recoil = 0, aimIdle = 0, reloadWas = 0;
   // Headless Chrome never grants pointer lock, so the probes can force the locked branch on.
   // It is diagnostic only: nothing in normal play sets it.
   let forcedLock = false;
@@ -1286,7 +1316,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   function updateHint() {
     if (!ui.hint) return;
     ui.hint.textContent = locked
-      ? '移动鼠标瞄准 · 上下抬压炮管 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援'
+      ? '移动鼠标瞄准 · 上下抬压炮管 · 左键开火 · A/D 转车体 · Q/E 缩放 · F 炮火支援 · M 静音'
       : '移动光标瞄准 · 点击画面锁定鼠标后可用鼠标调炮管高度';
   }
   // Push the aim from the camera onto the world. Locked: both the heading (mouse X) and the
@@ -1332,6 +1362,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const isHidden = node => Boolean(node && node.hasAttribute('hidden'));
   const onPointerDown = event => {
     if (event.button !== 0) return;
+    sfx.unlock();
+    aimIdle = 0;
     if (!locked && host.requestPointerLock) {
       // Pointer lock needs a real user gesture; a rejected promise must not surface as an
       // unhandled error in the console (the probe and some embeds call this headless).
@@ -1354,6 +1386,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ignoreNextMove) { ignoreNextMove = false; return; }
     const dx = clampDelta(event.movementX), dy = clampDelta(event.movementY);
     if (!dx && !dy) return;
+    // Any mouse travel means "I am aiming now": the steering assist stands down.
+    aimIdle = 0;
     // The mouse owns the gun heading and the barrel elevation; A/D never touches either.
     //
     // Mouse right must turn the view right. The chase camera is `lookAt` a point ahead, so its
@@ -1402,6 +1436,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   const isEditable = target => target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
   const onKeyDown = event => {
     if (isEditable(event.target)) return;
+    sfx.unlock();
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
     if (event.code === 'Space') { fireHeld = true; firePressed = true; event.preventDefault(); }
     if (event.code === 'KeyF') { strikePressed = true; event.preventDefault(); }
@@ -1409,6 +1444,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (event.code === 'KeyQ') { stepZoom(1); event.preventDefault(); }
     if (event.code === 'KeyE') { stepZoom(-1); event.preventDefault(); }
     if (event.code === 'KeyC') { sim.recenter(); event.preventDefault(); }
+    if (event.code === 'KeyM') {
+      const muted = sfx.toggleMuted();
+      feed(muted ? '音效已静音（M 恢复）' : '音效已开启', 'warn');
+      event.preventDefault();
+    }
   };
   const onKeyUp = event => { keys.delete(event.code); if (event.code === 'Space') fireHeld = false; };
   const onBlur = () => { keys.clear(); fireHeld = false; firePressed = false; };
@@ -1570,10 +1610,29 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   function drainEvents() {
     for (const event of sim.takeEvents()) {
-      if (event.type === 'impact') spawnBurst(event.position, Math.max(1.2, event.radius * 2.2), event.kind === 'ground' ? '#d9c08a' : '#ffb457');
-      else if (event.type === 'fired') { spawnBurst(event.position, 1.1, '#ffe7b8'); shake = Math.min(1, shake + .18); }
+      if (event.type === 'impact') {
+        spawnBurst(event.position, Math.max(1.2, event.radius * 2.2), event.kind === 'ground' ? '#d9c08a' : '#ffb457');
+        sfx.explode(Math.hypot(event.position.x - sim.player.position.x, event.position.z - sim.player.position.z));
+      }
+      else if (event.type === 'fired') {
+        const playerShot = event.owner === 'player';
+        spawnBurst(event.position, playerShot ? 1.9 : 1.2, '#ffe7b8');
+        if (playerShot) {
+          // Recoil, muzzle light and boom: the three things that make a shot read as a shot.
+          recoil = 1;
+          muzzleLight.position.set(event.position.x, event.position.y, event.position.z);
+          muzzleLight.intensity = 2.6;
+          sfx.fire(sim.player.weapon?.projectile);
+          shake = Math.min(1, shake + .26);
+        } else {
+          const distance = Math.hypot(event.position.x - sim.player.position.x, event.position.z - sim.player.position.z);
+          if (distance < 80) sfx.fire('shell', Math.max(.12, 1 - distance / 90));
+          shake = Math.min(1, shake + .1);
+        }
+      }
       else if (event.type === 'hit') {
         addDamage('-' + Math.round(event.damage), event.position, event.unit === 'player' ? 'bad' : 'good');
+        sfx.hit(event.unit === 'player');
         if (event.unit === 'player') {
           shake = Math.min(1, shake + .5);
           registerPlayerHit(event);
@@ -1592,6 +1651,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       }
       else if (event.type === 'strike-impact') {
         spawnBurst(event.position, 6, '#ffb457');
+        sfx.explode(Math.hypot(event.position.x - sim.player.position.x, event.position.z - sim.player.position.z));
         shake = Math.min(1, shake + .35);
         const line = strikeImpactLine(event.index, event.total);
         if (line) radio.say(line);
@@ -1603,6 +1663,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       }
       else if (event.type === 'pickup') {
         addDamage('+' + event.amount, event.position, 'heal');
+        sfx.ready();
         const repaired = event.repaired?.length ? ' · 修复' + event.repaired.map(part => PART_LABEL[part]).join('/') : '';
         feed('拾取维修箱 +' + event.amount + ' 生命' + repaired, 'good');
       }
@@ -1615,6 +1676,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       else if (event.type === 'destroyed') {
         hideUnit(event.unit);
         spawnBurst(sim.units.find(entry => entry.id === event.unit)?.position || { x: 0, y: 1, z: 0 }, 4, '#ff9a4d');
+        sfx.explode(0);
         if (event.team === 'enemy') { feed('击毁敌方坦克', 'good'); shake = Math.min(1, shake + .3); }
       }
       else if (RUN_EVENTS.has(event.type)) onEvent?.(event);
@@ -1654,7 +1716,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       playerObject.position.set(player.position.x, 0, player.position.z);
       playerObject.rotation.y = player.yaw;
       if (units.player.turret) units.player.turret.rotation.y = player.turretYaw;
-      if (units.player.pivot) units.player.pivot.rotation.x = -player.pitch;
+      if (units.player.pivot) units.player.pivot.rotation.x = -player.pitch - recoil * .1;
     }
     for (const enemy of sim.enemies) {
       const object = units.enemies?.get(enemy.id);
@@ -1784,6 +1846,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const ease = cameraEntry * cameraEntry * (3 - 2 * cameraEntry);
     cameraYaw = followYaw(cameraYaw, anchorYaw, delta, { lambda: cam.yawLambda * (.35 + .65 * ease) });
     cameraPitch = damp(cameraPitch, wantPitch, cam.pitchLambda, delta);
+    // Recoil is a view kick only; the next shell still leaves along the simulated barrel.
+    const viewPitch = cameraPitch + recoil * COMBAT.control.recoilKick;
     const pivot = { x: player.position.x, y: 1.7, z: player.position.z };
     const want = {
       x: player.position.x - Math.sin(cameraYaw) * distance,
@@ -1799,10 +1863,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     runtime.camera.position.lerp(desired, 1 - Math.exp(-cam.positionLambda * (.2 + .8 * ease) * delta));
     // Look straight down the camera's own forward vector. No "look-ahead point" any more: a
     // fixed look target is what made the crosshair drift off the aim point.
-    const cos = Math.cos(cameraPitch);
+    const cos = Math.cos(viewPitch);
     cameraTarget.set(
       runtime.camera.position.x + Math.sin(cameraYaw) * cos * 40,
-      runtime.camera.position.y + Math.sin(cameraPitch) * 40,
+      runtime.camera.position.y + Math.sin(viewPitch) * 40,
       runtime.camera.position.z + Math.cos(cameraYaw) * cos * 40
     );
     // Impact shake decays quickly so it adds punch without making aiming impossible.
@@ -2081,9 +2145,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       // delta to every substep would multiply the elevation by the catch-up count.
       const pitchDelta = pendingPitch;
       pendingPitch = 0;
+      const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
+      const aiming = fireHeld || firePressed;
+      const yawBefore = sim.player.yaw;
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
-        steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0),
+        steer,
         fire: fireHeld,
         pitchDelta,
         // Edge flag: the sim buffers a tap for a fraction of a second instead of dropping it
@@ -2091,6 +2158,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
         firePressed
       });
       firePressed = false;
+      // Steering assist: while the player is only driving, the gun follows the hull so the
+      // view turns with the tank. Firing or moving the mouse keeps the gun world-locked.
+      aimIdle = aiming ? 0 : aimIdle + dt;
+      if (locked && steer) sim.turnAim(assistedAimYaw(sim.player.aimYaw, wrap(sim.player.yaw - yawBefore), { idle: aimIdle, aiming }));
       if (strikePressed) {
         strikePressed = false;
         if (!sim.callStrike()) { feed('炮火支援装填中', 'warn'); radio.say(RADIO_LINES.cooldown); }
@@ -2101,6 +2172,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       drainEvents();
       // A run event may have ended the battle and rebuilt the scene from under us.
       if (disposed) return;
+      recoil = Math.max(0, recoil - delta * 4.5);
+      if (muzzleLight.intensity > 0) muzzleLight.intensity = Math.max(0, muzzleLight.intensity - delta * 16);
+      // Reload cue: the bar filling is easy to miss in a firefight, the click is not.
+      if (sim.player.alive && reloadWas > 0 && sim.player.reload <= 0) sfx.ready();
+      reloadWas = sim.player.reload;
       syncVisuals(delta);
       updateAimVisuals(delta);
       updateCamera(delta);
@@ -2150,6 +2226,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     clearTimeout(bannerTimer);
     clearTimeout(radioTimer);
     radio.dispose();
+    sfx.dispose();
     if (ui.radio) ui.radio.hidden = true;
     effects.removeFromParent();
     pickupGroup.removeFromParent();

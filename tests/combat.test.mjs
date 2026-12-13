@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApplication, MemoryRepository, createStarterBlueprint, evaluateTank, generateLevel } from '../js/mode/index.mjs';
-import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, cameraPitchFor, elevationGain } from '../js/three/combat.mjs';
+import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, cameraPitchFor, elevationGain, assistedAimYaw } from '../js/three/combat.mjs';
 
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
@@ -263,6 +263,24 @@ test('only A/D turns the hull — the camera heading never does', async () => {
   const reverse = new CombatSim({ run, random: () => .5 });
   for (let index = 0; index < 60; index++) reverse.fixedUpdate(1 / 60, { throttle: 1, steer: -1 });
   assert.ok(reverse.player.yaw < -.5, 'the other A/D direction did not turn the hull');
+});
+
+test('the hull eases into a turn instead of snapping to full rate', async () => {
+  const run = await bareRun({ enemies: [] });
+  const sim = new CombatSim({ run, random: () => .5 });
+  sim.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
+  assert.ok(sim.player.yaw > 0 && sim.player.yaw < .03, 'first tick turned ' + sim.player.yaw.toFixed(3) + ' rad (should ramp)');
+  for (let index = 0; index < 60; index++) sim.fixedUpdate(1 / 60, { throttle: 1, steer: 1 });
+  assert.ok(Math.abs(sim.player.yawRate) > 1.3, 'the hull never reached its turn rate (' + sim.player.yawRate.toFixed(2) + ')');
+  for (let index = 0; index < 30; index++) sim.fixedUpdate(1 / 60, { throttle: 1 });
+  assert.ok(Math.abs(sim.player.yawRate) < .05, 'the hull kept turning after release (' + sim.player.yawRate.toFixed(3) + ')');
+});
+
+test('steering assist turns the gun with the hull only when the player is not aiming', () => {
+  assert.equal(assistedAimYaw(.4, .2, { idle: .1 }), .4, 'the gun moved before the assist delay');
+  assert.ok(Math.abs(assistedAimYaw(.4, .2, { idle: .5 }) - .6) < 1e-9, 'the gun did not follow the hull');
+  assert.equal(assistedAimYaw(.4, .2, { idle: .5, aiming: true }), .4, 'firing did not keep the gun world-locked');
+  assert.ok(Math.abs(assistedAimYaw(3.1, .2, { idle: .5 }) - wrapAngle(3.3)) < 1e-9, 'the assist broke across the wrap boundary');
 });
 
 test('the aim ring sits where the shell will actually land', async () => {
