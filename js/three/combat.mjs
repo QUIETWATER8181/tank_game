@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { damageAfterDefense } from '../mode/campaign.mjs';
+import { terrainHeightAt } from '../mode/terrain.mjs';
 import { smokeColumn, smokeTexture } from './level-scene.mjs';
 import { createRadio, strikeCallLine, strikeImpactLine, RADIO_LINES } from './radio.mjs';
 import { createSfx } from './sfx.mjs';
@@ -220,7 +221,7 @@ function insideTank(point, unit, radius) {
   const lx = dx * cos - dz * sin;
   const lz = dx * sin + dz * cos;
   return Math.abs(lx) <= half[0] + radius && Math.abs(lz) <= half[2] + radius
-    && point.y >= -radius && point.y <= half[1] * 2 + radius;
+    && point.y >= (unit.position.y || 0) - radius && point.y <= (unit.position.y || 0) + half[1] * 2 + radius;
 }
 function insideBase(point, unit, radius) {
   return Math.abs(point.x - unit.position.x) <= unit.half[0] + radius
@@ -256,7 +257,8 @@ function muzzleOf(unit, pitch = 0) {
   const reach = 3.5 * Math.cos(elevation);
   return {
     x: unit.position.x + Math.sin(angle) * reach,
-    y: 2.35 + 3.5 * Math.sin(elevation),
+    // 车体高度来自脚下地形，炮口高度相对车体：站在台地上的车是整体抬起来的。
+    y: (unit.position.y || 0) + 2.35 + 3.5 * Math.sin(elevation),
     z: unit.position.z + Math.cos(angle) * reach
   };
 }
@@ -291,7 +293,7 @@ function makePartState(maxHealth) {
 }
 // March a shot forward until it hits something. The reticle ring and the trajectory preview
 // both read this, so what the player sees is the real path the shell will take.
-export function traceShot(hitTest, { origin, angle, pitch, speed, weapon, team, maxTime = 12 }) {
+export function traceShot(hitTest, { origin, angle, pitch, speed, weapon, team, maxTime = 12, groundAt = () => 0 }) {
   const horizontal = Math.cos(pitch) * speed;
   let vx = Math.sin(angle) * horizontal, vy = Math.sin(pitch) * speed, vz = Math.cos(angle) * horizontal;
   const gravity = weapon.gravity;
@@ -300,7 +302,9 @@ export function traceShot(hitTest, { origin, angle, pitch, speed, weapon, team, 
   for (let time = 0; time < maxTime; time += step) {
     vy -= gravity * step;
     x += vx * step; y += vy * step; z += vz * step;
-    if (y <= COMBAT.groundY) return { x, y: 0, z, kind: 'ground' };
+    // 地形高度（2026-12-14）：地面不再是 y=0，炮弹落在脚下的台地上而不是穿过它。
+    const ground = groundAt(x, z);
+    if (y <= ground + COMBAT.groundY) return { x, y: ground, z, kind: 'ground' };
     if (Math.abs(x) > 120 || z < -30 || z > 280) return { x, y, z, kind: 'air' };
     const hit = hitTest({ position: { x, y, z }, team });
     if (hit) return { x, y, z, kind: hit.kind, unit: hit.unit || null, cover: hit.cover || null };
@@ -312,6 +316,8 @@ export class CombatSim {
   constructor({ run, random = Math.random }) {
     this.level = run.level;
     this.random = random;
+    // 地形台地（`map.heights`，见 js/mode/terrain.mjs）。单位的高度永远等于脚下地面高度。
+    this.heights = run.level.map?.heights || [];
     // Locked play drives the barrel with the mouse; the unlocked fallback (no relative motion
     // available) lets the gunner solve the elevation from the cursor instead. Tests default to
     // the solved path so `aimAt()` keeps meaning "land the shell there".
@@ -331,7 +337,7 @@ export class CombatSim {
     const stats = run.tank.assessment.stats;
     this.player = {
       id: 'player', levelId: null, team: 'player', kind: 'tank',
-      position: { x: run.level.playerSpawn[0], y: 0, z: run.level.playerSpawn[2] },
+      position: { x: run.level.playerSpawn[0], y: this.groundHeightAt(run.level.playerSpawn[0], run.level.playerSpawn[2]), z: run.level.playerSpawn[2] },
       yaw: 0, yawRate: 0, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, aimHeight: COMBAT.aim.height, pitch: 0, pitchTarget: 0, fireBuffer: 0,
       charge: stats.launchSpeed,
       health: stats.maxHealth, maxHealth: stats.maxHealth, defense: stats.defense,
@@ -345,7 +351,7 @@ export class CombatSim {
       const enemyStats = templates[enemy.templateId]?.assessment?.stats || stats;
       return {
         id: enemy.id, levelId: enemy.id, team: 'enemy', kind: 'tank',
-        position: { x: enemy.position[0], y: 0, z: enemy.position[2] },
+        position: { x: enemy.position[0], y: this.groundHeightAt(enemy.position[0], enemy.position[2]), z: enemy.position[2] },
         yaw: Math.PI, turretYaw: 0, aimYaw: 0, aimDistance: COMBAT.aim.fallback, pitch: 0, pitchTarget: 0,
         charge: enemyStats.launchSpeed,
         health: enemyStats.maxHealth, maxHealth: enemyStats.maxHealth, defense: enemyStats.defense,
@@ -391,6 +397,11 @@ export class CombatSim {
   }
   get aliveEnemies() { return this.enemies.filter(enemy => enemy.alive).length; }
   get totalEnemies() { return this.enemies.length; }
+  // 脚下地面高度：台地本体是平的，坡道上线性下降。战斗层所有「地面」判定（单位高度、
+  // 炮口高度、炮弹落地、准星射线、视线）都走这一个函数，地形只有一份真相。
+  groundHeightAt(x, z) {
+    return terrainHeightAt(this.heights, x, z);
+  }
   zoneFactorAt(x, z) {
     for (const zone of this.zones) {
       const [zx, , zz] = zone.position, [w, d] = zone.size;
@@ -469,7 +480,8 @@ export class CombatSim {
     const result = traceShot(point => this.hitTest(point), {
       origin: muzzle, angle: player.yaw + player.turretYaw, pitch: player.pitch,
       speed: Number.isFinite(player.charge) ? player.charge : player.weapon.launchSpeed,
-      weapon: player.weapon, team: player.team
+      weapon: player.weapon, team: player.team,
+      groundAt: (x, z) => this.groundHeightAt(x, z)
     });
     this.preview = result;
     this.playerAim = { x: result.x, y: result.y, z: result.z, kind: result.kind };
@@ -488,7 +500,7 @@ export class CombatSim {
     let vx = Math.sin(angle) * horizontal;
     let vy = Math.sin(player.pitch) * speed;
     let vz = Math.cos(angle) * horizontal;
-    const { time } = groundRange(speed, player.pitch, origin.y, weapon.gravity);
+    const { time } = groundRange(speed, player.pitch, origin.y - this.groundHeightAt(player.position.x, player.position.z), weapon.gravity);
     const span = Math.min(6, Math.max(.25, time));
     const step = span / count;
     const points = [{ x: origin.x, y: origin.y, z: origin.z }];
@@ -497,7 +509,7 @@ export class CombatSim {
       vy -= weapon.gravity * step;
       x += vx * step; y += vy * step; z += vz * step;
       points.push({ x, y: Math.max(0, y), z });
-      if (y <= COMBAT.groundY) break;
+      if (y <= this.groundHeightAt(x, z) + COMBAT.groundY) break;
     }
     return points;
   }
@@ -532,7 +544,14 @@ export class CombatSim {
   aimPointAt(origin, direction, maxDistance = COMBAT.aim.max * 1.6) {
     let nearest = null;
     const consider = t => { if (t !== null && t > 0 && t < maxDistance && (nearest === null || t < nearest)) nearest = t; };
-    if (direction.y < -1e-4) consider((0 - origin.y) / direction.y);
+    if (direction.y < -1e-4) {
+      // 地面不再是一个平面：先按 y=0 求交，再按交点处的地形高度重解，迭代几次收敛到台地表面。
+      let t = (0 - origin.y) / direction.y;
+      for (let pass = 0; pass < 4; pass++) {
+        t = (this.groundHeightAt(origin.x + direction.x * t, origin.z + direction.z * t) - origin.y) / direction.y;
+      }
+      consider(t);
+    }
     for (const unit of this.units) {
       // Never aim at your own hull: the camera sits behind it, so a low cursor would otherwise
       // "hit" the tank it is attached to and aim at point-blank range.
@@ -549,10 +568,12 @@ export class CombatSim {
     const distance = Math.min(nearest ?? maxDistance, maxDistance);
     // Nothing hit: the ray is pointing at the sky, so report ground level and let the caller
     // fall back to the default aim height.
+    const x = origin.x + direction.x * distance, z = origin.z + direction.z * distance;
+    const ground = this.groundHeightAt(x, z);
     return {
-      x: origin.x + direction.x * distance,
-      y: nearest === null ? 0 : Math.max(0, origin.y + direction.y * distance),
-      z: origin.z + direction.z * distance,
+      x,
+      y: nearest === null ? ground : Math.max(ground, origin.y + direction.y * distance),
+      z,
       distance, hit: nearest !== null
     };
   }
@@ -647,6 +668,8 @@ export class CombatSim {
     }
     unit.position.x = clamp(x, -this.limits.x, this.limits.x);
     unit.position.z = clamp(z, this.limits.z[0], this.limits.z[1]);
+    // 车体高度直接跟地形：坡道上每一帧都在抬升，台地上就是台地高度。
+    unit.position.y = this.groundHeightAt(unit.position.x, unit.position.z);
   }
   // Clearance from a point to the nearest solid footprint, minus the tank radius. Negative
   // means the probe point is inside cover (or outside the arena).
@@ -771,7 +794,14 @@ export class CombatSim {
         near = Math.max(near, t1); far = Math.min(far, t2);
         if (near > far) break;
       }
-      if (near <= far && near <= 1 && far >= 0 && lengthSq > 0) return false;
+      if (near <= far && near <= 1 && far >= 0 && lengthSq > 0) {
+        // 视线是三维的：站在台地上时，视线在掩体顶上掠过就不算被挡——这就是「地形高度」
+        // 在战斗里的意义（2026-12-14）。两台车都在平地时 y0 == y1 == 1.2，与旧行为一致。
+        const y0 = (from.position.y || 0) + COMBAT.aimPlaneY;
+        const y1 = (to.position.y || 0) + COMBAT.aimPlaneY;
+        const y = y0 + (y1 - y0) * clamp(near, 0, 1);
+        if (y < cover.top) return false;
+      }
     }
     return true;
   }
@@ -793,7 +823,7 @@ export class CombatSim {
       const hide = { x: cover.x + Math.sin(away) * reach, z: cover.z + Math.cos(away) * reach };
       if (Math.abs(hide.x) > this.limits.x - .5 || hide.z < this.limits.z[0] + .5 || hide.z > this.limits.z[1] - .5) continue;
       if (this.clearanceAt(hide.x, hide.z, enemy.half[0]) < .3) continue;
-      if (this.hasLineOfSight({ position: hide }, player)) continue;
+      if (this.hasLineOfSight({ position: { x: hide.x, y: this.groundHeightAt(hide.x, hide.z), z: hide.z } }, player)) continue;
       const perp = { x: Math.cos(away), z: -Math.sin(away) };
       // Pull a little further out than the footprint: the sight-line test runs from the hull
       // centre, so stopping flush with the corner would still leave the near track behind it.
@@ -916,7 +946,8 @@ export class CombatSim {
       const aimError = Math.abs(wrap(aimHeading - enemy.yaw));
       if (enemy.coverPhase !== 'hide' && aimError < .16 && distance < 78 && enemy.reload <= 0 && player.alive && this.canFire(enemy)) {
         const muzzle = muzzleOf(enemy);
-        const targetPoint = { x: player.position.x, y: COMBAT.aimPlaneY, z: player.position.z };
+        // 目标高度跟着玩家脚下的地形：站在台地上的玩家，敌坦要抬得更高才打得到。
+        const targetPoint = { x: player.position.x, y: (player.position.y || 0) + COMBAT.aimPlaneY, z: player.position.z };
         const solution = solveShot(enemy.weapon, muzzle, targetPoint);
         // Enemies aim at the hull centre with a little human error; without it a stationary
         // player is hit by every single shell and the four-enemy level is unwinnable.
@@ -980,11 +1011,12 @@ export class CombatSim {
   }
   hitTest(shot) {
     const point = shot.position;
+    const ground = this.groundHeightAt(point.x, point.z);
     // Explosive stores sit inside the base footprint, so they are tested before the base
     // box; otherwise the courtyard would swallow every shell aimed at an ammo pile.
     for (const cover of this.cover) {
       if (!cover.alive || !cover.explosive) continue;
-      if (point.y > cover.top || point.y < 0) continue;
+      if (point.y > cover.top || point.y < ground) continue;
       if (Math.abs(point.x - cover.x) <= cover.half[0] + COMBAT.hitRadius && Math.abs(point.z - cover.z) <= cover.half[2] + COMBAT.hitRadius) return { kind: 'cover', cover };
     }
     for (const unit of this.units) {
@@ -994,7 +1026,7 @@ export class CombatSim {
     }
     for (const cover of this.cover) {
       if (!cover.alive || cover.explosive) continue;
-      if (point.y > cover.top || point.y < 0) continue;
+      if (point.y > cover.top || point.y < ground) continue;
       if (Math.abs(point.x - cover.x) <= cover.half[0] + COMBAT.hitRadius && Math.abs(point.z - cover.z) <= cover.half[2] + COMBAT.hitRadius) return { kind: 'cover', cover };
     }
     return null;
@@ -1014,7 +1046,7 @@ export class CombatSim {
         shot.position.z += shot.velocity.z * step;
         const hit = this.hitTest(shot);
         if (hit) { this.impact(shot, hit); dead = true; }
-        else if (shot.position.y <= COMBAT.groundY) { this.impact(shot, { kind: 'ground' }); dead = true; }
+        else if (shot.position.y <= this.groundHeightAt(shot.position.x, shot.position.z) + COMBAT.groundY) { this.impact(shot, { kind: 'ground' }); dead = true; }
       }
       if (!dead && shot.life > 0) alive.push(shot);
     }
@@ -1976,7 +2008,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const player = sim.player;
     const playerObject = units.player?.object;
     if (playerObject) {
-      playerObject.position.set(player.position.x, 0, player.position.z);
+    playerObject.position.set(player.position.x, player.position.y || 0, player.position.z);
       playerObject.rotation.y = player.yaw;
       if (units.player.turret) units.player.turret.rotation.y = player.turretYaw;
       if (units.player.pivot) units.player.pivot.rotation.x = -player.pitch - recoil * .1;
@@ -1984,7 +2016,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     for (const enemy of sim.enemies) {
       const object = units.enemies?.get(enemy.id);
       if (!object || !enemy.alive) continue;
-      object.position.set(enemy.position.x, 0, enemy.position.z);
+        object.position.set(enemy.position.x, enemy.position.y || 0, enemy.position.z);
       object.rotation.y = enemy.yaw;
     }
     for (let index = 0; index < shells.length; index++) {
@@ -2166,7 +2198,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const viewPitch = cameraPitch + recoil * COMBAT.control.recoilKick;
     // Pivot at the turret ring, not mid-hull: the camera looks over the barrel instead of at
     // the middle of the vehicle (the reference rig pivots over the turret).
-    const pivot = { x: player.position.x, y: 2.1, z: player.position.z };
+    const pivot = { x: player.position.x, y: (player.position.y || 0) + 2.1, z: player.position.z };
     const want = {
       x: player.position.x - Math.sin(cameraYaw) * distance,
       y: player.position.y + height,

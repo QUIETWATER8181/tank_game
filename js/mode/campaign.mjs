@@ -208,7 +208,9 @@ export function generateScenery(map = {}) {
 
 export const FIRST_LEVEL = {
   schemaVersion: 1, id: 'steel-journey-01', name: '第一关 · 突破走廊', nextLevelId: 'steel-journey-02',
-  map: { generator: 'corridor-v4', width: 64, length: 240, forwardAxis: '+Z', terrainModelId: null },
+  // `heights` 是地形台地（`js/mode/terrain.mjs`）。第一关保持全平：它的每个掩体高度、缺口
+  // 宽度与弹道判据都是在平地上验证过的，加台地要重跑全部战斗断言。
+  map: { generator: 'corridor-v4', width: 64, length: 240, forwardAxis: '+Z', terrainModelId: null, heights: [] },
   playerSpawn: [0, 0, 8],
   enemies: [
     { id: 'road-1', templateId: 'basic-infantry', modelId: null, position: [4.5, 0, 62], behavior: 'frontal', triggerZ: 34 },
@@ -229,7 +231,13 @@ export const FIRST_LEVEL = {
 // 侧翼是快车——地形本身就是这一关的新变量。
 export const SECOND_LEVEL = {
   schemaVersion: 1, id: 'steel-journey-02', name: '第二关 · 河谷', nextLevelId: null,
-  map: { generator: 'river-v1', width: 72, length: 260, forwardAxis: '+Z', terrainModelId: null, road: { width: 16, surface: 'dirt' } },
+  map: {
+    generator: 'river-v1', width: 72, length: 260, forwardAxis: '+Z', terrainModelId: null,
+    road: { width: 16, surface: 'dirt' },
+    // 近岸左侧的高地（4.5 m，坡道朝 +x 铺到路边）：站上去能越过土堤（3.4 m）与桥台（4.0 m）
+    // 看到对岸，直射武器在这里第一次拿到「地形优势」。位置由脚本扫过全部掩体/敌坦足迹后选的。
+    heights: [{ id: 'bluff', kind: 'plateau', position: [-20, 78], size: [14, 16], height: 4.5, ramp: { side: '+x', length: 12 } }]
+  },
   playerSpawn: [0, 0, 10],
   enemies: [
     { id: 'bank-1', templateId: 'basic-infantry', modelId: null, position: [9, 0, 74], behavior: 'frontal', triggerZ: 46 },

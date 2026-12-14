@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildTankModel } from './tank-model.mjs';
+import { terrainHeightAt } from '../mode/terrain.mjs';
 
 // Deterministic battlefield proxy. Everything is procedural: no external assets.
 // Nothing here may assume level 01's 64 x 240 any more: the extent comes from `map.length` and
@@ -245,6 +246,65 @@ function addGround(group, level) {
       dash.receiveShadow = true;
       group.add(dash);
     }
+  }
+}
+
+// 地形台地（2026-12-14，`js/mode/terrain.mjs`）：台地本体是一个盒子，坡道是一块楔形棱柱——
+// 它的斜面就是 `terrainHeightAt()` 的那条线性坡，所以「看到的坡」和「走上去的坡」是同一条。
+// 用 DoubleSide 省掉四种朝向的绕序推导：斜面本来也不该被背面剔除。
+function rampPrism(nearAxis, farAxis, lowAxis0, lowAxis1, height, plan) {
+  // 六个角：底面四个（近端 = 台地边、远端 = 坡脚）+ 顶面两个（都在近端，高 = height）。
+  const corners = plan(nearAxis, farAxis, lowAxis0, lowAxis1, height);
+  const [A, B, C, D, E, F] = corners;
+  const positions = new Float32Array([
+    ...A, ...B, ...C, ...A, ...C, ...D,   // 底面
+    ...E, ...F, ...C, ...E, ...C, ...B,   // 斜面
+    ...A, ...E, ...B,                     // 近端立面（z0 侧）
+    ...D, ...C, ...F                      // 远端立面（z1 侧）
+  ]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+function addTerrain(group, level) {
+  const heights = level.map?.heights;
+  if (!Array.isArray(heights)) return;
+  const plateauMaterial = new THREE.MeshStandardMaterial({ color: '#6b6250', roughness: .98, metalness: .02, flatShading: true });
+  const rampMaterial = new THREE.MeshStandardMaterial({ color: '#7a6f58', roughness: 1, metalness: .02, flatShading: true, side: THREE.DoubleSide });
+  for (const entry of heights) {
+    const height = Number(entry?.height);
+    if (!(height > 0) || !Array.isArray(entry.position) || !Array.isArray(entry.size)) continue;
+    const [cx, cz] = entry.position, [w, d] = entry.size;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(w, height, d), plateauMaterial);
+    block.position.set(cx, height / 2, cz);
+    block.castShadow = true; block.receiveShadow = true;
+    block.name = `terrain-${entry.id}`;
+    group.add(block);
+    const ramp = entry.ramp;
+    if (!ramp || !(ramp.length > 0)) continue;
+    const halfW = w / 2, halfD = d / 2;
+    const length = ramp.length;
+    let geometry = null;
+    if (ramp.side === '+x' || ramp.side === '-x') {
+      const sign = ramp.side === '+x' ? 1 : -1;
+      const near = cx + sign * halfW, far = near + sign * length;
+      geometry = rampPrism(near, far, cz - halfD, cz + halfD, height, (nearAxis, farAxis, low0, low1, h) => [
+        [nearAxis, 0, low0], [farAxis, 0, low0], [farAxis, 0, low1], [nearAxis, 0, low1],
+        [nearAxis, h, low0], [nearAxis, h, low1]
+      ]);
+    } else {
+      const sign = ramp.side === '+z' ? 1 : -1;
+      const near = cz + sign * halfD, far = near + sign * length;
+      geometry = rampPrism(near, far, cx - halfW, cx + halfW, height, (nearAxis, farAxis, low0, low1, h) => [
+        [low0, 0, nearAxis], [low0, 0, farAxis], [low1, 0, farAxis], [low1, 0, nearAxis],
+        [low0, h, nearAxis], [low1, h, nearAxis]
+      ]);
+    }
+    const mesh = new THREE.Mesh(geometry, rampMaterial);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.name = `terrain-${entry.id}-ramp`;
+    group.add(mesh);
   }
 }
 
@@ -701,8 +761,9 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
   // not fly back to the spawn when the result screen rebuilds the level.
   const spawn = playerPose ? { x: playerPose.x, z: playerPose.z } : { x: level.playerSpawn[0], z: level.playerSpawn[2] };
   const spawnYaw = playerPose?.yaw || 0;
+  const groundAt = (x, z) => terrainHeightAt(level.map?.heights, x, z);
   const player = buildTankModel(run.tank.blueprint, { faction: 'player', merged: true, whole: !combat });
-  player.position.set(spawn.x, 0, spawn.z);
+  player.position.set(spawn.x, groundAt(spawn.x, spawn.z), spawn.z);
   player.rotation.y = spawnYaw;
   player.name = 'player-tank';
   group.add(player);
@@ -726,7 +787,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       if (turret) { turret.position.x += .8; turret.position.y -= .1; turret.rotation.z = .22; turret.rotation.y += .6; }
       if (weapon) weapon.visible = false;
       wreck.rotation.z = .05;
-      wreck.position.set(enemy.position[0], 0, enemy.position[2]);
+      wreck.position.set(enemy.position[0], groundAt(enemy.position[0], enemy.position[2]), enemy.position[2]);
       wreck.rotation.y = yaw;
       wrecks.push(wreck);
       if (!combat) ring(group, enemy.position, 4.2, '#6b3a2a', .35);
@@ -735,7 +796,7 @@ function addTanks(group, run, focus, updates, smokeMap, { combat = false, player
       if (label) { label.scale.set(4.2, 1.05, 1); label.position.set(enemy.position[0], 4.4, enemy.position[2]); group.add(label); units.labels.set(enemy.id, label); }
     } else {
       const tank = buildTankModel(blueprint, { faction: guard ? 'guard' : 'enemy', variant: index % 3, merged: true, whole: true });
-      tank.position.set(enemy.position[0], 0, enemy.position[2]);
+      tank.position.set(enemy.position[0], groundAt(enemy.position[0], enemy.position[2]), enemy.position[2]);
       tank.rotation.y = yaw;
       tank.name = `enemy-${enemy.id}`;
       group.add(tank);
@@ -787,6 +848,7 @@ export function buildLevelScene(run, { showLabels = true, combat = false, player
   const smokeMap = (run.baseDestroyed || run.defeatedEnemies.length) ? smokeTexture() : null;
   addSky(group);
   addGround(group, run.level);
+  addTerrain(group, run.level);
   addScenery(group, run.level);
   const coverInfo = addCover(group, run.level);
   group.userData.cover = coverInfo;

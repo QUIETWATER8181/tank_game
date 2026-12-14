@@ -29,6 +29,10 @@
   check(text('#docSub').includes('河谷'), 'level 02 subtitle is not the river valley: ' + text('#docSub'));
   const focus = window.__steel3d.levelFocus() || {};
   check(focus['river-guard'] && focus['ford-w'] && focus['ford-e'], 'level 02 focus points missing');
+  // 地形台地（2026-12-14）：台地与坡道都必须是关卡场景里的实物，不能只存在于数据里。
+  const scene = window.__steel3d?.runtime?.scene;
+  check(scene && scene.getObjectByName('terrain-bluff'), 'the bluff is not in the level scene');
+  check(scene && scene.getObjectByName('terrain-bluff-ramp'), 'the bluff has no ramp');
   await click('[data-action="camOverview"]');
   await wait(1800);
   return {
