@@ -29,6 +29,18 @@
   const page = document.documentElement;
   check(page.scrollWidth <= window.innerWidth + 1, 'workshop page overflows horizontally: ' + page.scrollWidth + ' / ' + window.innerWidth);
 
+  // 渲染统计是开发信息：默认必须收起来，`~` 才显示（它曾经一直挂在右下角）。
+  const stats = document.querySelector('#stats');
+  check(stats && stats.hidden, 'render stats are visible by default');
+  check(stats.textContent === '' || !stats.textContent.includes('绘制'), 'render stats leaked text while hidden');
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', bubbles: true }));
+  await wait(120);
+  check(!stats.hidden && stats.textContent.includes('绘制'), '~ did not reveal the render stats');
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', bubbles: true }));
+  await wait(120);
+  check(stats.hidden, '~ did not hide the render stats again');
+  checks.push('workshop: render stats start hidden and toggle with ~');
+
   // 悬停「可装部件」→ 验收单出现装配预览（影子条 + 差值），且不改动制造按钮状态。
   const card = [...document.querySelectorAll('[data-action="addPart"]')].find(element => !element.disabled);
   check(card, 'no enabled palette row to hover');
@@ -142,7 +154,14 @@
   check(!document.documentElement.classList.contains('combat-mode'), 'combat layout stayed after the battle');
   check(document.querySelector('#cuArc').hasAttribute('hidden'), 'the damage arc survived the battle');
   check(document.querySelector('#crosshair').hidden, 'the crosshair survived the battle');
+  // 结算页一屏一个主行动：出击准备/操作说明必须让位，只留结算 + 下一关。
+  const summary = document.querySelector('#workspace').textContent;
+  check(summary.includes('胜利结算'), 'the victory page lost its result heading');
+  check(!summary.includes('出击准备'), 'the victory page still shows the briefing block');
+  check(!summary.includes('操作与规则'), 'the victory page still shows the control memo');
+  check(document.querySelector('[data-action="next"]'), 'the victory page has no next-level button');
   checks.push('battle: overlays are parked after the battle');
+  checks.push('victory: one primary action (next level), briefing folded away');
 
   return { passed: true, checks };
 })()

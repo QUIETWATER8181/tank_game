@@ -3,16 +3,28 @@ import { SceneRuntime } from './runtime.mjs';
 import { mountWorkbench } from './workbench.mjs';
 
 const message = document.querySelector('#message');
+// 渲染统计是开发信息：默认隐藏，按 ~ 切换。探针读的是 window.__steel3d.info()，不读这块文本。
+const statsBox = document.querySelector('#stats');
+let statsVisible = false, lastStats = '';
+const paintStats = () => { if (statsBox) { statsBox.hidden = !statsVisible; statsBox.textContent = statsVisible ? lastStats : ''; } };
+window.addEventListener('keydown', event => {
+  if (event.code !== 'Backquote' || event.ctrlKey || event.metaKey || event.altKey) return;
+  statsVisible = !statsVisible;
+  paintStats();
+});
 let runtime, disposeWorkbench;
 try {
   runtime = new SceneRuntime(document.querySelector('#viewport'), stats => {
-    document.querySelector('#stats').textContent = `${stats.calls} 次绘制 · ${stats.triangles.toLocaleString()} 三角形\nCPU 提交 ${stats.cpuMs.toFixed(1)} ms · ${stats.geometries} 几何体 · ${stats.textures} 贴图`;
+    lastStats = `${stats.calls} 次绘制 · ${stats.triangles.toLocaleString()} 三角形\nCPU 提交 ${stats.cpuMs.toFixed(1)} ms · ${stats.geometries} 几何体 · ${stats.textures} 贴图`;
+    if (statsVisible) statsBox.textContent = lastStats;
   }, text => { message.textContent = text; });
   document.querySelector('#resetCamera').addEventListener('click', () => runtime.resetCamera());
   document.querySelector('#quality').addEventListener('change', event => runtime.setQuality(event.target.value));
 } catch (error) {
   runtime?.dispose(); runtime = null;
-  document.querySelector('#stats').textContent = '3D 不可用：请开启 WebGL 2 / 硬件加速';
+  lastStats = '3D 不可用：请开启 WebGL 2 / 硬件加速';
+  statsVisible = true;
+  paintStats();
   console.error(error);
 }
 // Read-only diagnostics for the browser probes (no gameplay writes).

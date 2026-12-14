@@ -545,7 +545,7 @@ export async function mountWorkbench(runtime) {
       <div class="selection-card">
         <div class="title"><strong>${item ? escape(PARTS[item.partId].name) : '未选中'}</strong><span class="pill">${item ? roleLabels[PARTS[item.partId].role] : '点击 3D 部件'}</span></div>
         ${item ? `
-          <div class="row">${button('duplicate', '复制')}${button('remove', '移除')}${PARTS[item.partId].role === 'weapon' ? button('primary', blueprint.primaryWeaponId === item.id ? '当前主武器' : '设为主武器', blueprint.primaryWeaponId === item.id ? 'disabled' : '') : ''}</div>
+          ${PARTS[item.partId].role === 'weapon' ? `<div class="row">${button('primary', blueprint.primaryWeaponId === item.id ? '当前主武器' : '设为主武器', blueprint.primaryWeaponId === item.id ? 'disabled' : '')}</div>` : ''}
           <details class="dev-tools"><summary>精确调整（坐标 / 朝向 / 连接）</summary>
             <label class="field">选择部件<select id="selectedPart">${blueprint.parts.map(p => option(p.id, `${PARTS[p.partId].name} · ${p.id.slice(0, 8)}`, selected)).join('')}</select></label>
             <div class="coordinates">${['X', 'Y', 'Z'].map((axis, i) => `<label>${axis}<input type="number" step="0.1" min="-30" max="30" data-coordinate="${i}" value="${item.position[i]}"></label>`).join('')}</div>
@@ -667,18 +667,30 @@ export async function mountWorkbench(runtime) {
     const inCombat = Boolean(combat?.state.active);
     const rewardParts = run.level.reward?.parts ?? 0;
     const rewardPaid = Boolean(reward?.claimed) || profile.campaign?.rewards?.[run.level.id] !== undefined;
+    const done = run.status === 'victory';
+    // 开发自检只在准备页出现一次，两栏共用同一段。
+    const devTools = `<details class="dev-tools"><summary>规则自检（开发者）</summary>
+        <p class="subtle">直接向状态机发送事件，不经过战斗模拟。</p>
+        ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${enemyName(enemy, i)}</strong><small>${enemyRole(enemy)} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
+        <div class="row">${button('destroyBase', run.baseDestroyed ? '基地已摧毁' : '模拟摧毁基地', !running || run.baseDestroyed ? 'disabled' : '')}${button('destroyPlayer', '模拟玩家阵亡', !running ? 'disabled' : '')}</div>
+      </details>`;
     setDocTitle(run.level.name, levelTerrain(run.level));
-    workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY / 0${levelIndex(run.level)}</p><h1>出击准备</h1>
+    // 一屏一个主行动：胜利后这一栏只剩「结算 + 下一关」。出击准备、操作说明、首通数字
+    // 在结算页全是过期信息，收进右栏的结算单就够了。
+    workspace.innerHTML = done
+      ? `<p class="eyebrow">STEEL JOURNEY / 0${levelIndex(run.level)}</p><h1>胜利结算</h1>
+      <div class="brief-meta"><span class="pill">${labels[run.status]}</span><span>出战 · ${escape(run.tank.blueprint.name)}</span></div>
+      <div class="total"><span>关卡奖励</span><span><b>+${rewardParts} 零件</b> · ${rewardPaid ? '已发放' : '发放中'}</span></div>
+      <div class="row">${run.level.nextLevelId ? button('next', '下一关', 'class="primary brief-start"') : button('next', '后续关卡待开发', 'disabled')}${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
+      ${devTools}`
+      : `<p class="eyebrow">STEEL JOURNEY / 0${levelIndex(run.level)}</p><h1>出击准备</h1>
       <div class="brief-meta"><span class="pill">${labels[run.status]}</span><span>出战 · ${escape(run.tank.blueprint.name)}</span></div>
       <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，V 切镜头，C 回正炮塔。' : `${levelTerrain(run.level)}。点「开战」直接驾驶坦克。`}</p>
-      ${run.status === 'victory' ? `<div class="total"><span>关卡奖励</span><span><b>+${rewardParts} 零件</b> · ${rewardPaid ? '已发放' : '发放中'}</span></div>` : ''}
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary brief-start" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
-      ${run.status === 'victory' ? (run.level.nextLevelId ? button('next', '下一关', 'class="primary"') : button('next', '后续关卡待开发', 'disabled')) : ''}
       <dl class="brief-facts">
         <div><dt>目标</dt><dd>${run.level.enemies.length} 敌坦 + 基地</dd></div>
         <div><dt>首通</dt><dd>+${rewardParts} 零件</dd></div>
-        <div><dt>操作</dt><dd>WASD + 鼠标</dd></div>
       </dl>
       <details class="memo-fold"><summary>操作与规则</summary>
         <div class="memo">
@@ -687,11 +699,7 @@ export async function mountWorkbench(runtime) {
           <p>炮弹是真抛体：准星指方向，地面圆环是落点。击毁敌坦掉维修箱；沙袋、木箱和残骸都能打烂。</p>
         </div>
       </details>
-      <details class="dev-tools"><summary>规则自检（开发者）</summary>
-        <p class="subtle">直接向状态机发送事件，不经过战斗模拟。</p>
-        ${run.level.enemies.map((enemy, i) => `<article class="card"><strong>${enemyName(enemy, i)}</strong><small>${enemyRole(enemy)} · Z = ${enemy.position[2]} m · 触发 ${enemy.triggerZ} m</small><div class="row">${button('destroyEnemy', run.defeatedEnemies.includes(enemy.id) ? '已消灭' : '模拟消灭', `data-id="${enemy.id}" ${!running || run.defeatedEnemies.includes(enemy.id) ? 'disabled' : ''}`)}</div></article>`).join('')}
-        <div class="row">${button('destroyBase', run.baseDestroyed ? '基地已摧毁' : '模拟摧毁基地', !running || run.baseDestroyed ? 'disabled' : '')}${button('destroyPlayer', '模拟玩家阵亡', !running ? 'disabled' : '')}</div>
-      </details>`;
+      ${devTools}`;
     report.innerHTML = `<p class="eyebrow">MISSION VALIDATION</p><h2>${labels[run.status]}</h2>
       <dl class="metrics"><div><dt>敌坦消灭</dt><dd>${run.defeatedEnemies.length} / ${run.level.enemies.length}</dd></div><div><dt>敌方基地</dt><dd>${run.baseDestroyed ? '已摧毁' : '存活'}</dd></div><div><dt>关卡奖励</dt><dd>${run.status === 'victory' ? `+${rewardParts} 零件${rewardPaid ? '（已发放）' : '（发放中）'}` : '胜利后发放'}</dd></div></dl>
       <h3>敌情</h3>

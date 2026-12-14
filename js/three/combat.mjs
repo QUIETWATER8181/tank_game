@@ -1813,7 +1813,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       const tag = health > .66 ? '轻损' : health > .33 ? '受损' : '重损';
       ui.note.innerHTML = total
         ? `上次受击 <b>${lastHit ? lastHit.label : '未知'}${lastHit && lastHit.section !== 'hull' ? ' · ' + lastHit.sectionLabel : ''}</b> · −${lastHit ? lastHit.damage : 0} · 累计 ${Math.round(total)} · ${tag}`
-        : '尚无受击记录 · 装甲完好';
+        // 空状态只说这一件事：没挨打。血条与右上「完好」已经在说装甲状态，不再重复一遍。
+        : '尚无受击记录';
     }
   }
   // Screen-space arc around the reticle pointing at where the shot came from.
@@ -2443,6 +2444,11 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   function updateHud() {
     const state = hudSnapshot();
+    // 教一次就收：操作提示在锁定鼠标或开战 10 s 后消失，炮术纸带回到「只读数」。
+    if (ui.hint) {
+      const hintDone = locked || state.elapsed > 10;
+      if (ui.hint.hidden !== hintDone) ui.hint.hidden = hintDone;
+    }
     if (ui.health) ui.health.style.width = String(Math.max(0, state.health / state.maxHealth) * 100) + '%';
     if (ui.healthText) ui.healthText.textContent = Math.max(0, Math.round(state.health)) + ' / ' + Math.round(state.maxHealth);
     if (ui.reload) ui.reload.style.width = String(Math.max(0, Math.min(1, 1 - state.reload / state.reloadMax)) * 100) + '%';

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=13">
+  <link rel="stylesheet" href="css/mode3d.css?v=14">
   <script defer src="js/mode/core.bundle.js?v=16"></script>
-  <script defer src="js/three/scene.bundle.js?v=25"></script>
+  <script defer src="js/three/scene.bundle.js?v=26"></script>
 </head>
 <body>
   <div class="page">
@@ -142,7 +142,8 @@
         <button type="button" id="resetCamera">复位</button>
         <label>画质<select id="quality"><option value="low">节能</option><option value="balanced" selected>均衡</option><option value="high">精细</option></select></label>
       </div>
-      <span id="stats" aria-label="渲染统计"></span>
+      <!-- 渲染统计默认收起：它是开发信息，不是玩家读数。按 ~ 切换。 -->
+      <span id="stats" aria-label="渲染统计" hidden></span>
     </footer>
   </div>
 

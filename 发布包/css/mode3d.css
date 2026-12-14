@@ -514,7 +514,7 @@ html.combat-mode #stats { color: rgba(240,232,210,.3); }
 
 /* 右下：技能 = 红章 */
 .cu-skill {
-  right: 24px; bottom: 22px; width: 106px; padding: 5px 6px 4px; text-align: center;
+  right: 24px; bottom: 14px; width: 106px; padding: 5px 6px 4px; text-align: center;
   border: 2px solid #a5332a; color: #a5332a; background: rgba(242,233,211,.95);
   transform: rotate(-5deg); box-shadow: 0 4px 12px rgba(0,0,0,.45), 0 0 0 1px #a5332a inset;
   font-family: "STXingkai", "KaiTi", serif; font-size: 14px; letter-spacing: .08em;
