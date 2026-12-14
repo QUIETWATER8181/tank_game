@@ -2107,3 +2107,18 @@ kbd {
   .identity,
   .record-summary { display: none; }
 }
+
+/* 音频预加载进度角标（audio.js preloadAllAssets 回调更新，完成后隐藏） */
+.audio-status {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 60;
+  font: 12px/1.4 "Microsoft YaHei", system-ui, sans-serif;
+  color: #d8f3e6;
+  background: rgba(6, 12, 10, .66);
+  border: 1px solid rgba(180, 240, 210, .22);
+  border-radius: 4px;
+  padding: 4px 8px;
+  pointer-events: none;
+}

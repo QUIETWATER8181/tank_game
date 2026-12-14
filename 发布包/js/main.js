@@ -29,9 +29,18 @@
       statsFrames += 1;
     };
   }
-  if (TankGame.Audio.prewarmCriticalAssets) {
+  if (TankGame.Audio.preloadAllAssets) {
+    var audioStatusEl = document.getElementById("audioStatus");
     (window.requestIdleCallback || function (callback) { window.setTimeout(callback, 180); })(function () {
-      TankGame.Audio.prewarmCriticalAssets();
+      TankGame.Audio.preloadAllAssets(function (progress) {
+        if (!audioStatusEl) { return; }
+        if (progress.done >= progress.total) {
+          audioStatusEl.hidden = true;
+          return;
+        }
+        audioStatusEl.hidden = false;
+        audioStatusEl.textContent = "音频加载中 " + progress.done + "/" + progress.total;
+      });
     });
   }
   var menuPanel = document.getElementById("menuPanel");

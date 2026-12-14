@@ -48,6 +48,10 @@
     this.burningSounds = [];
     this.cinematicSounds = [];
     this.prewarmScheduled = false;
+    this.pooledCinematic = {};
+    this.prefetchedMusic = {};
+    this.preloadStarted = false;
+    this.preloadProgress = { done: 0, total: 0 };
   }
 
   AudioSystem.prototype.initialize = function () {
@@ -107,6 +111,73 @@
     names.forEach(function (name) { self.initializeSoundEffects(name); });
   };
 
+  // 就绪判定：readyState >= 3（HAVE_FUTURE_DATA）才能不缓冲直接起播。
+  // Node 测试桩没有 readyState，视为就绪，保持旧测试语义。
+  AudioSystem.prototype.isSoundReady = function (sound) {
+    if (!sound) { return false; }
+    if (typeof sound.readyState !== "number") { return true; }
+    return sound.readyState >= 3;
+  };
+
+  AudioSystem.prototype.poolCinematic = function (name) {
+    var configured = TankGame.Config.cinematicSoundEffects || {};
+    if (!configured[name]) { return null; }
+    if (!this.pooledCinematic[name] && window.Audio) {
+      var sound = new window.Audio(this.resolveMediaPath(configured[name]));
+      sound.preload = "auto";
+      this.pooledCinematic[name] = sound;
+    }
+    return this.pooledCinematic[name] || null;
+  };
+
+  // 菜单界面期间并行预加载全部音效 + 过场音频，onProgress 回调报进度。
+  // trumpCardSlash（6MB kill.mp4）不与关键音效抢带宽，延后到 prefetchDeferredAssets。
+  AudioSystem.prototype.preloadAllAssets = function (onProgress) {
+    var self = this;
+    if (this.preloadStarted || !window.Audio) { return; }
+    this.preloadStarted = true;
+    var names = Object.keys(TankGame.Config.soundEffects || {}).filter(function (name) {
+      return name !== "trumpCardSlash";
+    });
+    var cinematicNames = Object.keys(TankGame.Config.cinematicSoundEffects || {});
+    var total = names.length + cinematicNames.length;
+    this.preloadProgress = { done: 0, total: total };
+    var report = function () {
+      self.preloadProgress.done += 1;
+      if (onProgress) { onProgress(self.preloadProgress); }
+      if (self.preloadProgress.done >= total) { self.prefetchDeferredAssets(); }
+    };
+    var watch = function (sound) {
+      if (!sound) { report(); return; }
+      sound.addEventListener("canplay", report, { once: true });
+      sound.addEventListener("error", report, { once: true });
+    };
+    names.forEach(function (name) { self.initializeSoundEffects(name); watch(self.soundEffects[name]); });
+    cinematicNames.forEach(function (name) { watch(self.poolCinematic(name)); });
+  };
+
+  // 主预加载完成后才拉 6MB 的 trumpCardSlash 与其余音乐首。
+  AudioSystem.prototype.prefetchDeferredAssets = function () {
+    var configured = TankGame.Config.soundEffects || {};
+    if (configured.trumpCardSlash && !this.soundEffects.trumpCardSlash && !this.failedSoundEffects.trumpCardSlash) {
+      this.initializeSoundEffects("trumpCardSlash");
+    }
+    this.prefetchMusicTracks();
+  };
+
+  // 音乐按首取：在用的那首随场景按需下载，空档把其余首预加载好。
+  AudioSystem.prototype.prefetchMusicTracks = function () {
+    var self = this;
+    if (!window.Audio) { return; }
+    [TankGame.Config.backgroundMusic, TankGame.Config.challengeBackgroundMusic,
+      TankGame.Config.shopBackgroundMusic, TankGame.Config.bossBackgroundMusic].forEach(function (path) {
+      if (!path || path === self.musicPath || self.prefetchedMusic[path]) { return; }
+      var probe = new window.Audio(self.resolveMediaPath(path));
+      probe.preload = "auto";
+      self.prefetchedMusic[path] = probe;
+    });
+  };
+
   AudioSystem.prototype.playLoaded = function (name, onFailure, maxDuration) {
     var self = this;
     var aliases = { enemyShoot: "shoot" };
@@ -120,10 +191,15 @@
     }
     instance = source.cloneNode(true);
     instance.volume = source.volume;
+    var staleTimer = null;
+    instance.addEventListener("playing", function () {
+      if (staleTimer) { window.clearTimeout(staleTimer); }
+    }, { once: true });
     instance.addEventListener("ended", function () {
       var index = self.activeSoundEffects.indexOf(instance);
       if (index !== -1) { self.activeSoundEffects.splice(index, 1); }
       if (durationTimer) { window.clearTimeout(durationTimer); }
+      if (staleTimer) { window.clearTimeout(staleTimer); }
     }, { once: true });
     this.activeSoundEffects.push(instance);
     try {
@@ -146,6 +222,14 @@
         if (index !== -1) { self.activeSoundEffects.splice(index, 1); }
       }, maxDuration));
     }
+    // 时效截止：触发后 250ms 仍未真正起播（还在下载）就丢弃，
+    // 绝不让"几秒前点的声音"在加载完成那一刻齐射。
+    staleTimer = unrefTimer(window.setTimeout(function () {
+      if (typeof instance.readyState !== "number" || instance.readyState >= 3) { return; }
+      instance.pause();
+      var index = self.activeSoundEffects.indexOf(instance);
+      if (index !== -1) { self.activeSoundEffects.splice(index, 1); }
+    }, 250));
     return true;
   };
 
@@ -210,6 +294,7 @@
     this.music.volume = this.musicVolume / 100;
     this.music.addEventListener("playing", function () {
       self.musicBlocked = false;
+      self.prefetchMusicTracks();
     });
     this.music.addEventListener("error", function () {
       self.musicBlocked = true;
@@ -245,7 +330,8 @@
     this.stopCinematicAudio();
     if (!window.Audio) { return; }
     Object.keys(configured).forEach(function (name) {
-      var sound = new window.Audio(self.resolveMediaPath(configured[name]));
+      var sound = self.poolCinematic(name);
+      if (!sound) { return; }
       var playPromise;
       sound.loop = true;
       sound.preload = "auto";
@@ -360,28 +446,21 @@
   AudioSystem.prototype.play = function (name) {
     var self = this;
     var aliases = { enemyShoot: "shoot" };
-    this.initializeSoundEffects(aliases[name] || name);
-    if (this.playLoaded(name, null, name === "trumpCardSlash" ? 1000 : 0)) { return; }
-    if (name === "begin") { this.tone(440, 0.16, "triangle", 0.09, 660); }
-    if (name === "again") { this.tone(392, 0.16, "triangle", 0.09, 587); }
-    if (name === "shoot") { this.tone(170, 0.1, "square", 0.1, 70); }
-    if (name === "enemyShoot") { this.tone(120, 0.12, "sawtooth", 0.08, 55); }
-    if (name === "hit") { this.tone(520, 0.07, "triangle", 0.07, 220); }
-    if (name === "explode") { this.tone(95, 0.38, "sawtooth", 0.12, 35); }
-    if (name === "pickup") { this.tone(440, 0.1, "sine", 0.08, 660); window.setTimeout(function () { self.tone(660, 0.14, "sine", 0.07, 880); }, 90); }
+    var key = aliases[name] || name;
+    var configured = TankGame.Config.soundEffects || {};
+    this.initializeSoundEffects(key);
+    if (configured[key]) {
+      // 有文件的音效：下载完成才播；过期即丢弃并静默——
+      // 不放合成备用音，也绝不补放迟到的 WAV（齐射炸耳的根因）。
+      if (this.muted) { return; }
+      if (!this.isSoundReady(this.soundEffects[key])) { return; }
+      this.playLoaded(name, null, name === "trumpCardSlash" ? 1000 : 0);
+      return;
+    }
+    // 没有文件的音效（count / go / levelClear），合成音就是主音，保留。
     if (name === "count") { this.tone(330, 0.12, "square", 0.07, 300); }
     if (name === "go") { this.tone(660, 0.25, "square", 0.1, 900); }
-    if (name === "pageTurn") {
-      this.tone(540, 0.055, "triangle", 0.045, 690);
-      window.setTimeout(function () { self.tone(690, 0.075, "triangle", 0.035, 810); }, 42);
-    }
-    if (name === "trumpCardSlash") {
-      this.tone(980, 0.075, "sawtooth", 0.08, 260);
-      window.setTimeout(function () { self.tone(380, 0.11, "triangle", 0.055, 120); }, 45);
-    }
     if (name === "levelClear") { this.tone(392, 0.14, "triangle", 0.08, 523); window.setTimeout(function () { self.tone(523, 0.2, "triangle", 0.08, 659); }, 130); }
-    if (name === "victory") { this.tone(523, 0.2, "triangle", 0.08, 659); window.setTimeout(function () { self.tone(659, 0.25, "triangle", 0.08, 784); }, 170); }
-    if (name === "defeat") { this.tone(220, 0.35, "sawtooth", 0.08, 90); }
   };
 
   AudioSystem.prototype.playPageTurnTone = function () {
