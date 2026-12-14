@@ -222,7 +222,13 @@ export const FIRST_LEVEL = {
   // The first clear pays out once. `claimReward` records the level in the profile campaign
   // block, so replaying it does not farm the wallet; `unlockParts` is data-driven for later
   // levels and empty here.
+  // `objectives` 是胜负条件的唯一来源（2026-12-14，第十三轮）：`transitionRun()` 只认这里列的
+  // 条件，`victory` 是它之前的老写法，留给旧存档与旧断言读，`normalizeLevel()` 会从它推导出
+  // `objectives`。可用的 kind：`destroy-all` / `destroy-base` / `hold`（守点 N 秒）。
   victory: { allEnemiesDestroyed: true, baseDestroyed: true },
+  objectives: [{ kind: 'destroy-all' }, { kind: 'destroy-base' }],
+  // 限时（秒）。超过即判负；null = 不限时。
+  timeLimit: null,
   reward: { parts: 60, unlockParts: [] }
 };
 
@@ -248,6 +254,9 @@ export const SECOND_LEVEL = {
   ],
   base: { id: 'enemy-base', position: [0, 0, 247], maxHealth: 180, effects: [] },
   victory: { allEnemiesDestroyed: true, baseDestroyed: true },
+  objectives: [{ kind: 'destroy-all' }, { kind: 'destroy-base' }],
+  // 限时攻坚：河谷比第一关长一倍、还要过河，8 分钟是「够打但不给磨」的口径。
+  timeLimit: 480,
   reward: { parts: 90, unlockParts: ['armor'] }
 };
 
@@ -273,6 +282,14 @@ export function normalizeLevel(level) {
   if (!Array.isArray(next.map.cover)) next.map.cover = plan.cover.map(entry => structuredClone(entry));
   if (!Array.isArray(next.map.zones)) next.map.zones = plan.zones.map(entry => structuredClone(entry));
   if (!Array.isArray(next.map.scenery)) next.map.scenery = generateScenery(next.map);
+  // 旧存档只有 `victory` 两个布尔：推导成 objectives，读起来仍是「全歼 + 炸基地」。
+  if (!Array.isArray(next.objectives)) {
+    next.objectives = [
+      ...(next.victory?.allEnemiesDestroyed ? [{ kind: 'destroy-all' }] : []),
+      ...(next.victory?.baseDestroyed ? [{ kind: 'destroy-base' }] : [])
+    ];
+  }
+  if (!Number.isFinite(next.timeLimit)) next.timeLimit = null;
   return next;
 }
 export function generateLevel(id = FIRST_LEVEL.id) {
@@ -286,7 +303,20 @@ export function generateLevel(id = FIRST_LEVEL.id) {
 export function createRun(tank, level = generateLevel()) {
   if (!tank?.assessment?.valid) throw new Error('坦克未通过评估');
   return { schemaVersion: 1, status: 'ready', tick: 0, tank: structuredClone(tank), level: structuredClone(normalizeLevel(structuredClone(level))),
-    defeatedEnemies: [], baseDestroyed: false, playerDestroyed: false };
+    defeatedEnemies: [], baseDestroyed: false, playerDestroyed: false,
+    // 目标进度（2026-12-14）：`elapsed` 由战斗层每秒喂一次，`holdSeconds` 是守点累计秒数。
+    elapsed: 0, holdSeconds: 0 };
+}
+// 胜负条件求值：只读关卡数据 + 运行状态，战斗层不参与判断。
+export function objectivesMet(state) {
+  const objectives = Array.isArray(state?.level?.objectives) ? state.level.objectives : [];
+  if (!objectives.length) return false;
+  return objectives.every(objective => {
+    if (objective?.kind === 'destroy-all') return state.level.enemies.every(enemy => state.defeatedEnemies.includes(enemy.id));
+    if (objective?.kind === 'destroy-base') return Boolean(state.baseDestroyed);
+    if (objective?.kind === 'hold') return (state.holdSeconds || 0) >= (Number(objective.seconds) || 0);
+    return false;
+  });
 }
 export function transitionRun(state, event) {
   if (!state || !event) throw new Error('关卡状态或事件缺失');
@@ -298,9 +328,17 @@ export function transitionRun(state, event) {
     if (!next.defeatedEnemies.includes(event.id)) next.defeatedEnemies.push(event.id);
   } else if (event.type === 'base-destroyed') next.baseDestroyed = true;
   else if (event.type === 'player-destroyed') next.playerDestroyed = true;
+  // 战斗层每整秒喂一次时间；超过关卡限时直接判负（先于任何胜利判定）。
+  else if (event.type === 'tick') {
+    next.elapsed = Math.max(0, Number(event.elapsed) || 0);
+    const limit = Number(state.level.timeLimit);
+    if (Number.isFinite(limit) && limit > 0 && next.elapsed >= limit) { next.status = 'defeat'; next.defeatReason = 'timeout'; return next; }
+  }
+  // 守点进度：战斗层只报「已经守了多少秒」，判定仍在 objectivesMet()。
+  else if (event.type === 'hold-progress') next.holdSeconds = Math.max(0, Number(event.seconds) || 0);
   else throw new Error('未知关卡事件');
   if (next.playerDestroyed) next.status = 'defeat';
-  else if (next.baseDestroyed && next.level.enemies.every(enemy => next.defeatedEnemies.includes(enemy.id))) next.status = 'victory';
+  else if (objectivesMet(next)) next.status = 'victory';
   return next;
 }
 export function resultActions(run) {

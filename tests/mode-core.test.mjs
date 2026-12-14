@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createApplication, MemoryRepository, newProfile, createStarterBlueprint, evaluateTank, TYPES, transitionRun, resultActions, damageAfterDefense, ModelLibrary, suggestPlacement, nearestAttachment, snapValue, validateBlueprint, PARTS, generateLevel, normalizeLevel, FIRST_LEVEL, SECOND_LEVEL, LEVELS } from '../js/mode/index.mjs';
+import { createApplication, MemoryRepository, newProfile, createStarterBlueprint, evaluateTank, TYPES, transitionRun, createRun, resultActions, damageAfterDefense, ModelLibrary, suggestPlacement, nearestAttachment, snapValue, validateBlueprint, PARTS, generateLevel, normalizeLevel, objectivesMet, FIRST_LEVEL, SECOND_LEVEL, LEVELS } from '../js/mode/index.mjs';
 
 test('all five starter types have a valid and reproducible assessment', () => {
   for (const type of Object.keys(TYPES)) {
@@ -230,6 +230,40 @@ test('the level chain follows nextLevelId and pays each level once', async () =>
   assert.equal(resultActions({ ...second, status: 'victory' }).find(action => action.id === 'next').enabled, false);
   await assert.rejects(app.prepareLevel('t', 'steel-journey-99'), /未知关卡/);
   assert.equal(LEVELS['steel-journey-02'], SECOND_LEVEL);
+});
+test('objectives are data: each kind decides victory on its own, and a time limit decides defeat', () => {
+  const base = generateLevel('steel-journey-01');
+  const levelWith = objectives => normalizeLevel({ ...structuredClone(base), objectives });
+  const tank = { assessment: { valid: true } };
+  // destroy-all 单独成立：炸掉基地不算赢。
+  let state = transitionRun(createRun(tank, levelWith([{ kind: 'destroy-all' }])), { type: 'start' });
+  assert.equal(objectivesMet(state), false);
+  for (const enemy of state.level.enemies) state = transitionRun(state, { type: 'enemy-destroyed', id: enemy.id });
+  assert.equal(state.status, 'victory', 'destroy-all alone must win once every enemy is down');
+  // destroy-base 单独成立：全歼但不炸基地不算赢。
+  let baseOnly = transitionRun(createRun(tank, levelWith([{ kind: 'destroy-base' }])), { type: 'start' });
+  for (const enemy of baseOnly.level.enemies) baseOnly = transitionRun(baseOnly, { type: 'enemy-destroyed', id: enemy.id });
+  assert.equal(baseOnly.status, 'running');
+  baseOnly = transitionRun(baseOnly, { type: 'base-destroyed' });
+  assert.equal(baseOnly.status, 'victory');
+  // hold：守够秒数才赢，进度由战斗层喂。
+  let hold = transitionRun(createRun(tank, levelWith([{ kind: 'hold', seconds: 5, position: [0, 0], radius: 10 }])), { type: 'start' });
+  hold = transitionRun(hold, { type: 'hold-progress', seconds: 4 });
+  assert.equal(hold.status, 'running');
+  hold = transitionRun(hold, { type: 'hold-progress', seconds: 5 });
+  assert.equal(hold.status, 'victory');
+  // 限时：到点判负，且优先于同一步的胜利。
+  let timed = transitionRun(createRun(tank, normalizeLevel({ ...structuredClone(base), timeLimit: 60 })), { type: 'start' });
+  timed = transitionRun(timed, { type: 'tick', elapsed: 59 });
+  assert.equal(timed.status, 'running');
+  timed = transitionRun(timed, { type: 'tick', elapsed: 60 });
+  assert.equal(timed.status, 'defeat');
+  assert.equal(timed.defeatReason, 'timeout');
+  // 旧存档只有 victory 两个布尔：normalizeLevel 推导出同样的 objectives。
+  const legacy = normalizeLevel({ ...structuredClone(base), objectives: undefined, victory: { allEnemiesDestroyed: true, baseDestroyed: false } });
+  assert.deepEqual(legacy.objectives, [{ kind: 'destroy-all' }]);
+  assert.equal(legacy.timeLimit, null);
+  assert.equal(LEVELS['steel-journey-02'].timeLimit, 480, 'level 02 must ship with its 8-minute limit');
 });
 test('the dossier leads with combat numbers: DPS, effective HP, TTK and range', () => {
   const infantry = evaluateTank(createStarterBlueprint('infantry'));

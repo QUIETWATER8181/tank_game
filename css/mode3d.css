@@ -487,6 +487,8 @@ html.combat-mode #stats { color: rgba(240,232,210,.3); }
 .cu-timer { right: 22px; top: 18px; padding: 3px 11px 4px; text-align: right; transform: rotate(.3deg); }
 .cu-timer b { display: block; font-family: "Ink Free", "KaiTi", serif; font-weight: 400; font-size: 21px; letter-spacing: .08em; line-height: 1.15; }
 .cu-timer span { font-size: 9px; letter-spacing: .2em; color: #8a7c63; }
+/* 有限时的关卡：最后一分钟把读数染红（2026-12-14，目标多样化）。 */
+.cu-timer.urgent b { color: #a5332a; }
 
 /* 右上：纸质小地图 */
 .cu-mapwrap { right: 22px; top: 92px; width: 180px; padding: 6px 6px 4px; transform: rotate(.35deg); }

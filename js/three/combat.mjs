@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { damageAfterDefense } from '../mode/campaign.mjs';
+import { damageAfterDefense, objectivesMet } from '../mode/campaign.mjs';
 import { terrainHeightAt } from '../mode/terrain.mjs';
 import { smokeColumn, smokeTexture } from './level-scene.mjs';
 import { createRadio, strikeCallLine, strikeImpactLine, RADIO_LINES } from './radio.mjs';
@@ -334,6 +334,9 @@ export class CombatSim {
     this.shots = 0;
     this.hits = 0;
     this.strikeCooldown = 0;
+    // 目标进度（2026-12-14）：守点累计秒数 + 上一次喂给规则层的整秒。
+    this.holdSeconds = 0;
+    this.tickSent = -1;
     const stats = run.tank.assessment.stats;
     this.player = {
       id: 'player', levelId: null, team: 'player', kind: 'tank',
@@ -1232,13 +1235,40 @@ export class CombatSim {
   previewShot() {
     return this.preview || this.refreshAim();
   }
+  // 目标进度（2026-12-14）：守点只在玩家站在区域内时累计；每整秒把时间与进度喂给规则层，
+  // 让 `transitionRun()` 仍然是唯一的胜负判定者。
+  updateObjectiveProgress(step) {
+    const hold = (this.level?.objectives || []).find(objective => objective.kind === 'hold');
+    if (hold && this.player.alive) {
+      const [x, z] = Array.isArray(hold.position) ? hold.position : [0, 0];
+      const radius = Number(hold.radius) || 12;
+      if (Math.hypot(this.player.position.x - x, this.player.position.z - z) <= radius) {
+        this.holdSeconds = (this.holdSeconds || 0) + step;
+      }
+    }
+    const second = Math.floor(this.elapsed);
+    if (second !== this.tickSent) {
+      this.tickSent = second;
+      this.events.push({ type: 'tick', elapsed: this.elapsed });
+      if (hold) this.events.push({ type: 'hold-progress', seconds: this.holdSeconds || 0 });
+    }
+  }
   // Outcome priority inside one tick: player death wins over everything else, then victory.
   // A shell that levels the base and the last enemy in the same tick the player dies is a
   // defeat — the player is the only thing the run cannot continue without.
   checkOutcome() {
     if (!this.active) return;
     if (!this.player.alive) { this.finish('defeat'); return; }
-    if (!this.base.alive && this.enemies.every(enemy => !enemy.alive)) this.finish('victory');
+    // 限时到点先判负：哪怕同一步里刚清完场，超时也算没守住。
+    const limit = Number(this.level?.timeLimit);
+    if (Number.isFinite(limit) && limit > 0 && this.elapsed >= limit) { this.finish('defeat'); return; }
+    // 胜利条件来自关卡数据（`objectives`），不再写死「全歼 + 炸基地」。
+    if (objectivesMet({
+      level: this.level,
+      defeatedEnemies: this.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.levelId),
+      baseDestroyed: !this.base.alive,
+      holdSeconds: this.holdSeconds || 0
+    })) this.finish('victory');
   }
   finish(outcome) {
     if (!this.active) return;
@@ -1251,6 +1281,7 @@ export class CombatSim {
     const step = Math.min(Math.max(Number(dt) || 0, 0), .05);
     if (!step) return;
     this.elapsed += step;
+    this.updateObjectiveProgress(step);
     this.updatePlayer(step, input);
     this.updateEnemies(step);
     this.updateProjectiles(step);
@@ -1267,7 +1298,7 @@ export class CombatSim {
 }
 
 // ---------------------------------------------------------------- presentation layer
-const RUN_EVENTS = new Set(['enemy-destroyed', 'base-destroyed', 'player-destroyed', 'combat-end']);
+const RUN_EVENTS = new Set(['enemy-destroyed', 'base-destroyed', 'player-destroyed', 'combat-end', 'tick', 'hold-progress']);
 const PATH_CAPACITY = 64;
 const $ = selector => document.querySelector(selector);
 // A soft round dot for the trajectory preview points.
@@ -2454,6 +2485,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       baseHealth: sim.base.health, baseMax: sim.base.maxHealth,
       baseDestroyed: !sim.base.alive,
       elapsed: sim.elapsed, strikeCooldown: sim.strikeCooldown,
+      // 目标与限时（2026-12-14）：胜负条件来自关卡数据，HUD 只负责把它读出来。
+      objectives: Array.isArray(sim.level?.objectives) ? sim.level.objectives : [],
+      holdSeconds: sim.holdSeconds || 0,
+      timeLimit: Number.isFinite(sim.level?.timeLimit) ? sim.level.timeLimit : null,
       // "射程" is the distance to what the crosshair is on, not the flat-ground range of the
       // current barrel angle: with the gunner solving the elevation, a tank 43 m away reads
       // "43 m" even though the barrel is angled for 169 m of ground. Same number the shell is
@@ -2484,8 +2519,27 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (ui.health) ui.health.style.width = String(Math.max(0, state.health / state.maxHealth) * 100) + '%';
     if (ui.healthText) ui.healthText.textContent = Math.max(0, Math.round(state.health)) + ' / ' + Math.round(state.maxHealth);
     if (ui.reload) ui.reload.style.width = String(Math.max(0, Math.min(1, 1 - state.reload / state.reloadMax)) * 100) + '%';
-    if (ui.objective) ui.objective.innerHTML = '剩余敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
-    if (ui.timer) ui.timer.textContent = String(Math.floor(state.elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(state.elapsed % 60)).padStart(2, '0');
+    // 目标纸签按关卡数据换内容：有守点目标就报守点进度，否则报「敌坦 / 基地」。
+    if (ui.objective) {
+      const hold = (state.objectives || []).find(objective => objective.kind === 'hold');
+      if (hold) {
+        ui.objective.innerHTML = '守住渡口 <b>' + Math.min(hold.seconds, Math.floor(state.holdSeconds)) + '</b> / ' + hold.seconds + ' s';
+      } else {
+        ui.objective.innerHTML = '剩余敌坦 <b>' + state.enemies + '</b> / ' + state.totalEnemies + ' · 基地 <b>' + (state.baseDestroyed ? '已摧毁' : Math.max(0, Math.round(state.baseHealth))) + '</b>';
+      }
+    }
+    if (ui.timer) {
+      // 有限时的关卡显示剩余时间（最后一分钟变红），没有限时就还是「作战时间」正计时。
+      const limit = state.timeLimit;
+      if (Number.isFinite(limit)) {
+        const left = Math.max(0, limit - state.elapsed);
+        ui.timer.textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(Math.floor(left % 60)).padStart(2, '0');
+        ui.timer.classList.toggle('urgent', left <= 60);
+      } else {
+        ui.timer.textContent = String(Math.floor(state.elapsed / 60)).padStart(2, '0') + ':' + String(Math.floor(state.elapsed % 60)).padStart(2, '0');
+        ui.timer.classList.remove('urgent');
+      }
+    }
     if (ui.gun) {
       const charge = state.highArc && state.charge ? ' · 装药 ' + state.charge + ' m/s' : '';
       ui.gun.textContent = '仰角 ' + (state.elevation * 180 / Math.PI).toFixed(1) + '° · 射程 ' + Math.round(state.range) + ' m' + charge + ' · 视距 ' + Math.round(state.zoom) + ' m';

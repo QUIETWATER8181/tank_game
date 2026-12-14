@@ -6,7 +6,7 @@ import { CombatSim, COMBAT, solveLaunchPitch, groundRange, followYaw, rayBoxT, c
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // A flat, cover-free slice of level 01 so ballistics can be asserted without scenery.
-async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [], type = 'infantry' } = {}) {
+async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [], type = 'infantry', objectives = null, timeLimit = null } = {}) {
   const app = createApplication(new MemoryRepository());
   await app.saveDraft(createStarterBlueprint(type, 'starter-' + type));
   await app.manufacture({ blueprintId: 'starter-' + type, tankId: 't' });
@@ -16,6 +16,8 @@ async function bareRun({ enemies, spawn = [0, 0, 0], cover = [], zones = [], typ
   level.map.cover = cover;
   level.map.zones = zones;
   if (enemies) level.enemies = enemies;
+  if (objectives) level.objectives = objectives;
+  level.timeLimit = timeLimit;
   return { ...ready, level };
 }
 const enemyAt = (id, position, extra = {}) => ({ id, templateId: 'basic-infantry', modelId: null, position, behavior: 'frontal', triggerZ: 0, ...extra });
@@ -537,6 +539,31 @@ test('the river level keeps its cover inside its own map, and only the bridge is
   assert.ok(sim.limits.z[1] >= sim.base.position.z, 'the arena ends before the base: ' + sim.limits.z[1] + ' < ' + sim.base.position.z);
   // Cliffs are terrain, not cover: they must never be destructible.
   for (const cliff of sim.cover.filter(entry => entry.kind === 'cliff')) assert.equal(cliff.health, Infinity, cliff.id + ' is destructible');
+});
+
+test('the sim feeds the rule layer: one tick per second, hold progress only inside the zone', async () => {
+  const hold = [{ kind: 'hold', seconds: 3, position: [0, 0], radius: 10 }];
+  const inside = new CombatSim({ run: await bareRun({ enemies: [], objectives: hold }), random: () => .5 });
+  settle(inside, 120, {});
+  const ticks = inside.takeEvents().filter(event => event.type === 'tick');
+  assert.ok(ticks.length >= 2, 'expected a tick per second, got ' + ticks.length);
+  // 整秒才喂一次：2 秒的模拟至少发出 0 s 与 1 s 两次，最后一次落在 1 s 附近。
+  assert.ok(ticks.at(-1).elapsed >= 0.9, 'the tick must carry the elapsed time');
+  assert.ok(ticks.every((tick, index) => index === 0 || tick.elapsed > ticks[index - 1].elapsed), 'ticks must be ordered');
+  assert.ok(inside.holdSeconds >= 1.9, 'standing in the zone must accumulate hold time');
+  // 站到区域外面：进度不再增长。
+  const outside = new CombatSim({ run: await bareRun({ enemies: [], spawn: [0, 0, 60], objectives: hold }), random: () => .5 });
+  settle(outside, 120, {});
+  const holdEvents = outside.takeEvents().filter(event => event.type === 'hold-progress');
+  assert.ok(holdEvents.length >= 1, 'hold progress must still be reported');
+  assert.equal(holdEvents.at(-1).seconds, 0, 'outside the zone the progress must stay at zero');
+});
+
+test('a time limit ends the battle as a defeat, even with the field cleared', async () => {
+  const sim = new CombatSim({ run: await bareRun({ enemies: [], timeLimit: 1 }), random: () => .5 });
+  settle(sim, 120, {});
+  assert.equal(sim.active, false, 'the sim should have stopped at the limit');
+  assert.equal(sim.outcome, 'defeat');
 });
 
 test('enemy shells carry aim error instead of hitting every time', async () => {

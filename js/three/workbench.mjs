@@ -720,6 +720,7 @@ export async function mountWorkbench(runtime) {
       <dl class="brief-facts">
         <div><dt>目标</dt><dd>${run.level.enemies.length} 敌坦 + 基地</dd></div>
         <div><dt>首通</dt><dd>+${rewardParts} 零件</dd></div>
+        ${Number.isFinite(run.level.timeLimit) ? `<div><dt>限时</dt><dd>${Math.floor(run.level.timeLimit / 60)}:${String(run.level.timeLimit % 60).padStart(2, '0')}</dd></div>` : ''}
       </dl>
       <details class="memo-fold"><summary>操作与规则</summary>
         <div class="memo">
@@ -744,7 +745,7 @@ export async function mountWorkbench(runtime) {
         </tbody>
       </table>
       <div class="total"><span>敌方基地</span><span><b>${run.baseDestroyed ? '已摧毁' : '存活'}</b></span></div>
-      <p class="subtle">${run.status === 'victory' ? '两个胜利条件均已满足。' : run.status === 'defeat' ? '玩家阵亡，关卡失败。' : '消灭全部敌坦并摧毁基地后胜利。'}</p>`;
+      <p class="subtle">${run.status === 'victory' ? '胜利条件均已满足。' : run.status === 'defeat' ? (run.defeatReason === 'timeout' ? '超过关卡限时，任务失败。' : '玩家阵亡，关卡失败。') : '按目标清单完成条件后胜利。'}</p>`;
     syncLevelScene();
   }
   function render() {
