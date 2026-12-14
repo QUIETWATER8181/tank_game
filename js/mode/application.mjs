@@ -75,6 +75,19 @@ export function createApplication(repository) {
     prepareLevel,
     // Kept as a compatibility wrapper: probes and tests call it to mean "level 01".
     prepareFirstLevel: tankId => prepareLevel(tankId, FIRST_LEVEL.id),
+    // 改装（2026-12-14）：把一份改装后的蓝图写回成品车。评估当场重算，绝不信任传入的数值；
+    // 关卡准备（`prepareLevel`）进来时还会再算一遍，所以改装结果不会漏到战斗里。
+    refitTank: (tankId, blueprint) => repository.updateProfile(profile => {
+      const tank = profile.tanks.find(item => item.id === tankId);
+      if (!tank) throw new Error('坦克不存在');
+      if (!blueprint || typeof blueprint !== 'object' || !Array.isArray(blueprint.parts)) throw new Error('改装蓝图无效');
+      const next = JSON.parse(JSON.stringify({ ...blueprint, id: tank.blueprint.id }));
+      const assessment = evaluateTank(next, profile.unlockedParts);
+      if (!assessment.valid) throw new Error(`改装未通过：${assessment.errors.join('；')}`);
+      tank.blueprint = next;
+      tank.assessment = assessment;
+      return tank;
+    }),
     // Pay a cleared level once. The wallet, the unlock list and the "already paid" marker are
     // written by one reducer, i.e. one IndexedDB transaction: a crash can never leave the
     // parts in the wallet without the level marked as paid (or the other way round).

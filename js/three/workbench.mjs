@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE, LEVELS, LEVEL_ORDER, FIRST_LEVEL } from '../mode/index.mjs';
+import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE, LEVELS, LEVEL_ORDER, FIRST_LEVEL, refitOptions } from '../mode/index.mjs';
 import { blueprintScene, missionScene } from './workbench-scene.mjs';
 import { loadLocalModel } from './assets.mjs';
 import { disposeObject } from './resources.mjs';
@@ -48,6 +48,8 @@ export async function mountWorkbench(runtime) {
   let repo, app, profile, assets = [], tab = 'workshop', busy = false, disposed = false, generation = 0;
   let blueprint = createStarterBlueprint('infantry', uid('draft')), selected = 'weapon', dirty = true;
   let run = null, selectedTank = null, pendingFile = null, modelCategory = 'player-tank', modelFilter = '', boundModel = null;
+  // 改装单：准备页渲染时算一次，点击时按 id 取（不重新算，保证「看到的就是换上的」）。
+  let refitCache = [];
   let playerPose = null;
   let history = [], future = [], snap = BALANCE.snapGrid, interaction = null, levelScene = null, levelSystem = null;
   let combat = null, combatHud = null;
@@ -668,6 +670,32 @@ export async function mountWorkbench(runtime) {
     const rewardParts = run.level.reward?.parts ?? 0;
     const rewardPaid = Boolean(reward?.claimed) || profile.campaign?.rewards?.[run.level.id] !== undefined;
     const done = run.status === 'victory';
+    // 改装单只在「准备就绪」时出现：开打之后再改车会让人分不清是改装生效还是没生效。
+    refitCache = run.status === 'ready' ? refitOptions(run.tank.blueprint, profile.unlockedParts) : [];
+    const deltaCell = (value, unit = '') => {
+      if (!value) return '<span class="refit-flat">—</span>';
+      const sign = value > 0 ? '+' : '−';
+      return `<span class="${value > 0 ? 'refit-up' : 'refit-down'}">${sign}${Math.abs(value).toFixed(1)}${unit}</span>`;
+    };
+    const refitRow = option => {
+      const delta = option.delta || {};
+      const needs = option.needs.length
+        ? ` · 需解锁 ${option.needs.map(id => `${PARTS[id].name} ${PARTS[id].cost} 零件`).join('、')}`
+        : '';
+      return `<tr>
+        <td class="nm">${option.label}<small>${escape(option.note)}${needs}</small></td>
+        <td class="sp">${deltaCell(delta.attack)}</td>
+        <td class="sp">${deltaCell(delta.defense)}</td>
+        <td class="sp">${deltaCell(delta.moveSpeed)}</td>
+        <td class="st">${button('refit', '换上', `data-id="${option.id}"`)}</td>
+      </tr>`;
+    };
+    const refitBlock = run.status === 'ready' ? `<h3>改装单 <em>${run.tank.blueprint.parts.length} 件 / ${run.tank.assessment?.metrics?.mass ?? '—'} t</em></h3>
+      <p class="subtle">换一件东西就是一次取舍：装甲换机动、火炮换射速。数值是换上之后的差。</p>
+      <table class="ledger refit">
+        <thead><tr><th class="nm">方 案</th><th class="sp">火力</th><th class="sp">防护</th><th class="sp">机动</th><th class="st"></th></tr></thead>
+        <tbody>${refitCache.map(refitRow).join('') || '<tr><td class="nm" colspan="5">这辆车暂时没有可选方案：换一辆类型不同的车，或先在车间解锁部件。</td></tr>'}</tbody>
+      </table>` : '';
     // 开发自检只在准备页出现一次，两栏共用同一段。
     const devTools = `<details class="dev-tools"><summary>规则自检（开发者）</summary>
         <p class="subtle">直接向状态机发送事件，不经过战斗模拟。</p>
@@ -686,6 +714,7 @@ export async function mountWorkbench(runtime) {
       : `<p class="eyebrow">STEEL JOURNEY / 0${levelIndex(run.level)}</p><h1>出击准备</h1>
       <div class="brief-meta"><span class="pill">${labels[run.status]}</span><span>出战 · ${escape(run.tank.blueprint.name)}</span></div>
       <p class="subtle">${inCombat ? '鼠标瞄准，左键开火；W/S 驾驶，A/D 转车体，V 切镜头，C 回正炮塔。' : `${levelTerrain(run.level)}。点「开战」直接驾驶坦克。`}</p>
+      ${refitBlock}
       ${run.status === 'ready' ? button('startTest', '开战', 'class="primary brief-start" id="startBattle"') : ''}
       <div class="row">${button('resetTest', '重新准备')}${button('goGarage', '返回坦克仓库')}</div>
       <dl class="brief-facts">
@@ -1000,6 +1029,19 @@ export async function mountWorkbench(runtime) {
       notify(`${run.level.name} 已准备。`);
     },
     startTest() { playerPose = null; startCombat(); },
+    // 换装：先解锁缺的部件（钱不够就当场说清楚，不要解锁一半），再写回成品车，最后重算关卡。
+    async refit(target) {
+      const option = refitCache.find(item => item.id === target.dataset.id);
+      if (!option) { notify('这个方案已经过期，刷新一下。', true); return; }
+      const cost = option.needs.reduce((sum, id) => sum + (PARTS[id]?.cost || 0), 0);
+      if (cost > profile.currency.parts) { notify(`零件不足：需要 ${cost}，现有 ${profile.currency.parts}。`, true); return; }
+      for (const partId of option.needs) await app.unlockPart(partId);
+      await app.refitTank(run.tank.id, option.blueprint);
+      await refresh();
+      run = await app.prepareLevel(run.tank.id, run.level.id);
+      render();
+      notify(`改装完成：${option.label}${option.needs.length ? `（已解锁 ${option.needs.map(id => PARTS[id].name).join('、')}）` : ''}。`);
+    },
     destroyEnemy(target) { applyRunEvent({ type: 'enemy-destroyed', id: target.dataset.id }); },
     destroyBase() { applyRunEvent({ type: 'base-destroyed' }); },
     destroyPlayer() { applyRunEvent({ type: 'player-destroyed' }); },

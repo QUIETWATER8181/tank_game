@@ -202,6 +202,17 @@ select, input[type="number"] { font-family: "Ink Free", "KaiTi", serif; font-siz
 .ledger .wt { text-align: right; font-family: "Ink Free", serif; font-size: 15px; }
 .ledger .st { width: 44px; text-align: right; font-size: 12px; color: var(--green); }
 .ledger .st.wait { color: var(--red); }
+/* 改装单（2026-12-14）：方案名下面挂一行说明，数值差用红绿写，操作列放宽一点放按钮。 */
+.ledger.refit { margin-top: 2px; }
+.ledger.refit .nm { width: 40%; }
+.ledger.refit .nm small { display: block; font-size: 10.5px; letter-spacing: .02em; color: var(--faint); margin-top: 1px; }
+.ledger.refit .sp { text-align: right; white-space: nowrap; width: 15%; }
+.ledger.refit thead .sp { text-align: right; }
+.ledger.refit .st { width: 56px; text-align: right; }
+.ledger.refit button { padding: 1px 8px 2px; font-size: 12px; white-space: nowrap; }
+.refit-up { color: var(--green); }
+.refit-down { color: var(--red); }
+.refit-flat { color: var(--faint); }
 .total {
   margin: 8px 0 2px; padding-bottom: 7px; display: flex; justify-content: space-between; align-items: baseline;
   font-size: 14px; letter-spacing: .06em;
