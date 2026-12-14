@@ -77,7 +77,13 @@ export function createBuildInteraction({ runtime, getGrid, onSelect, onDragMove,
     for (const entry of hits) {
       let node = entry.object;
       while (node && node !== tank && !node.userData.partId) node = node.parent;
-      if (node && node.userData.partId) return { id: node.userData.partId, group: node, point: entry.point };
+      if (node && node.userData.partId) {
+        // A merged part carries `partId` on its single child mesh as well, so walking up stops
+        // there. Always drag the part GROUP: it is the object whose position maps to the
+        // blueprint, and it is what the selection marker follows.
+        const id = node.userData.partId;
+        return { id, group: partGroup(id) || node, point: entry.point };
+      }
     }
     return null;
   }
@@ -164,6 +170,8 @@ export function createBuildInteraction({ runtime, getGrid, onSelect, onDragMove,
       startPosition: world.clone(),
       offset: new THREE.Vector3().subVectors(world, found.point),
       position: world.clone(),
+      // `raw` is the cursor's own point; `position` is where the part actually sits (snapped).
+      raw: world.clone(),
       yaw: group.rotation.y,
       preview: null
     };
@@ -186,8 +194,9 @@ export function createBuildInteraction({ runtime, getGrid, onSelect, onDragMove,
     if (event.pointerId !== drag.pointerId) return;
     event.stopPropagation();
     const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    // The 3 px threshold only decides "is this a drag or a click" (it gates undo history);
+    // the part itself follows from the very first pixel, so grabbing never feels dead.
     if (distance > 3) drag.moved = true;
-    if (!drag.moved) return;
     if (drag.mode === 'vertical') {
       drag.position.set(drag.startPosition.x, drag.startPosition.y - (event.clientY - drag.startY) * 0.02, drag.startPosition.z);
     } else {
@@ -198,20 +207,32 @@ export function createBuildInteraction({ runtime, getGrid, onSelect, onDragMove,
       if (!raycaster.ray.intersectPlane(plane, hit)) return;
       drag.position.set(hit.x + drag.offset.x, drag.startPosition.y, hit.z + drag.offset.z);
     }
-    // Follow the cursor 1:1; the 0.1 m grid only applies after the drop.
     drag.position.set(
       THREE.MathUtils.clamp(drag.position.x, -BALANCE.maxExtent, BALANCE.maxExtent),
       THREE.MathUtils.clamp(drag.position.y, -BALANCE.maxExtent, BALANCE.maxExtent),
       THREE.MathUtils.clamp(drag.position.z, -BALANCE.maxExtent, BALANCE.maxExtent)
     );
-    drag.group.position.set(drag.position.x, drag.position.y, drag.position.z);
+    drag.raw.copy(drag.position);
+    applyDragPreview();
+    if (drag.moved) onDragMove?.(drag.id, drag.position.toArray());
+    runtime.invalidate();
+  }
+  // Magnetic drag: the part itself sits on the spot it would land on, so releasing never moves
+  // it again. The ghost then reads as the "slot frame" around it (green / amber / red).
+  function applyDragPreview() {
+    if (!drag) return;
+    const raw = (drag.raw || drag.position).toArray();
+    drag.preview = onPreview?.(drag.id, raw, drag.yaw) || null;
+    const target = drag.preview?.position || raw;
+    drag.position.set(target[0], target[1], target[2]);
+    drag.group.position.copy(drag.position);
     drag.group.rotation.y = drag.yaw;
     drag.group.updateWorldMatrix(true, true);
-    drag.preview = onPreview?.(drag.id, drag.position.toArray(), drag.yaw) || null;
     refreshGhost(drag.preview);
-    refreshMarker();
-    onDragMove?.(drag.id, drag.position.toArray());
-    runtime.invalidate();
+    // The amber selection box would fight the ghost's status colour, so it steps aside.
+    marker.group.visible = false;
+    const status = drag.preview?.status;
+    setCursor(status === 'invalid' || status === 'overlap' ? 'not-allowed' : 'grabbing');
   }
   function endDrag() {
     if (!drag) return;
@@ -238,9 +259,7 @@ export function createBuildInteraction({ runtime, getGrid, onSelect, onDragMove,
     drag.yaw += event.deltaY > 0 ? step : -step;
     drag.group.rotation.y = drag.yaw;
     drag.group.updateWorldMatrix(true, true);
-    drag.preview = onPreview?.(drag.id, drag.position.toArray(), drag.yaw) || null;
-    refreshGhost(drag.preview);
-    refreshMarker();
+    applyDragPreview();
     onDragMove?.(drag.id, drag.position.toArray());
     runtime.invalidate();
   }

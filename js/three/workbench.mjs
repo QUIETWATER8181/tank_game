@@ -604,7 +604,7 @@ export async function mountWorkbench(runtime) {
   const GUIDE_KEY = 'steel3d.guide.v1';
   const GUIDE_STEPS = [
     '点一下左侧的部件，它就会装到车上。',
-    '在 3D 里拖动它。松手会自动吸附到最近的连接点。',
+    '在 3D 里拖动它：靠近别的部件时，它会自己吸到连接点上。',
     '数值合格后点「制造并入库」，然后就能开战。'
   ];
   let guideIndex = 0;
@@ -730,7 +730,7 @@ export async function mountWorkbench(runtime) {
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
       ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · V 镜头 · F 炮火支援 · M 静音'
-      : '拖动旋转 · 右键平移 · 滚轮缩放 · 拖动中滚轮旋转部件';
+      : '拖动部件即吸附 · Shift+拖动 升降 · 拖动中滚轮旋转 · 空白处拖动旋转 · 右键平移';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {
       const foot = document.querySelector('#docFoot'); if (foot) foot.innerHTML = '';
@@ -886,12 +886,18 @@ export async function mountWorkbench(runtime) {
     notify(`${PARTS[item.partId].name} 移动到 ${result.position.map(v => v.toFixed(2)).join(' / ')}${attached}`);
   }
   // Live placement feedback while dragging: where it would land and whether that is legal.
+  // It runs the SAME pipeline as the drop (`snapPlacement` then `moveCandidate`), so the ghost
+  // and the release cannot disagree. Before 2026-12-14 the preview skipped `snapPlacement`, and
+  // the part visibly jumped up to 0.7 m the moment you let go — that was the whole "拖不准".
   function previewDrag(id, position, yaw) {
     const item = blueprint.parts.find(p => p.id === id);
     if (!item) return null;
-    const result = moveCandidate(blueprint, id, position, { grid: null });
+    const snapped = snapPlacement(blueprint, id, position, snap) || position;
+    const result = moveCandidate(blueprint, id, snapped, { grid: null });
     if (!result) return null;
-    const probe = { ...blueprint, parts: blueprint.parts.map(part => part.id === id ? { ...part, position: result.position, yaw } : part) };
+    // Include the re-parented `parentId`: the drop writes it, so the preview must judge the
+    // same blueprint or it reports "未连接" for a drop that would actually be legal.
+    const probe = { ...blueprint, parts: blueprint.parts.map(part => part.id === id ? { ...part, position: result.position, yaw, parentId: result.parentId } : part) };
     const errors = validateBlueprint(probe, profile.unlockedParts);
     const status = errors.length === 0 ? 'ok' : errors.some(text => text.includes('重叠')) ? 'overlap' : 'invalid';
     return { position: result.position, parentId: result.parentId, status };

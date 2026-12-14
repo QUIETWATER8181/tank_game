@@ -104,8 +104,11 @@
   checks.push('mouse aim + solved elevation + ballistic hit');
 
   // Push past the trigger line: the enemy must return fire.
+  // 22 s instead of 12: an engaged tank hides behind cover while reloading (COMBAT.enemy
+  // coverHideReload 0.65 s) and the reload is random, so a short window sometimes sees a whole
+  // hide-peek cycle with no shot — that was the "enemy never fired back" flake.
   key('keydown', 'KeyW');
-  for (let index = 0; index < 48; index++) {
+  for (let index = 0; index < 90; index++) {
     await wait(250);
     state = battle();
     if (!state || state.projectiles > 0 || state.health < state.maxHealth) break;
