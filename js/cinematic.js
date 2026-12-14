@@ -38,7 +38,7 @@
     this.duration = 16.9;
     this.helicopterImage = escortImage;
     this.leaderImage = new Image();
-    this.leaderImage.src = "assets/images/cinematic/helicopter-leader-body-symmetric.png";
+    this.leaderImage.src = "assets/images/cinematic/helicopter-leader-body.png";
   }
 
   BossCinematic.prototype.update = function (deltaTime) {
