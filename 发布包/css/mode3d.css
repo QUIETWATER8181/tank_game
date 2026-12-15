@@ -7,8 +7,8 @@
   --paper: #e7dec7;
   --paper-lit: #f6f0e0;
   --ink: #2b2620;
-  --soft: #5b5142;
-  --faint: #8a7c63;
+  --soft: #4d4437;
+  --faint: #756852;
   --rule: #9c8d72;
   --red: #a5332a;
   --green: #3f5a35;
@@ -150,7 +150,7 @@ h2::after {
 h2 { flex-wrap: wrap; }
 h3 { margin: 16px 0 6px; font-family: "STXingkai", "KaiTi", serif; font-size: 19px; font-weight: 400; letter-spacing: .08em; color: var(--ink); }
 p { margin: 6px 0; }
-.subtle, small { color: var(--faint); font-size: 12.5px; }
+.subtle, small { color: var(--faint); font-size: 13px; }
 .issues { margin: 8px 0; padding-left: 20px; color: var(--red); font-size: 14px; line-height: 1.7; }
 
 /* ── 输入 ─────────────────────────────── */
@@ -231,7 +231,7 @@ select, input[type="number"] { font-family: "Ink Free", "KaiTi", serif; font-siz
 .part-card .part-icon { display: flex; align-items: center; justify-content: center; align-self: center; }
 .part-card .part-icon svg { width: 17px; height: 17px; stroke: var(--soft); fill: none; stroke-width: 1.5; }
 .part-card .part-name { font-size: 14px; letter-spacing: .04em; }
-.part-card .part-meta { font-family: "Ink Free", serif; font-size: 12.5px; color: var(--faint); text-align: right; }
+.part-card .part-meta { font-family: "Ink Free", serif; font-size: 13px; color: var(--faint); text-align: right; }
 .part-card::after { content: "+"; font-family: "Ink Free", serif; font-size: 17px; color: var(--faint); line-height: 1; }
 .part-card.installed { color: var(--faint); }
 .part-card.installed::after { content: "已装"; font-family: "KaiTi", serif; font-size: 12px; color: var(--green); }
@@ -249,7 +249,7 @@ select, input[type="number"] { font-family: "Ink Free", "KaiTi", serif; font-siz
   font-size: 11.5px; letter-spacing: .1em; color: var(--soft); background: rgba(255,252,242,.4);
 }
 .dev-tools { margin: 8px 0; border: 1px dashed #b9aa8c; border-radius: 2px; padding: 6px 9px; background: rgba(255,252,242,.25); }
-.dev-tools > summary { cursor: pointer; font-size: 12.5px; letter-spacing: .06em; color: var(--soft); }
+.dev-tools > summary { cursor: pointer; font-size: 13px; letter-spacing: .06em; color: var(--soft); }
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 details > summary::before { content: "▸ "; color: var(--faint); }
@@ -624,3 +624,9 @@ html.combat-mode #stats { color: rgba(240,232,210,.3); }
   background-image: repeating-linear-gradient(115deg, var(--green) 0 2px, transparent 2px 4px);
 }
 .shadow-bar s.down { background-image: repeating-linear-gradient(115deg, var(--red) 0 2px, transparent 2px 4px); }
+
+/* 2026-12-15 车间简化：未选中时摆位按钮收起；台账折叠成摘要行 */
+.build-dock button[hidden] { display: none; }
+.ledger-fold { margin: 10px 0 4px; }
+.ledger-fold > summary { cursor: pointer; font-family: "KaiTi", serif; font-size: 15px; letter-spacing: .08em; color: var(--ink); }
+.ledger-fold[open] > summary { margin-bottom: 6px; }

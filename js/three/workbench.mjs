@@ -531,19 +531,20 @@ export async function mountWorkbench(runtime) {
         <td class="st${part.id === selected ? ' wait' : ''}">${part.id === selected ? '选中' : '已装'}</td></tr>`;
     }).join('');
 
-    workspace.innerHTML = `<h2>部件清单 <em>${String(blueprint.parts.length).padStart(2, '0')} 件 / ${totalMass} t</em></h2>
-      <p class="subtle" id="draftState">${status} · ${blueprint.parts.length} 部件</p>
-      <table class="ledger">
-        <thead><tr><th class="idx"></th><th>名 称</th><th>规 格</th><th class="wt">重量</th><th class="st">状态</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="total"><span>合计　${blueprint.parts.length} 件</span><span><b>${totalMass} t</b></span></div>
+    workspace.innerHTML = `<p class="subtle" id="draftState">${status} · ${blueprint.parts.length} 部件</p>
+      <details class="ledger-fold">
+        <summary>部件清单 · ${String(blueprint.parts.length).padStart(2, '0')} 件 / ${totalMass} t</summary>
+        <table class="ledger">
+          <thead><tr><th class="idx"></th><th>名 称</th><th>规 格</th><th class="wt">重量</th><th class="st">状态</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="total"><span>合计　${blueprint.parts.length} 件</span><span><b>${totalMass} t</b></span></div>
+      </details>
 
       <h3>可装部件 <span class="subtle" style="font-family:'Ink Free',serif">零件：${profile.currency.parts}</span></h3>
       <div class="palette">${available.map(([id, p]) => partCard(id, p)).join('') || '<p class="subtle">该类型的部件都已装上。</p>'}</div>
       ${!profile.inspectionGrantClaimed ? `<div class="row">${button('grant', '领取 100 测试零件')}</div>` : '<p class="subtle">测试零件已领取 · 与旧模式钱包独立</p>'}
 
-      <h3>当前部件</h3>
       <div class="selection-card">
         <div class="title"><strong>${item ? escape(PARTS[item.partId].name) : '未选中'}</strong><span class="pill">${item ? roleLabels[PARTS[item.partId].role] : '点击 3D 部件'}</span></div>
         ${item ? `
@@ -566,21 +567,14 @@ export async function mountWorkbench(runtime) {
       </details>`;
 
     const foot = document.querySelector('#docFoot');
-    if (foot) foot.innerHTML = `<div class="mint-row">${button('save', '保存草稿')}${button('manufacture', '制造并入库', `class="primary" ${value.valid ? '' : 'disabled'}`)}</div>
-      <div class="doc-sign"><span>记录人 <i></i></span><span>GT-03-0117 · 第 12 页</span></div>`;
+    if (foot) foot.innerHTML = `<div class="mint-row">${button('save', '保存草稿')}${button('manufacture', '制造并入库', `class="primary" ${value.valid ? '' : 'disabled'}`)}</div>`;
 
     // Any structural re-render invalidates the hovered part row, so the preview starts clean.
     hoverPart = null; hoverValue = null;
     renderReport(value, blueprint, null);
-    // 备注挪到右栏底部：左栏不再被三行手写批注撑长，右栏下方也不再空一块。
-    report.insertAdjacentHTML('beforeend', `<h3>备注</h3>
-      <div class="memo">
-        <p>① 座圈沿用旧件，转速偏高，出厂前复校。</p>
-        <p>② 硬基装甲待装，重心后移约 0.12 m。</p>
-        <p>③ 履带张力按 500 mm 标准，勿再上调。</p>
-      </div>`);
     renderSketch(value);
     updateHud();
+    updateDock();
   }
   function updateDock() {
     if (!dock) return;
@@ -595,6 +589,8 @@ export async function mountWorkbench(runtime) {
       snapButton.textContent = snap ? `吸附 ${snap} m` : '自由移动';
       snapButton.classList.toggle('active', Boolean(snap));
     }
+    // 摆位类按钮只在选中部件时出现，未选中时收起，减少噪音。
+    dock.querySelectorAll('[data-action="rotateLeft"], [data-action="rotateRight"], [data-action="raise"], [data-action="lower"], [data-action="duplicate"], [data-action="remove"]').forEach(function (b) { b.hidden = !selected; });
   }
   function updateDraftState() {
     const status = document.querySelector('#draftState');
@@ -760,7 +756,7 @@ export async function mountWorkbench(runtime) {
     const hint = document.querySelector('#controlHint');
     if (hint) hint.innerHTML = inBattle
       ? '移动鼠标瞄准 · 左键或空格开火 · W/S 驾驶 · A/D 转车体 · Q/E 或滚轮缩放 · C 回正 · V 镜头 · F 炮火支援 · M 静音'
-      : '拖动部件即吸附 · Shift+拖动 升降 · 拖动中滚轮旋转 · 空白处拖动旋转 · 右键平移';
+      : '拖动旋转 · 右键平移 · 滚轮缩放';
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
     if (tab !== 'workshop') {
       const foot = document.querySelector('#docFoot'); if (foot) foot.innerHTML = '';
