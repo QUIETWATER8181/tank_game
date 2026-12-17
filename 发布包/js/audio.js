@@ -130,8 +130,11 @@
     return this.pooledCinematic[name] || null;
   };
 
-  // 菜单界面期间并行预加载全部音效 + 过场音频，onProgress 回调报进度。
-  // trumpCardSlash（6MB kill.mp4）不与关键音效抢带宽，延后到 prefetchDeferredAssets。
+  // 菜单界面期间并行预加载「开战前一定会用到」的音效 + 过场音频（约 1.2 MB），onProgress 回调报进度。
+  // 这里刻意**不**再预取音乐与 trumpCardSlash：落地页上绝大多数玩家点的是「开始游戏 → 3D」，
+  // 以前菜单期会后台拉 4 首 BGM（约 10.5 MB）+ 6 MB 的打击音，等于替没发生的一局游戏付费。
+  // 现在音乐按首取（第一次真正播放时才下载，播起来之后再空档预下其余首），
+  // trumpCardSlash 由 play() 首次触发时按需初始化（第一次静默、之后正常，见 play()）。
   AudioSystem.prototype.preloadAllAssets = function (onProgress) {
     var self = this;
     if (this.preloadStarted || !window.Audio) { return; }
@@ -145,7 +148,6 @@
     var report = function () {
       self.preloadProgress.done += 1;
       if (onProgress) { onProgress(self.preloadProgress); }
-      if (self.preloadProgress.done >= total) { self.prefetchDeferredAssets(); }
     };
     var watch = function (sound) {
       if (!sound) { report(); return; }
@@ -156,19 +158,14 @@
     cinematicNames.forEach(function (name) { watch(self.poolCinematic(name)); });
   };
 
-  // 主预加载完成后才拉 6MB 的 trumpCardSlash 与其余音乐首。
-  AudioSystem.prototype.prefetchDeferredAssets = function () {
-    var configured = TankGame.Config.soundEffects || {};
-    if (configured.trumpCardSlash && !this.soundEffects.trumpCardSlash && !this.failedSoundEffects.trumpCardSlash) {
-      this.initializeSoundEffects("trumpCardSlash");
-    }
-    this.prefetchMusicTracks();
-  };
-
-  // 音乐按首取：在用的那首随场景按需下载，空档把其余首预加载好。
+  // 音乐按首取：在用的那首随场景按需下载；它**真的播起来之后**再把其余首预加载好
+  // （由 initializeMusic 的 "playing" 监听触发）。菜单期不预下任何 BGM。
+  // 省流量模式（navigator.connection.saveData）下连这一步也跳过。
   AudioSystem.prototype.prefetchMusicTracks = function () {
     var self = this;
     if (!window.Audio) { return; }
+    var connection = window.navigator && window.navigator.connection;
+    if (connection && connection.saveData) { return; }
     [TankGame.Config.backgroundMusic, TankGame.Config.challengeBackgroundMusic,
       TankGame.Config.shopBackgroundMusic, TankGame.Config.bossBackgroundMusic].forEach(function (path) {
       if (!path || path === self.musicPath || self.prefetchedMusic[path]) { return; }

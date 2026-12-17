@@ -59,6 +59,18 @@ function gitLastDate(files) {
 }
 
 // ---------- 1) 发布包完整性 + 哈希一致 ----------
+// 不进发布包的源图：只被 tools/ 的精灵生成脚本当输入，或只用于回滚对照，运行期零引用。
+// 与 tools/sync-release.js 的 EXCLUDE_DIRS / EXCLUDE_FILES 必须一致。
+const EXCLUDE_DIRS = ['assets/images/tanks/source/'];
+const EXCLUDE_FILES = new Set([
+  'assets/images/cinematic/leader.jpg',
+  'assets/images/cinematic/helicopter-reference-primary.jpg',
+  'assets/images/cinematic/helicopter-leader-body-symmetric.png'
+]);
+function releaseExcluded(rel) {
+  return EXCLUDE_FILES.has(rel) || EXCLUDE_DIRS.some((dir) => rel.startsWith(dir));
+}
+
 if (!fs.existsSync(releaseDir)) {
   errors.push(`发布包目录不存在：${releaseDir}`);
 } else {
@@ -68,7 +80,10 @@ if (!fs.existsSync(releaseDir)) {
   for (const d of mirrorDirs) {
     const dir = path.join(root, d);
     if (!fs.existsSync(dir)) { errors.push(`源码目录缺失：${d}/`); continue; }
-    for (const file of walk(dir)) expected.push({ src: file, rel: path.join(releaseDir, relOf(file)) });
+    for (const file of walk(dir)) {
+      if (releaseExcluded(relOf(file))) continue;
+      expected.push({ src: file, rel: path.join(releaseDir, relOf(file)) });
+    }
   }
   const jsDir = path.join(root, 'js');
   if (fs.existsSync(jsDir)) {
@@ -116,6 +131,14 @@ if (!fs.existsSync(releaseDir)) {
 }
 
 // ---------- 2) ?v= 审计 ----------
+const STAMP_TEXT_EXT = new Set(['.js', '.css', '.mjs', '.json', '.html', '.md', '.txt', '.svg']);
+function contentHash(file) {
+  const ext = path.extname(file).toLowerCase();
+  const buffer = STAMP_TEXT_EXT.has(ext)
+    ? Buffer.from(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), 'utf8')
+    : fs.readFileSync(file);
+  return crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 8);
+}
 function auditVersions(htmlFile) {
   const html = fs.readFileSync(path.join(root, htmlFile), 'utf8');
   const refRe = /(?:src|href)\s*=\s*"([^"]+)"/g;
@@ -134,12 +157,11 @@ function auditVersions(htmlFile) {
     if (!vMatch) { warnings.push(`${htmlFile}: ${filePart} 没有 ?v= 版本号`); continue; }
     const vTag = vMatch[1];
     tagged++;
-    const dateMatch = /^(\d{4})(\d{2})(\d{2})/.exec(vTag);
-    if (!dateMatch) { infos.push(`${htmlFile}: ${filePart} 的 ?v=${vTag} 非日期格式，跳过新鲜度检查`); continue; }
-    const tagDate = `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}`;
-    const commitDate = gitLastDate([relOf(srcPath)]);
-    if (commitDate && commitDate > tagDate) {
-      warnings.push(`${htmlFile}: ${filePart} 最后提交 ${commitDate} 晚于 ?v=${vTag}，浏览器可能用旧缓存，建议统一升号`);
+    // 判据是可复算的等式：版本号 == 文件内容哈希（由 tools/stamp-versions.js 写入）。
+    // 以前比的是「日期晚于最后提交」，只能猜；改了 js 忘了升号就漏过去了。
+    const expectedVersion = contentHash(srcPath);
+    if (vTag !== expectedVersion) {
+      warnings.push(`${htmlFile}: ${filePart} 的 ?v=${vTag} 与内容哈希 ${expectedVersion} 不符，跑 npm run stamp:versions`);
     }
   }
   infos.push(`${htmlFile}: ${total} 处 js/css 引用，其中 ${tagged} 处带 ?v=`);

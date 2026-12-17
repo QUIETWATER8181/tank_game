@@ -1,5 +1,16 @@
 (async () => {
-  const core = SteelJourneyCore;
+  // core.bundle 不再由 mode3d.html 加载，探针按需注入（见 tests/workbench-browser-probe.js）。
+  const core = await (async () => {
+    if (window.SteelJourneyCore) return window.SteelJourneyCore;
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/mode/core.bundle.js';
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('core.bundle.js 加载失败'));
+      document.head.appendChild(script);
+    });
+    return window.SteelJourneyCore;
+  })();
   const name = `steel-journey-test-${Date.now()}`;
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   let repo;

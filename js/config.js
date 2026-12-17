@@ -41,7 +41,7 @@
       victory: "music/win.mp3",
       burn: "assets/audio/burn.wav",
       pageTurn: "assets/audio/page-turn.wav",
-      trumpCardSlash: "assets/images/kill.mp4"
+      trumpCardSlash: "assets/audio/trump-card-slash.mp3"
     }),
     tileSize: 60,
     playerSpeed: 190,
@@ -181,10 +181,10 @@
       ]),
       skins: Object.freeze([
         Object.freeze({ id: "default", label: "原皮", description: "出厂涂装，已解锁。", price: 0, image: "assets/images/tanks/player-hull.png" }),
-        Object.freeze({ id: "red", label: "红皮", description: "参考红色涂装。", price: 5000, image: "assets/images/tanks/red.jpg" }),
-        Object.freeze({ id: "yellow", label: "黄皮", description: "参考黄色涂装。", price: 5000, image: "assets/images/tanks/yellow.jpg" }),
-        Object.freeze({ id: "blue", label: "蓝皮", description: "参考蓝色涂装。", price: 5000, image: "assets/images/tanks/blue.jpg" }),
-        Object.freeze({ id: "green", label: "绿皮", description: "参考绿色涂装。", price: 5000, image: "assets/images/tanks/green.jpg" }),
+        Object.freeze({ id: "red", label: "红皮", description: "参考红色涂装。", price: 5000, image: "assets/images/tanks/red.webp" }),
+        Object.freeze({ id: "yellow", label: "黄皮", description: "参考黄色涂装。", price: 5000, image: "assets/images/tanks/yellow.webp" }),
+        Object.freeze({ id: "blue", label: "蓝皮", description: "参考蓝色涂装。", price: 5000, image: "assets/images/tanks/blue.webp" }),
+        Object.freeze({ id: "green", label: "绿皮", description: "参考绿色涂装。", price: 5000, image: "assets/images/tanks/green.webp" }),
         Object.freeze({ id: "futureTech", label: "未来科技", description: "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。", price: 100000, image: "assets/images/tanks/future-tech-preview.png" }),
         Object.freeze({ id: "silverTank", label: "银色战车", description: "银白复合装甲、枪灰履带与金属十字徽记，采用独立双图层战车绘制。", price: 30000, image: "assets/images/tanks/silver-tank-preview.png" }),
         Object.freeze({ id: "lavaCore", label: "熔岩核心", description: "黑曜石装甲与炽热裂隙构成的火山战车，核心持续脉动并释放熔岩辉光。", price: 50000, image: "assets/images/tanks/lava-core-preview.png" })

@@ -131,7 +131,20 @@
   check(info().environment === 'workshop', 'workshop environment not restored');
   checks.push('model import + bind list');
 
-  const repo = await SteelJourneyCore.openRepository();
+  // core.bundle 不再由 mode3d.html 加载（只有探针用得到，玩家首屏不需要这份重复的规则层），
+  // 这里按需注入。注入后 window.SteelJourneyCore 才存在。
+  const core = await (async () => {
+    if (window.SteelJourneyCore) return window.SteelJourneyCore;
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/mode/core.bundle.js';
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('core.bundle.js 加载失败'));
+      document.head.appendChild(script);
+    });
+    return window.SteelJourneyCore;
+  })();
+  const repo = await core.openRepository();
   const profile = await repo.readProfile(), assets = await repo.listAssets();
   repo.close();
   check(profile.tanks.length === 1 && assets.length === 1, 'persistent records missing');

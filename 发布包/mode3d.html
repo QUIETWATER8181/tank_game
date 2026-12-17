@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=17">
-  <script defer src="js/mode/core.bundle.js?v=19"></script>
-  <script defer src="js/three/scene.bundle.js?v=31"></script>
+  <link rel="stylesheet" href="css/mode3d.css?v=22611946">
+  <!-- core.bundle 是规则层的独立 IIFE，只有浏览器探针用（SteelJourneyCore.openRepository）。
+       游戏本身跑的是 scene.bundle 里内联的同一份规则层，所以这里不再加载：
+       以前每个玩家首屏都白下 38 KB 的重复代码。探针按需自己注入，见 tests/*-browser-probe.js。 -->
+  <script defer src="js/three/scene.bundle.js?v=7da990aa"></script>
 </head>
 <body>
   <div class="page">

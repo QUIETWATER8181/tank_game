@@ -29,7 +29,9 @@
     tailRotorY: 158
   };
   var escortImage = new Image();
-  escortImage.src = "assets/images/cinematic/helicopter-body.png?v=20261107-escort";
+  // 与 index.html 的 preload、game.js 的 supportAircraftImage 共用同一个 URL（不带查询串），
+  // 否则同一张 60 KB 的图会按不同缓存键重复下载。
+  escortImage.src = "assets/images/cinematic/helicopter-body.png";
 
   function BossCinematic(game, boss) {
     this.game = game;
