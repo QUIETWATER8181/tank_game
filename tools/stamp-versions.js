@@ -10,6 +10,8 @@
 //   里按 releaseVersion 统一加，不在这里动。
 // - 哈希取 sha256 前 8 位；文本文件先按 LF 归一化，避免 autocrlf 让同一份内容算出两个号。
 // - 幂等：内容没变就不改写文件，`git status` 保持干净。
+// - 2D 引擎是按需加载的（js/boot.js 动态插 <script>），那些脚本拿不到 HTML 里的 ?v=，
+//   所以这里还要把它们的哈希写进 boot.js 的 VERSIONS 表。顺序很重要：先写 boot.js，再算 HTML。
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -55,7 +57,40 @@ function stampHtml(file) {
   return stamped;
 }
 
+// js/boot.js 里 FILES 列出的脚本，按内容哈希写进 VERSIONS 表（动态加载用得上）。
+// 这张表一变，boot.js 自身的哈希就变，index.html 里 boot.js 的 ?v= 也跟着变——链路是闭合的。
+const BOOT_FILE = 'js/boot.js';
+function stampBoot() {
+  const full = path.join(root, BOOT_FILE);
+  if (!fs.existsSync(full)) return 0;
+  const source = fs.readFileSync(full, 'utf8');
+  const listMatch = /var FILES = \[([\s\S]*?)\];/.exec(source);
+  if (!listMatch) {
+    console.warn(`  ⚠ ${BOOT_FILE}: 找不到 FILES 列表，跳过`);
+    return 0;
+  }
+  const files = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const versions = {};
+  let missing = 0;
+  for (const rel of files) {
+    const target = path.join(root, rel.split('/').join(path.sep));
+    if (!fs.existsSync(target)) { missing += 1; console.warn(`  ⚠ ${BOOT_FILE}: ${rel} 不存在`); continue; }
+    versions[rel] = contentHash(target);
+  }
+  const block = [
+    '// @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改',
+    `  var VERSIONS = ${JSON.stringify(versions, null, 2).replace(/\n/g, '\n  ')};`,
+    '  // @generated-end'
+  ].join('\n');
+  const next = source.replace(/\/\/ @generated-begin[\s\S]*?\/\/ @generated-end/, block);
+  const changed = next !== source;
+  if (changed) fs.writeFileSync(full, next, 'utf8');
+  console.log(`  ${BOOT_FILE}: ${files.length} 个脚本的版本号${changed ? '已更新' : '已是最新'}${missing ? `，${missing} 个缺失` : ''}`);
+  return changed ? 1 : 0;
+}
+
 let total = 0;
+stampBoot();
 for (const file of HTML_FILES) {
   if (!fs.existsSync(path.join(root, file))) continue;
   total += stampHtml(file);

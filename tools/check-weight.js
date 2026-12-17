@@ -17,8 +17,10 @@ const zlib = require('node:zlib');
 const root = path.resolve(__dirname, '..');
 
 // 预算：gzip 字节 / 请求数 / 原始字节
+// index.html 现在是 2 个请求（html 外只有 style.css + boot.js），2D 引擎与精灵图都改成按需加载。
+// 这条预算卡的就是「别再把 preload 或脚本塞回首屏」。
 const BUDGET = {
-  'index.html': { gzip: 620 * 1024, requests: 34, raw: 1300 * 1024 },
+  'index.html': { gzip: 80 * 1024, requests: 5, raw: 320 * 1024 },
   'mode3d.html': { gzip: 290 * 1024, requests: 3, raw: 1000 * 1024 }
 };
 // 发布包（线上根目录）总大小：媒体是大头，超过这个数说明又有人把源图/视频塞进来了

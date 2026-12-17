@@ -229,6 +229,37 @@ button:focus-visible {
   cursor: crosshair;
 }
 
+/* 2D 引擎按需加载（js/boot.js）：引擎还没到时给战场一层静态底纹，
+   别让玩家看到一个空黑框。data-engine 变 live 后这层自动消失。 */
+.game-shell[data-engine="idle"] .game-stage::after,
+.game-shell[data-engine="loading"] .game-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(120, 210, 170, 0.1) 0%, rgba(6, 12, 10, 0) 62%),
+    repeating-linear-gradient(0deg, rgba(140, 246, 195, 0.055) 0 1px, rgba(0, 0, 0, 0) 1px 56px),
+    repeating-linear-gradient(90deg, rgba(140, 246, 195, 0.055) 0 1px, rgba(0, 0, 0, 0) 1px 56px);
+}
+
+/* 加载中：底纹缓慢呼吸，表示「在准备」而不是「坏了」。 */
+.game-shell[data-engine="loading"] .game-stage::after {
+  animation: engine-breathe 1.4s ease-in-out infinite;
+}
+
+/* 引擎没起来之前，战斗 HUD 是引擎驱动的（syncInterface 会把主菜单态设成 hidden），
+   这里先兜住，否则落地页会露出一排「命数 2 / 生命 100 / 装填 READY」的假读数。 */
+.game-shell:not([data-engine="live"]) .hud {
+  display: none;
+}
+
+@keyframes engine-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
 /* 2.5D 战场气氛层：静态雾/夕照/暗角交给合成器，不占 Canvas 每帧开销 */
 .battlefield-atmosphere {
   position: absolute;

@@ -1,4 +1,6 @@
-(function () {
+// 2D 引擎的启动入口：由 js/boot.js 在 19 个脚本全部到位后调用一次。
+// （以前这里是个立即执行的 IIFE，落地页一进来就建 Game、跑 rAF；现在只有玩家真去点 2D 才启动。）
+window.__steel2dBoot = function () {
   "use strict";
 
   var TankGame = window.TankGame;
@@ -1216,4 +1218,4 @@
   syncViewButton();
   syncInterface();
   requestAnimationFrame(frame);
-}());
+};

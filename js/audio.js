@@ -40,7 +40,9 @@
     var storedVolume = readStoredMusicVolume();
     this.musicVolume = storedVolume === null ? 70 : storedVolume;
     this.musicBlocked = false;
-    this.releaseVersion = "20260825-audio2";
+    // 媒体缓存号：改了 music/ 或 assets/audio/ 里的文件就把这个值换掉。
+    // 2026-12-17：4 首 BGM 从 112 kbps 重编码到 96 kbps（10.41 → 8.91 MB）。
+    this.releaseVersion = "20261217-96k";
     this.soundEffects = {};
     this.failedSoundEffects = {};
     this.activeSoundEffects = [];

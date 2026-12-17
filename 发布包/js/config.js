@@ -12,10 +12,12 @@
     maxFrameTime: 0.25,
     title: "钢铁征途 坦克大战",
     identity: "钢铁征途",
-    backgroundMusic: "music/MEGALOVANIA-Toby Fox.mp3?v=20261212-id3",
-    challengeBackgroundMusic: "music/xkl.mp3?v=20261212-id3",
-    shopBackgroundMusic: "music/shop.mp3?v=20261212-id3",
-    bossBackgroundMusic: "music/boss-legacy-theme.mp3?v=20261212-id3",
+    // 曲目只写路径，不带查询串：缓存号统一由 AudioSystem.resolveMediaPath() 按 releaseVersion 加，
+    // 否则同一首歌会有两个不同的 URL（一个带旧 ?v=、一个带 releaseVersion）。
+    backgroundMusic: "music/MEGALOVANIA-Toby Fox.mp3",
+    challengeBackgroundMusic: "music/xkl.mp3",
+    shopBackgroundMusic: "music/shop.mp3",
+    bossBackgroundMusic: "music/boss-legacy-theme.mp3",
     bossMeteor: Object.freeze({
       damage: 100,
       radius: 100,

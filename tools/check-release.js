@@ -102,7 +102,7 @@ if (!fs.existsSync(releaseDir)) {
     'index.html', 'mode3d.html',
     'css/style.css', 'css/mode3d.css',
     'js/mode/core.bundle.js', 'js/three/scene.bundle.js', 'js/three/THREE-LICENSE.txt',
-    'js/vendor/peerjs.min.js', 'js/game.js', 'js/main.js',
+    'js/vendor/peerjs.min.js', 'js/boot.js', 'js/game.js', 'js/main.js',
   ];
   for (const r of required) {
     if (!fs.existsSync(path.join(releaseDir, r))) errors.push(`发布包缺少必需文件：${r}`);
@@ -168,6 +168,29 @@ function auditVersions(htmlFile) {
 }
 auditVersions('index.html');
 auditVersions('mode3d.html');
+
+// ---------- 2.5) js/boot.js 的 VERSIONS 表（2D 引擎按需加载用） ----------
+// 这些脚本不在 HTML 里，拿不到 ?v=，版本号写在 boot.js 的 VERSIONS 表里，
+// 由 tools/stamp-versions.js 生成。表里的哈希对不上 = 改了 2D 脚本没跑 stamp。
+const bootPath = path.join(root, 'js/boot.js');
+if (fs.existsSync(bootPath)) {
+  const bootSource = fs.readFileSync(bootPath, 'utf8');
+  const mapMatch = /var VERSIONS = (\{[\s\S]*?\});/.exec(bootSource);
+  if (!mapMatch) {
+    warnings.push('js/boot.js: 找不到 VERSIONS 表（跑 npm run stamp:versions）');
+  } else {
+    let versions = {};
+    try { versions = JSON.parse(mapMatch[1]); } catch { warnings.push('js/boot.js: VERSIONS 表不是合法 JSON'); }
+    let stale = 0;
+    for (const [rel, version] of Object.entries(versions)) {
+      const file = path.join(root, rel.split('/').join(path.sep));
+      if (!fs.existsSync(file)) { warnings.push(`js/boot.js: VERSIONS 里的 ${rel} 不存在`); continue; }
+      if (contentHash(file) !== version) stale += 1;
+    }
+    if (stale) warnings.push(`js/boot.js: ${stale} 个脚本的版本号与内容不符（跑 npm run stamp:versions）`);
+    infos.push(`js/boot.js: ${Object.keys(versions).length} 个按需加载脚本的版本号已核对`);
+  }
+}
 
 // ---------- 3) 3D bundle 新鲜度 ----------
 for (const [srcGlob, bundleRel] of [

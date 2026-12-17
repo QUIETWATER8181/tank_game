@@ -11,6 +11,9 @@
   const panel = document.getElementById('shopPanel');
   const menuPanel = document.getElementById('menuPanel');
 
+  // 2D 引擎改成按需加载（js/boot.js）：先把引擎拉起来，openShop 才会挂到 Game.prototype 上。
+  if (window.__steel2d && !window.__steel2d.loaded) { await window.__steel2d.load(); }
+
   // 线上慢网时脚本还没执行完，固定等待会点空：轮询到「主菜单可见 + 方法已挂上」再点
   let opened = false;
   for (let attempt = 0; attempt < 40 && !opened; attempt += 1) {
