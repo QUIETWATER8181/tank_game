@@ -281,7 +281,7 @@
     if (modeId === "challenge") {
       var stages = options.stagesCleared;
       if (stages === undefined) { stages = isVictory ? config.challenge.stageParts.length : 0; }
-      if (!isVictory && !options.retainFailedRewards) { return 0; }
+      // 2026-12-22 定稿：已通过关的奖励每关立即入账，之后失败不收回（不再需要 retainFailedRewards）。
       return sumChallengeRewards(stages);
     }
     if (modeId === "brave") {

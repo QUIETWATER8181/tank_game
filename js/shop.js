@@ -23,9 +23,11 @@
     return this.shopData[category] && this.shopData[category][id] || 0;
   };
 
-  Game.prototype.getShopCost = function (category, id) {
+  Game.prototype.getShopCost = function (category, id, now) {
     var item = this.getShopItem(category, id);
     var level = this.getShopLevel(category, id);
+    // A1 商店暂时全解锁：当天每件商品免费一次（hasShopFullUnlockFor 只在有消费逻辑时存在）。
+    if (this.hasShopFullUnlockFor && this.hasShopFullUnlockFor(category, id, now)) { return 0; }
     return item && item.baseCost !== undefined ? item.baseCost + level * item.costStep : (item ? item.price : 0);
   };
 
@@ -34,7 +36,11 @@
     return Boolean(item && (!item.allowedModes || item.allowedModes.indexOf(modeId || this.selectedMode) !== -1));
   };
 
-  Game.prototype.purchaseShopItem = function (category, id) {
+  Game.prototype.purchaseShopItem = function (category, id, options) {
+    options = options || {};
+    var now = options.now;
+    var useCard = Boolean(options.useCard);
+    var freeByUnlock = false;
     var item = this.getShopItem(category, id);
     var level = this.getShopLevel(category, id);
     var cost;
@@ -46,7 +52,13 @@
       }, this)) {
       return { ok: false, reason: "exclusive" };
     }
-    cost = this.getShopCost(category, id);
+    if (useCard) {
+      if (!this.getDailyPerkStatus || this.getDailyPerkStatus(now).purchaseCards <= 0) { return { ok: false, reason: "no-card" }; }
+      cost = 0;
+    } else {
+      freeByUnlock = Boolean(this.hasShopFullUnlockFor && this.hasShopFullUnlockFor(category, id, now));
+      cost = this.getShopCost(category, id, now);
+    }
     if (this.parts < cost) { return { ok: false, reason: "parts", cost: cost }; }
     this.parts -= cost;
     if (category === "skins") {
@@ -60,9 +72,11 @@
       this.shopData.equippedSkin = id;
     }
     else { this.shopData[category][id] = level + 1; }
+    if (useCard) { this.consumePurchaseCard(now); }
+    else if (freeByUnlock) { this.markShopFullUnlockUsed(category, id, now); }
     this.saveParts();
     this.saveShopData();
-    return { ok: true, cost: cost };
+    return { ok: true, cost: cost, free: freeByUnlock, usedCard: useCard };
   };
 
   Game.prototype.purchaseShopItemMax = function (category, id) {
@@ -161,6 +175,11 @@
       this.runShop[item.id] = this.shopData.items[item.id] || 0;
       this.shopData.items[item.id] = 0;
     }, this);
+    // A3 次日单次对局狂暴：榜单日次日的首场单机对局（不含联机）开局消费，整局有效；
+    // 与已有 runShop.frenzy 不叠加（取最大值 1 层）。
+    if (this.selectedMode !== "online" && this.consumeFrenzyPerk && this.consumeFrenzyPerk()) {
+      this.runShop.frenzy = Math.max(this.runShop.frenzy || 0, 1);
+    }
     this.shopHealingTimer = 10;
     this.saveShopData();
   };

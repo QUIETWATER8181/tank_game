@@ -42,8 +42,9 @@ var game = createGame();
 assert.strictEqual(game.player.name, "", "单人模式玩家坦克上方不应显示 XPZ 名字");
 
 assert.strictEqual(game.redeemGiftCode("quietwater").ok, true);
-assert.strictEqual(game.redeemGiftCode(" QUIETWATER ").amount, 10000);
-assert.strictEqual(game.parts, 20000);
+assert.strictEqual(game.redeemGiftCode("quietwater").reason, "used", "兑换码每个存档只能兑一次");
+assert.strictEqual(game.redeemGiftCode(" QUIETWATER ").reason, "used");
+assert.strictEqual(game.parts, 1000, "兑换码 2026-12-22 定稿：一次性 1000 零件");
 assert.strictEqual(game.redeemGiftCode("wrong-code").reason, "invalid");
 
 assert.strictEqual(game.getPartsReward("normal", 500, false), 0);

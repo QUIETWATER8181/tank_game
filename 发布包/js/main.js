@@ -362,9 +362,22 @@ window.__steel2dBoot = function () {
     return shopCategory === "shop" ? shopSubCategory : shopCategory;
   }
 
+  function dailyPerksMarkup() {
+    if (!game.getDailyPerkStatus) { return ""; }
+    var status = game.getDailyPerkStatus();
+    var parts = [];
+    if (status.fullUnlock) {
+      parts.push("今日全解锁 · 每件商品可免费购买 1 次（已用 " + Object.keys(status.fullUnlockUsed || {}).length + " 件）");
+    }
+    if (status.purchaseCards > 0) { parts.push("临时商品购买卡 ×" + status.purchaseCards + " · 今日有效"); }
+    if (status.frenzyNextBattle) { parts.push("下场狂暴 · 今日首场单机对局生效（攻击 +15% · 移速 +5%）"); }
+    if (!parts.length) { return ""; }
+    return '<div class="economy-line economy-perk-line" id="dailyPerkStatus"><strong>今日效果</strong><span>' + parts.join(" · ") + '</span></div>';
+  }
+
   function economyClaimsMarkup(summary) {
     var idleMinutes = Math.floor(summary.idle.progressMs / 60000);
-    return '<div class="economy-summary-head"><strong>零件补给</strong><span>挂机与战斗时长奖励</span></div>' +
+    return '<div class="economy-summary-head"><strong>零件补给</strong><span>挂机与战斗时长奖励</span></div>' + dailyPerksMarkup() +
       '<div class="economy-line"><strong>挂机</strong><span>' + idleMinutes + " / " + (summary.idle.maxHours * 60) + " 分钟 · 可领 " + summary.idle.parts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-idle" ' + (summary.idle.parts <= 0 ? "disabled" : "") + '>领取挂机</button></div>' +
       '<div class="economy-line"><strong>今日战斗</strong><span>' + summary.daily.countedMinutes + " / " + summary.daily.maxMinutes + " 分钟 · 可领 " + summary.daily.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-daily" ' + (summary.daily.claimableParts <= 0 ? "disabled" : "") + '>领取今日</button></div>' +
       '<div class="economy-line"><strong>累计战斗</strong><span>' + summary.lifetime.hours + " 小时 · 可领 " + summary.lifetime.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-lifetime" ' + (summary.lifetime.claimableParts <= 0 ? "disabled" : "") + '>领取累计</button></div>';
@@ -426,7 +439,7 @@ window.__steel2dBoot = function () {
       shopItems.innerHTML = game.getRefitItems().map(function (item) {
         var action = item.cost === null ? "已满级" : (item.level === 0 ? "解锁 " + item.cost + " 零件" : "升级 " + item.cost + " 零件");
         var statusText = item.kind === "fieldSkill" ? (item.level === 0 ? "未解锁 · 0 / " + item.maxLevel : "已解锁 · Lv." + item.level + " / " + item.maxLevel) : "Lv." + item.level + " / " + item.maxLevel;
-        return '<article class="shop-item refit-item"><span class="shop-item-glyph">⚙</span><div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + statusText + '</span><small>坦克改装 · 数值暂定</small></div><button class="shop-buy-button" type="button" data-refit-id="' + item.id + '" aria-label="改装 ' + item.label + '" ' + (item.cost === null ? "disabled" : "") + '>' + action + '</button></article>';
+        return '<article class="shop-item refit-item"><span class="shop-item-glyph">⚙</span><div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + statusText + '</span><small>坦克改装 · 2026-12-22 定稿</small></div><button class="shop-buy-button" type="button" data-refit-id="' + item.id + '" aria-label="改装 ' + item.label + '" ' + (item.cost === null ? "disabled" : "") + '>' + action + '</button></article>';
       }).join("");
       return;
     }
@@ -438,25 +451,31 @@ window.__steel2dBoot = function () {
       var picker = '<label class="skin-character-picker"><span>坦克角色</span><select id="skinCharacterSelect">' + characters.map(function (character) {
         return '<option value="' + character.id + '" ' + (character.id === characterId ? "selected" : "") + '>' + character.label + '</option>';
       }).join("") + '</select><small>' + ((game.getCharacter(characterId) || {}).description || "") + '</small></label>';
+      var cardsLeft = game.getDailyPerkStatus ? game.getDailyPerkStatus().purchaseCards : 0;
       shopItems.innerHTML = picker + skinItems.map(function (item) {
         var owned = Boolean(game.shopData.skins[item.id]);
         var equipped = game.shopData.equippedSkin === item.id && game.shopData.equippedCharacter === characterId;
-        var action = equipped ? "已装备" : (owned ? "装备" : (item.price + " 零件"));
+        var freeNow = !owned && game.hasShopFullUnlockFor && game.hasShopFullUnlockFor("skins", item.id);
+        var action = equipped ? "已装备" : (owned ? "装备" : (freeNow ? "今日免费" : (item.price + " 零件")));
         var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
-        return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (owned ? "已解锁" : "未解锁") + '</span><small>角色皮肤 · 纯数值加成待定（当前 0）</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" aria-label="皮肤 ' + item.label + '" ' + (equipped ? "disabled" : "") + '>' + action + '</button></article>';
+        var cardButton = (!owned && !freeNow && cardsLeft > 0) ? '<button class="shop-buy-button shop-card-button" type="button" data-shop-card-id="' + item.id + '" aria-label="用卡购买 ' + item.label + '">用卡免费</button>' : '';
+        return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (owned ? "已解锁" : "未解锁") + '</span><small>角色皮肤 · 纯数值加成待定（当前 0）</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" aria-label="皮肤 ' + item.label + '" ' + (equipped ? "disabled" : "") + '>' + action + '</button>' + cardButton + '</article>';
       }).join("");
       return;
     }
+    var cardsLeft = game.getDailyPerkStatus ? game.getDailyPerkStatus().purchaseCards : 0;
     var items = Config.shop[itemCategory] || [];
     shopItems.innerHTML = items.map(function (item) {
       var level = game.getShopLevel(itemCategory, item.id);
       var capped = level >= item.maxLevel;
       var available = ["boosts", "items"].indexOf(itemCategory) === -1 || game.isShopItemAvailable(itemCategory, item.id);
-      var action = !available ? "切换模式" : (capped ? "已满级" : (game.getShopCost(itemCategory, item.id) + " 零件"));
+      var freeNow = !capped && available && game.hasShopFullUnlockFor && game.hasShopFullUnlockFor(itemCategory, item.id);
+      var action = !available ? "切换模式" : (capped ? "已满级" : (freeNow ? "今日免费" : (game.getShopCost(itemCategory, item.id) + " 零件")));
       var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
       var modeText = item.allowedModes ? "适用：" + item.allowedModes.map(function (modeId) { return Config.modes[modeId].label.replace("模式", ""); }).join(" / ") : "适用：所有模式";
       var disabled = !available || capped;
-      return '<article class="shop-item">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (level ? "持有 " + level + " / " + item.maxLevel : "未购买") + '</span><small>' + modeText + '</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" title="普通点击购买 1 次；按住 Shift 点击可尽可能多购买" aria-label="购买 ' + item.label + '" ' + (disabled ? "disabled" : "") + '>' + action + '</button></article>';
+      var cardButton = (!capped && available && !freeNow && cardsLeft > 0) ? '<button class="shop-buy-button shop-card-button" type="button" data-shop-card-id="' + item.id + '" aria-label="用卡购买 ' + item.label + '">用卡免费</button>' : '';
+      return '<article class="shop-item">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (level ? "持有 " + level + " / " + item.maxLevel : "未购买") + '</span><small>' + modeText + '</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" title="普通点击购买 1 次；按住 Shift 点击可尽可能多购买" aria-label="购买 ' + item.label + '" ' + (disabled ? "disabled" : "") + '>' + action + '</button>' + cardButton + '</article>';
     }).join("");
   }
 
@@ -1337,6 +1356,17 @@ window.__steel2dBoot = function () {
       syncInterface();
       return;
     }
+    var cardButton = event.target.closest("[data-shop-card-id]");
+    if (cardButton) {
+      var cardCategory = shopItemCategory();
+      var cardItem = game.getShopItem(cardCategory, cardButton.dataset.shopCardId);
+      var cardResult = game.purchaseShopItem(cardCategory, cardButton.dataset.shopCardId, { useCard: true });
+      shopStatus.textContent = cardResult.ok ? "已用购买卡免费获得 " + (cardItem ? cardItem.label : "商品") :
+        (cardResult.reason === "no-card" ? "今日没有可用的购买卡" : "无法用卡购买该商品");
+      renderShop();
+      syncInterface();
+      return;
+    }
     var button = event.target.closest("[data-shop-id]");
     var item;
     var result;
@@ -1354,7 +1384,7 @@ window.__steel2dBoot = function () {
         bulk = true;
       }
       if (!bulk) {
-        shopStatus.textContent = result.ok ? "已获得 " + item.label : (result.reason === "parts" ? "零件不足，还需要 " + ((result.nextCost !== undefined ? result.nextCost : result.cost) - game.parts) + " 零件" : (result.reason === "exclusive" ? "炸弹、迫击炮、红色子弹只能三选一" : (result.reason === "mode" ? "当前模式不可使用该商品" : "该商品已达到上限")));
+        shopStatus.textContent = result.ok ? "已获得 " + item.label + (result.free ? "（今日全解锁免费）" : "") : (result.reason === "parts" ? "零件不足，还需要 " + ((result.nextCost !== undefined ? result.nextCost : result.cost) - game.parts) + " 零件" : (result.reason === "exclusive" ? "炸弹、迫击炮、红色子弹只能三选一" : (result.reason === "mode" ? "当前模式不可使用该商品" : "该商品已达到上限")));
       }
     }
     renderShop();
@@ -1774,7 +1804,7 @@ window.__steel2dBoot = function () {
       giftStatus.textContent = "兑换成功，获得 " + result.amount + " 零件";
       giftCodeInput.value = "";
     } else {
-      giftStatus.textContent = "兑换码无效";
+      giftStatus.textContent = result.reason === "used" ? "该兑换码已使用过" : "兑换码无效";
       giftCodeInput.select();
     }
     syncInterface();

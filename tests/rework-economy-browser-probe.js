@@ -131,6 +131,41 @@
   await waitFor(() => game.parts === 8014 && /已领取 100 零件/.test(text('shopStatus')), 2500, '领取榜单奖励100零件');
   assert(game.leaderboardMock.perks.shopFullUnlockDate === today, 'mock 记录次日全解锁效果字段');
 
+  // 2026-12-22 定稿：奖励消费在真实界面里接上（全解锁每件免费一次 / 购买卡 / 狂暴状态条）。
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('shopButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && /今日全解锁/.test(text('economySummary')), 3000, '商店显示今日全解锁状态条');
+  document.querySelector('#shopSubTabs [data-shop-subcategory="upgrades"]').click();
+  await waitFor(() => document.querySelector('#shopItems .shop-item .shop-buy-button') && /今日免费/.test(document.querySelector('#shopItems .shop-item .shop-buy-button').textContent), 2500, '全解锁当天按钮显示今日免费');
+  const partsBeforeFree = game.parts;
+  document.querySelector('#shopItems .shop-item .shop-buy-button').click();
+  await waitFor(() => game.parts === partsBeforeFree && game.getShopLevel('upgrades', 'health') === 1, 2500, '全解锁免费购买一次');
+  assert(/今日全解锁免费/.test(text('shopStatus')), '提示今日全解锁免费');
+  assert(!/今日免费/.test(document.querySelector('#shopItems .shop-item .shop-buy-button').textContent), '同一商品免费一次后恢复原价');
+
+  game.leaderboardMock.perks = { purchaseCards: { date: today, remaining: 1 } };
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('shopButton').click();
+  await waitFor(() => /临时商品购买卡 ×1/.test(text('economySummary')), 2500, '显示购买卡状态条');
+  await waitFor(() => document.querySelector('#shopItems .shop-card-button'), 2500, '显示用卡免费按钮');
+  const partsBeforeCard = game.parts;
+  document.querySelector('#shopItems .shop-card-button').click();
+  await waitFor(() => game.getDailyPerkStatus().purchaseCards === 0 && game.parts === partsBeforeCard, 2500, '用卡免费购买');
+  assert(/已用购买卡免费获得/.test(text('shopStatus')), '用卡提示');
+
+  game.leaderboardMock.perks = { frenzyNextBattleDate: today };
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('shopButton').click();
+  await waitFor(() => /下场狂暴/.test(text('economySummary')), 2500, '显示下场狂暴状态条');
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  game.start();
+  assert(game.runShop.frenzy === 1, '次日狂暴在首场对局开局消费');
+  assert(game.leaderboardMock.perks.frenzyNextBattleDate === '', '次日狂暴字段已清空');
+
   return {
     passed: true,
     entryButtons: entryLabels,

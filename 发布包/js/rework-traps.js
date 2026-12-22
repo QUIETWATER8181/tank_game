@@ -1,6 +1,6 @@
 // 《无尽重装》M2：环境机关/陷阱、能量罐实体、无人机站点、环境变体占位。
 // 加载顺序：必须在 game.js / boss.js / field-skills.js 之后，main.js 之前。
-// 所有机关具体数值来自 rework-config.js 的 traps / energyCans；未确认项统一标 provisional。
+// 所有机关具体数值来自 rework-config.js 的 traps / energyCans（2026-12-22 定稿）。
 (function () {
   "use strict";
 
@@ -143,8 +143,7 @@
       cycleTimer: rng() * (definition.cycle || 1),
       disabledTimer: 0,
       frozen: false,
-      hitFlash: 0,
-      provisional: Boolean(definition.provisional)
+      hitFlash: 0
     };
     var angle;
     if (definition.destructible) {

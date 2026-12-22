@@ -310,4 +310,87 @@ var reloaded = createGame("endless", null, true);
 assert.ok(reloaded.getLeaderboardMe(baseNow).dayKey, "mock 排行榜跨实例保存");
 assert.strictEqual(typeof reloaded.getEconomySummary(baseNow).idle.parts, "number");
 
+// ---------------------------------------------------------------- 2026-12-22 用户拍板定稿：每日奖励消费（A0–A3）
+var perkNow = Date.UTC(2026, 11, 22, 4, 0, 0); // 北京时间 2026-12-22 12:00
+var perkDay = Economy.beijingDateKey(perkNow);
+var perkNext = perkNow + 86400000;
+
+// A1 商店暂时全解锁：榜单日次日、四类商店商品每件免费购买 1 次；不含改装；跨日失效。
+var fullGame = createGame("endless");
+fullGame.parts = 0;
+fullGame.leaderboardMock.perks = { shopFullUnlockDate: perkDay };
+assert.strictEqual(fullGame.getDailyPerkStatus(perkNow).fullUnlock, true);
+withNow(perkNow, function () {
+  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 0, "全解锁当天第一件免费");
+  var freeBuy = fullGame.purchaseShopItem("upgrades", "health");
+  assert.strictEqual(freeBuy.ok, true);
+  assert.strictEqual(freeBuy.free, true);
+  assert.strictEqual(freeBuy.cost, 0);
+  assert.strictEqual(fullGame.parts, 0, "免费不扣零件");
+  assert.strictEqual(fullGame.getShopLevel("upgrades", "health"), 1);
+  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 125, "同一件商品免费一次后恢复原价");
+  assert.strictEqual(fullGame.purchaseShopItem("upgrades", "health").reason, "parts", "已用过的商品不再免费");
+  assert.strictEqual(fullGame.getShopCost("upgrades", "attack"), 0, "其他商品仍然免费");
+  assert.strictEqual(fullGame.purchaseShopItem("items", "mortar").free, true, "消耗品也适用");
+  assert.strictEqual(fullGame.getShopLevel("items", "mortar"), 1);
+  assert.strictEqual(fullGame.purchaseShopItem("skins", "red").free, true, "皮肤也适用");
+  assert.strictEqual(fullGame.shopData.skins.red, true);
+  assert.strictEqual(fullGame.getRefitItem("fieldSkill:mechanicalAscension").cost, 1200, "改装不免费");
+  assert.strictEqual(Object.keys(fullGame.getDailyPerkStatus(perkNow).fullUnlockUsed).length, 3);
+});
+withNow(perkNext, function () {
+  assert.strictEqual(fullGame.getShopCost("upgrades", "attack"), 300, "全解锁次日失效");
+  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 125);
+});
+
+// A2 临时商品购买卡：当天任意商品免费一次、可叠用同一商品、跨日清零。
+var cardGame = createGame("endless");
+cardGame.parts = 0;
+cardGame.leaderboardMock.perks = { purchaseCards: { date: perkDay, remaining: 2 } };
+assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 2);
+withNow(perkNow, function () {
+  assert.strictEqual(cardGame.purchaseShopItem("items", "bomb").reason, "parts", "有卡也不会自动扣卡");
+  var cardBuy1 = cardGame.purchaseShopItem("items", "bomb", { useCard: true });
+  assert.strictEqual(cardBuy1.ok, true);
+  assert.strictEqual(cardBuy1.usedCard, true);
+  assert.strictEqual(cardBuy1.cost, 0);
+  assert.strictEqual(cardGame.getShopLevel("items", "bomb"), 1);
+  assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 1);
+  var cardBuy2 = cardGame.purchaseShopItem("items", "bomb", { useCard: true });
+  assert.strictEqual(cardBuy2.ok, true);
+  assert.strictEqual(cardGame.getShopLevel("items", "bomb"), 2, "购买卡可叠用同一商品");
+  assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 0);
+  assert.strictEqual(cardGame.purchaseShopItem("items", "bomb", { useCard: true }).reason, "no-card");
+});
+withNow(perkNext, function () {
+  assert.strictEqual(cardGame.getDailyPerkStatus(perkNext).purchaseCards, 0, "购买卡跨日失效");
+});
+
+// A3 次日单次对局狂暴：任意单机模式首局整局生效，与已有狂暴不叠加，联机不消费。
+var frenzyGame = createGame("normal");
+var baseNormalDamage = frenzyGame.player.bulletDamage;
+frenzyGame.leaderboardMock.perks = { frenzyNextBattleDate: perkDay };
+withNow(perkNow, function () { frenzyGame.start(); });
+assert.strictEqual(frenzyGame.runShop.frenzy, 1, "普通模式也吃次日狂暴");
+assert.strictEqual(frenzyGame.getDailyPerkStatus(perkNow).frenzyNextBattle, false, "开局即消费");
+assert.strictEqual(frenzyGame.player.bulletDamage, Math.round(baseNormalDamage * 1.15), "攻击 +15%");
+near(frenzyGame.player.moveSpeedMultiplier, 1.05, 0.000001, "普通模式移速 +5%");
+withNow(perkNow, function () { frenzyGame.start(); });
+assert.strictEqual(frenzyGame.runShop.frenzy, 0, "只生效一场");
+assert.strictEqual(frenzyGame.player.bulletDamage, baseNormalDamage);
+near(frenzyGame.player.moveSpeedMultiplier, 1, 0.000001, "第二场不再加成");
+
+var stackGame = createGame("endless");
+stackGame.shopData.boosts.frenzy = 1;
+stackGame.leaderboardMock.perks = { frenzyNextBattleDate: perkDay };
+withNow(perkNow, function () { stackGame.start(); });
+assert.strictEqual(stackGame.runShop.frenzy, 1, "与已有 runShop.frenzy 不叠加（取 1 层）");
+
+var onlineGame = createGame("normal");
+onlineGame.leaderboardMock.perks = { frenzyNextBattleDate: perkDay };
+withNow(perkNow, function () { onlineGame.setMode("online"); onlineGame.start(); });
+assert.strictEqual(onlineGame.getDailyPerkStatus(perkNow).frenzyNextBattle, true, "联机不消费次日狂暴");
+withNow(perkNow, function () { onlineGame.setMode("normal"); onlineGame.start(); });
+assert.strictEqual(onlineGame.runShop.frenzy, 1, "回到单机首局才消费");
+
 console.log("Rework economy and M3 tests: PASS");

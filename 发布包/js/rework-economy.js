@@ -217,8 +217,8 @@
         return {
           id: "fieldSkill:" + skillId, kind: "fieldSkill", skillId: skillId,
           label: skill.label, level: level, maxLevel: economy.refit.fieldSkill.maxLevel,
-          cost: cost, status: "provisional",
-          description: level === 0 ? "永久解锁；在对应环境自动生效，G 键触发。" : "已解锁；每级耗能 -2%，数值按显式暂定等级加成。"
+          cost: cost, status: "confirmed",
+          description: level === 0 ? "永久解锁；在对应环境自动生效，G 键触发。" : "已解锁；每级耗能 -2%，数值按已定稿等级加成。"
         };
       }, this);
       var idleLevel = this.economyData.refit.idleCapacity || 0;
@@ -227,7 +227,7 @@
       items.push({
         id: "idleCapacity", kind: "idle", skillId: null,
         label: "后勤扩容", level: idleLevel, maxLevel: economy.idle.maxUpgradeLevel,
-        cost: idleCost, status: "provisional",
+        cost: idleCost, status: "confirmed",
         description: "挂机上限 " + idleCapacity.maxHours + "h / " + idleCapacity.partsPerCycle + " 零件；下一级 +" + economy.idle.upgradeHoursPerLevel + "h / +" + economy.idle.upgradePartsPerLevel + " 零件。"
       });
       return items;
@@ -416,6 +416,89 @@
       var leaderboard = this.getLeaderboardMe(current);
       var pendingParts = leaderboard.pendingRewards.reduce(function (sum, reward) { return sum + (Number(reward.parts) || 0); }, 0);
       return { idle: idle, daily: daily, lifetime: lifetime, leaderboard: leaderboard, leaderboardPendingParts: pendingParts };
+    };
+
+    // ------------------------------------------------------------------ 每日奖励消费（2026-12-22 用户拍板定稿）
+    // 生效日 = 榜单日的次日（北京时间，字段由 claim 时写入）。两类缓存
+    // leaderboardRemote.perks / leaderboardMock.perks 镜像同一份字段：
+    // 读取取并集 / 最大值；消费时两边一起扣，保证 mock 与远程行为一致。
+    function dailyPerkHolders(game) {
+      var holders = [];
+      if (game.leaderboardMock && game.leaderboardMock.perks) { holders.push(game.leaderboardMock.perks); }
+      if (game.leaderboardRemote && game.leaderboardRemote.perks) { holders.push(game.leaderboardRemote.perks); }
+      return holders;
+    }
+
+    Game.prototype.getDailyPerkStatus = function (now) {
+      ensure(this);
+      var day = api.beijingDateKey(nowMs(now));
+      var holders = dailyPerkHolders(this);
+      var fullUnlock = false;
+      var used = {};
+      var cards = 0;
+      var frenzy = false;
+      holders.forEach(function (perks) {
+        if (perks.shopFullUnlockDate === day) { fullUnlock = true; }
+        if (perks.shopFullUnlockUsed && perks.shopFullUnlockUsed.date === day) {
+          Object.keys(perks.shopFullUnlockUsed.items || {}).forEach(function (key) { used[key] = true; });
+        }
+        if (perks.purchaseCards && perks.purchaseCards.date === day) {
+          cards = Math.max(cards, Math.max(0, Math.floor(Number(perks.purchaseCards.remaining) || 0)));
+        }
+        if (perks.frenzyNextBattleDate === day) { frenzy = true; }
+      });
+      return { day: day, fullUnlock: fullUnlock, fullUnlockUsed: used, purchaseCards: cards, frenzyNextBattle: frenzy };
+    };
+
+    // A1 商店暂时全解锁：当天每件商品（四个商店页签）可免费购买 1 次；不含改装 / 补给。
+    Game.prototype.hasShopFullUnlockFor = function (category, id, now) {
+      var status = this.getDailyPerkStatus(now);
+      return Boolean(status.fullUnlock && !status.fullUnlockUsed[category + ":" + id]);
+    };
+
+    Game.prototype.markShopFullUnlockUsed = function (category, id, now) {
+      var day = api.beijingDateKey(nowMs(now));
+      dailyPerkHolders(this).forEach(function (perks) {
+        if (perks.shopFullUnlockDate !== day) { return; }
+        if (!perks.shopFullUnlockUsed || perks.shopFullUnlockUsed.date !== day) {
+          perks.shopFullUnlockUsed = { date: day, items: {} };
+        }
+        perks.shopFullUnlockUsed.items[category + ":" + id] = true;
+      });
+      this.saveLeaderboardMockData();
+      if (this.saveLeaderboardRemoteData) { this.saveLeaderboardRemoteData(); }
+    };
+
+    // A2 临时商品购买卡：每张 = 当天任意商品免费购买 1 次，可叠用；跨日清零（只按 date 判断，不用清）。
+    Game.prototype.consumePurchaseCard = function (now) {
+      var day = api.beijingDateKey(nowMs(now));
+      var consumed = false;
+      dailyPerkHolders(this).forEach(function (perks) {
+        if (!perks.purchaseCards || perks.purchaseCards.date !== day) { return; }
+        var remaining = Math.floor(Number(perks.purchaseCards.remaining) || 0);
+        if (remaining <= 0) { return; }
+        perks.purchaseCards.remaining = remaining - 1;
+        consumed = true;
+      });
+      if (consumed) {
+        this.saveLeaderboardMockData();
+        if (this.saveLeaderboardRemoteData) { this.saveLeaderboardRemoteData(); }
+      }
+      return consumed;
+    };
+
+    // A3 次日单次对局狂暴：当天首场单机对局开局消费，整局有效（runShop.frenzy 由 shop.js 读取）。
+    Game.prototype.consumeFrenzyPerk = function (now) {
+      var day = api.beijingDateKey(nowMs(now));
+      var consumed = false;
+      dailyPerkHolders(this).forEach(function (perks) {
+        if (perks.frenzyNextBattleDate === day) { perks.frenzyNextBattleDate = ""; consumed = true; }
+      });
+      if (consumed) {
+        this.saveLeaderboardMockData();
+        if (this.saveLeaderboardRemoteData) { this.saveLeaderboardRemoteData(); }
+      }
+      return consumed;
     };
 
     var originalUpdate = Game.prototype.update;

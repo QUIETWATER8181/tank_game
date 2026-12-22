@@ -598,6 +598,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     var speedLevel = (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(5, this.endlessPermanent.speed || 0) : 0;
     this.player.moveSpeedMultiplier = speedLevel ? Math.round((1.4 + (speedLevel - 1) * 0.05) * 100) / 100 : 1;
     if (["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1) { this.player.moveSpeedMultiplier += this.shopData.upgrades.speed / 100 + (this.runShop.frenzy ? 0.05 : 0); }
+    // A3 次日单次对局狂暴：任意单机模式（普通 / 挑战也吃满攻速 + 移速），联机不生效。
+    else if (this.selectedMode !== "online" && this.runShop.frenzy) { this.player.moveSpeedMultiplier += 0.05; }
     if ((this.selectedMode === "endless" || this.selectedMode === "blast") && this.runShop.mudTruck) {
       this.player.moveSpeedMultiplier *= 1.1;
       this.player.visualScale = 1.1;

@@ -12,9 +12,22 @@
   Game.prototype.redeemGiftCode = function (code) {
     var normalized = String(code || "").trim().toUpperCase();
     if (normalized !== "QUIETWATER") { return { ok: false, reason: "invalid" }; }
-    this.parts += 10000;
+    // 2026-12-22 定稿：每个存档只能兑换一次，金额 1000 零件（新经济下 10000 太大且原本可无限重复兑）。
+    var key = "xpz-tank-gift-codes";
+    var redeemed = this.redeemedGiftCodes || {};
+    try {
+      var stored = JSON.parse(window.localStorage.getItem(key) || "null");
+      if (stored && typeof stored === "object") {
+        Object.keys(stored).forEach(function (id) { if (stored[id] === true) { redeemed[id] = true; } });
+      }
+    } catch (error) { /* 坏值忽略 */ }
+    this.redeemedGiftCodes = redeemed;
+    if (redeemed[normalized]) { return { ok: false, reason: "used" }; }
+    redeemed[normalized] = true;
+    try { window.localStorage.setItem(key, JSON.stringify(redeemed)); } catch (error) { /* 存储不可用也允许本次兑换 */ }
+    this.parts += 1000;
     this.saveParts();
-    return { ok: true, amount: 10000 };
+    return { ok: true, amount: 1000 };
   };
 
   Game.prototype.getEffectiveContract = function () {
@@ -144,6 +157,9 @@
     if (this.selectedMode === "challenge") {
       this.challengeStagesCleared = Math.max(this.challengeStagesCleared || 0, this.challengeLevel);
       this.lastCompletedLevel = this.challengeLevel;
+      // 2026-12-22 定稿：每过一关立即入账（+10 / +50 / +240），之后失败不收回。
+      // settleParts 只补发「总奖励 − 已发」的差额，重复调用不会重复发放。
+      this.settleParts(true);
       if (this.challengeLevel < this.maxChallengeLevel) {
         this.setState(Config.states.LEVEL_CLEAR);
         TankGame.Audio.play("levelClear");

@@ -48,8 +48,8 @@
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
     "js/config.js": "f30cc04a",
-    "js/rework-config.js": "f692884a",
-    "js/rework-rules.js": "f06d9e60",
+    "js/rework-config.js": "6bcaafc7",
+    "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
@@ -61,16 +61,16 @@
     "js/battlefield.js": "deb574ad",
     "js/ai.js": "43126e02",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "9c8d0f3b",
-    "js/shop.js": "870efb04",
-    "js/result.js": "73dd1668",
+    "js/game.js": "bd81a0a9",
+    "js/shop.js": "a482e543",
+    "js/result.js": "060f9a10",
     "js/boss.js": "6aa181fd",
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
-    "js/rework-traps.js": "65eb18c9",
-    "js/rework-economy.js": "b8ac8696",
+    "js/rework-traps.js": "490c9599",
+    "js/rework-economy.js": "90b9048e",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "c774f501"
+    "js/main.js": "43e843d9"
   };
   // @generated-end
 
