@@ -1,0 +1,1646 @@
+{
+  "generatedAt": "2026-12-22",
+  "sourceCommit": "3627ada",
+  "sources": [
+    "js/config.js",
+    "js/rework-config.js"
+  ],
+  "shop": {
+    "categories": [
+      {
+        "id": "upgrades",
+        "label": "强化"
+      },
+      {
+        "id": "boosts",
+        "label": "增益"
+      },
+      {
+        "id": "items",
+        "label": "道具"
+      },
+      {
+        "id": "skins",
+        "label": "皮肤"
+      }
+    ],
+    "upgrades": [
+      {
+        "id": "health",
+        "label": "基础血量",
+        "description": "无尽模式和勇者行动中，基础血量 +25。",
+        "baseCost": 100,
+        "costStep": 25,
+        "maxLevel": 9999,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "+25 生命"
+      },
+      {
+        "id": "attack",
+        "label": "基础攻击力",
+        "description": "无尽模式和勇者行动中，基础攻击力 +1。",
+        "baseCost": 300,
+        "costStep": 10,
+        "maxLevel": 9999,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "+1 攻击"
+      },
+      {
+        "id": "speed",
+        "label": "基础移速",
+        "description": "无尽模式和勇者行动中，基础移速 +1%，最高 20%。",
+        "baseCost": 1000,
+        "costStep": 1000,
+        "maxLevel": 20,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "+1% 移速"
+      }
+    ],
+    "boosts": [
+      {
+        "id": "healing",
+        "label": "治疗",
+        "description": "单次无尽模式或勇者行动中，每 10 秒回复 100 生命。",
+        "price": 500,
+        "maxLevel": 1,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "每 10 秒 +100 生命"
+      },
+      {
+        "id": "frenzy",
+        "label": "狂暴",
+        "description": "单次无尽模式或勇者行动中，攻击力 +15%，移速 +5%。",
+        "price": 5000,
+        "maxLevel": 1,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "攻击 +15% · 移速 +5%"
+      },
+      {
+        "id": "instantKill",
+        "label": "瞬杀",
+        "description": "每次购买使击中普通坦克或炮台时的瞬杀概率提高 0.1%，最高 100%。",
+        "price": 10086,
+        "maxLevel": 1000,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "每级 +0.1% · 最高 100%"
+      },
+      {
+        "id": "blueShield",
+        "label": "蓝盾",
+        "description": "无尽模式和勇者行动中，玩家单次承受伤害最高为生命上限的 20%。",
+        "price": 1000000,
+        "maxLevel": 1,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "单次伤害上限 · 生命上限 20%"
+      },
+      {
+        "id": "rapidBullet",
+        "label": "急速炮弹",
+        "description": "消耗品。适用于所有模式；本局玩家发射的所有类型子弹飞行速度提升至原来的 200%。",
+        "price": 4000,
+        "maxLevel": 1,
+        "effect": "本局消耗 · 子弹速度 200%"
+      }
+    ],
+    "items": [
+      {
+        "id": "mudTruck",
+        "label": "泥头车",
+        "description": "消耗品。本局开局获得前车之鉴；冲撞伤害为当前攻击力 200%，移速和体型各提升 10%，可撞毁可破坏墙壁。",
+        "price": 5000,
+        "maxLevel": 1,
+        "allowedModes": [
+          "endless"
+        ],
+        "effect": "本局消耗 · 前车之鉴"
+      },
+      {
+        "id": "bomb",
+        "label": "炸弹",
+        "description": "消耗品。本局每次购买使子弹突变为炸弹的概率提高 10%，最高 100%。",
+        "price": 2608,
+        "maxLevel": 10,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "本局消耗 · 每级 +10%"
+      },
+      {
+        "id": "mortar",
+        "label": "迫击炮",
+        "description": "消耗品。本局每次购买使子弹突变为迫击炮弹的概率提高 1%，最高 100%。",
+        "price": 2604,
+        "maxLevel": 100,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "本局消耗 · 每级 +1%"
+      },
+      {
+        "id": "redBullet",
+        "label": "红色子弹",
+        "description": "消耗品。本局发射的子弹全部变为红色子弹，攻击力翻倍。",
+        "price": 9999,
+        "maxLevel": 1,
+        "allowedModes": [
+          "endless",
+          "brave"
+        ],
+        "effect": "本局消耗 · 全部子弹攻击翻倍"
+      },
+      {
+        "id": "airSupport",
+        "label": "空中支援",
+        "description": "消耗品。所有模式本局每隔 45 秒自动获得一次随机临时增益；每次购买使本局冷却缩短 1 秒。",
+        "price": 100000,
+        "maxLevel": 30,
+        "effect": "本局消耗 · 每级 -1 秒"
+      }
+    ],
+    "skins": [
+      {
+        "id": "default",
+        "label": "原皮",
+        "description": "出厂涂装，已解锁。",
+        "price": 0,
+        "image": "assets/images/tanks/player-hull.png"
+      },
+      {
+        "id": "red",
+        "label": "红皮",
+        "description": "参考红色涂装。",
+        "price": 5000,
+        "image": "assets/images/tanks/red.webp"
+      },
+      {
+        "id": "yellow",
+        "label": "黄皮",
+        "description": "参考黄色涂装。",
+        "price": 5000,
+        "image": "assets/images/tanks/yellow.webp"
+      },
+      {
+        "id": "blue",
+        "label": "蓝皮",
+        "description": "参考蓝色涂装。",
+        "price": 5000,
+        "image": "assets/images/tanks/blue.webp"
+      },
+      {
+        "id": "green",
+        "label": "绿皮",
+        "description": "参考绿色涂装。",
+        "price": 5000,
+        "image": "assets/images/tanks/green.webp"
+      },
+      {
+        "id": "futureTech",
+        "label": "未来科技",
+        "description": "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。",
+        "price": 100000,
+        "image": "assets/images/tanks/future-tech-preview.png"
+      },
+      {
+        "id": "silverTank",
+        "label": "银色战车",
+        "description": "银白复合装甲、枪灰履带与金属十字徽记，采用独立双图层战车绘制。",
+        "price": 30000,
+        "image": "assets/images/tanks/silver-tank-preview.png"
+      },
+      {
+        "id": "lavaCore",
+        "label": "熔岩核心",
+        "description": "黑曜石装甲与炽热裂隙构成的火山战车，核心持续脉动并释放熔岩辉光。",
+        "price": 50000,
+        "image": "assets/images/tanks/lava-core-preview.png"
+      }
+    ]
+  },
+  "rework": {
+    "id": "endless-rework",
+    "version": 1,
+    "rulesDate": "2026-12-21",
+    "controls": {
+      "fieldSkillKey": "KeyG"
+    },
+    "player": {
+      "normal": {
+        "health": 100,
+        "damage": 25
+      },
+      "endless": {
+        "health": 125,
+        "damage": 30
+      }
+    },
+    "scoring": {
+      "wall": 0,
+      "energyCan": 1,
+      "normal": 3,
+      "turret": 4,
+      "elite": 8,
+      "boss": 30,
+      "drone": 0,
+      "bossClone": 0,
+      "revived": 0
+    },
+    "energy": {
+      "max": 100,
+      "autoGain": 1,
+      "autoInterval": 10,
+      "killGain": 10,
+      "hitGain": 2,
+      "energyCanGain": 20,
+      "energyCanScore": 1,
+      "hitSources": {
+        "projectiles": true,
+        "directSpecial": true,
+        "damageOverTime": false
+      }
+    },
+    "normal": {
+      "normalCount": 5,
+      "eliteCount": 1,
+      "total": 6,
+      "enemyHealth": 50,
+      "enemyDamage": 20,
+      "enemySpeed": 66,
+      "enemyTurnSpeed": 1.45,
+      "detectionRange": 720,
+      "attackRange": 510,
+      "reactionTime": 0.7,
+      "pathInterval": 1.25,
+      "fireCooldown": 1.85,
+      "aimError": 0.12,
+      "strafeChance": 0.35,
+      "preferredRange": 345,
+      "environment": null
+    },
+    "challenge": {
+      "normalCount": 6,
+      "base": {
+        "enemyHealth": 100,
+        "enemyDamage": 25,
+        "enemySpeed": 102,
+        "enemyTurnSpeed": 2.3,
+        "detectionRange": 1120,
+        "attackRange": 700,
+        "reactionTime": 0.18,
+        "pathInterval": 0.38,
+        "fireCooldown": 1.05,
+        "aimError": 0.035,
+        "strafeChance": 0.62
+      },
+      "levels": [
+        {
+          "level": 1,
+          "normalCount": 6,
+          "eliteCount": 1,
+          "bossCount": 0,
+          "total": 7,
+          "speedScale": 1.02,
+          "reactionScale": 0.92,
+          "fireScale": 0.94,
+          "aimScale": 0.9,
+          "strafeChance": 0.62
+        },
+        {
+          "level": 2,
+          "normalCount": 6,
+          "eliteCount": 2,
+          "bossCount": 0,
+          "total": 8,
+          "speedScale": 1.1,
+          "reactionScale": 0.7,
+          "fireScale": 0.77,
+          "aimScale": 0.65,
+          "strafeChance": 0.86
+        },
+        {
+          "level": 3,
+          "normalCount": 6,
+          "eliteCount": 2,
+          "bossCount": 1,
+          "total": 9,
+          "speedScale": 1.3,
+          "reactionScale": 0.4,
+          "fireScale": 0.5,
+          "aimScale": 0.4,
+          "strafeChance": 0.95
+        }
+      ],
+      "stageParts": [
+        10,
+        50,
+        240
+      ]
+    },
+    "endless": {
+      "levelsPerEnvironment": 6,
+      "base": {
+        "enemySpeed": 102,
+        "enemyTurnSpeed": 2.3,
+        "detectionRange": 1120,
+        "attackRange": 700,
+        "reactionTime": 0.18,
+        "pathInterval": 0.38,
+        "fireCooldown": 1.05,
+        "aimError": 0.035,
+        "strafeChance": 0.62
+      },
+      "growth": {
+        "baseCount": 4,
+        "maxCount": 12,
+        "baseHealth": 100,
+        "healthPerLayer": 15,
+        "baseDamage": 20,
+        "damagePerLayer": 5,
+        "speedBase": 0.85,
+        "speedStep": 0.05,
+        "speedMax": 1.1,
+        "reactionBase": 1.45,
+        "reactionStep": 0.15,
+        "reactionMin": 0.7,
+        "fireBase": 1.45,
+        "fireStep": 0.136,
+        "fireMin": 0.77,
+        "aimBase": 1.6,
+        "aimStep": 0.19,
+        "aimMin": 0.65,
+        "strafeBase": 0.62,
+        "strafeStep": 0.048,
+        "strafeMax": 0.86
+      },
+      "quotas": {
+        "1": {
+          "normalElite": 0,
+          "environmentElite": 0,
+          "boss": 0
+        },
+        "2": {
+          "normalElite": 1,
+          "environmentElite": 0,
+          "boss": 0
+        },
+        "3": {
+          "normalElite": 1,
+          "environmentElite": 1,
+          "boss": 0
+        },
+        "4": {
+          "normalElite": 1,
+          "environmentElite": 1,
+          "boss": 0
+        },
+        "5": {
+          "normalElite": 1,
+          "environmentElite": 1,
+          "boss": 0
+        },
+        "6": {
+          "normalElite": 1,
+          "environmentElite": 1,
+          "boss": 1
+        }
+      }
+    },
+    "environments": [
+      {
+        "id": "futureTech",
+        "label": "未来科技",
+        "skillId": "mechanicalAscension",
+        "theme": "科幻实验室 / 电磁设施"
+      },
+      {
+        "id": "ancientRuins",
+        "label": "古老遗迹",
+        "skillId": "undyingTotem",
+        "theme": "沙漠古墓 / 石质遗迹"
+      },
+      {
+        "id": "darkTunnel",
+        "label": "阴暗地道",
+        "skillId": "trumpCard",
+        "theme": "狭窄黑暗的地下通道"
+      },
+      {
+        "id": "forbiddenLab",
+        "label": "禁区密所",
+        "skillId": "voodooBullet",
+        "theme": "地下毒药研究工厂"
+      },
+      {
+        "id": "cloudOcean",
+        "label": "云端海洋",
+        "skillId": "paradiseMade",
+        "theme": "天空云海"
+      },
+      {
+        "id": "frostOutpost",
+        "label": "寒霜前哨",
+        "skillId": "bitterWinter",
+        "theme": "冰封前哨 / 雪原"
+      }
+    ],
+    "endlessEnvironmentOrder": [
+      "futureTech",
+      "ancientRuins",
+      "darkTunnel",
+      "forbiddenLab",
+      "cloudOcean",
+      "frostOutpost"
+    ],
+    "fieldSkills": {
+      "mechanicalAscension": {
+        "id": "mechanicalAscension",
+        "label": "机械飞升",
+        "environmentId": "futureTech",
+        "cost": 60,
+        "oncePerLevel": true,
+        "healRatio": 0.2,
+        "shieldGain": 1,
+        "attackMultiplier": 1.1,
+        "moveSpeedMultiplier": 1.1,
+        "attackSpeedMultiplier": 1.2,
+        "bulletSpeedMultiplier": 1.1,
+        "obstacleDamageMultiplier": 2
+      },
+      "undyingTotem": {
+        "id": "undyingTotem",
+        "label": "不死图腾",
+        "environmentId": "ancientRuins",
+        "activeCost": 30,
+        "activeHealRatio": 0.1,
+        "activeShieldGain": 1,
+        "passiveEnergyCost": 85,
+        "passiveReviveHealthRatio": 0.5,
+        "passiveInvulnerable": 3,
+        "passiveOncePerLevel": true
+      },
+      "trumpCard": {
+        "id": "trumpCard",
+        "label": "密命王牌",
+        "environmentId": "darkTunnel",
+        "slashCost": 10,
+        "slashDamageRatio": 0.1,
+        "slashLength": 360,
+        "slashHalfWidth": 90,
+        "domainEnergyCost": 100,
+        "domainDuration": 30
+      },
+      "voodooBullet": {
+        "id": "voodooBullet",
+        "label": "巫毒子弹",
+        "environmentId": "forbiddenLab",
+        "activateCost": 25,
+        "drainPerSecond": 2,
+        "poisonDuration": 3,
+        "poisonMaxStacks": 5,
+        "poisonDamagePerStackPerSecond": 0.01
+      },
+      "paradiseMade": {
+        "id": "paradiseMade",
+        "label": "天堂制造",
+        "environmentId": "cloudOcean",
+        "cost": 70,
+        "duration": 20,
+        "teleportCooldown": 2,
+        "safeRadiusMin": 90,
+        "safeRadiusMax": 240
+      },
+      "bitterWinter": {
+        "id": "bitterWinter",
+        "label": "凛冽寒冬",
+        "environmentId": "frostOutpost",
+        "cost": 50,
+        "buildDuration": 3,
+        "holdDuration": 2,
+        "thawDuration": 10,
+        "totalDuration": 15,
+        "bossDurationScale": 0.5
+      }
+    },
+    "fixedTurret": {
+      "health": 200,
+      "healthGrowth": 0,
+      "projectileSpeedMultiplier": 0.8,
+      "projectileSpeed": 608,
+      "attackRangeMultiplier": 2,
+      "fireCooldownMultiplier": 0.85,
+      "weaponBreakpoints": {
+        "bullet": 0.1,
+        "bomb": 0.6
+      },
+      "bombRadius": 120,
+      "mortarRadius": 120,
+      "mortarWarningRadius": 50,
+      "mortarWarningDuration": 0.7,
+      "autoSpawn": false,
+      "occupiesNormalSlot": true
+    },
+    "eliteTank": {
+      "scale": 1.1,
+      "collisionRadius": 23,
+      "healthMultiplier": 2.5,
+      "damageMultiplier": 1,
+      "burstInterval": 8,
+      "burstBulletCount": 16,
+      "burstDamageMultiplier": 0.25,
+      "burstSpeedMultiplier": 0.8,
+      "maxActiveBurstBullets": 32,
+      "switchThreshold": 0.6,
+      "switchDelay": 2,
+      "switchChanceEach": 0.5,
+      "bomb": {
+        "speed": 440,
+        "explosionRadius": 90,
+        "damageMultiplier": 1.25
+      },
+      "mortar": {
+        "warningRadius": 90,
+        "explosionRadius": 100,
+        "damageMultiplier": 1.25,
+        "projectileSpeed": 440,
+        "warningDuration": 0.7
+      },
+      "bounceBurst": {
+        "interval": 30,
+        "splitCount": 8,
+        "perEliteMax": {
+          "large": 1,
+          "medium": 16,
+          "small": 64
+        },
+        "globalBudget": {
+          "large": 9,
+          "medium": 32,
+          "small": 96
+        },
+        "large": {
+          "radius": 26,
+          "speed": 260,
+          "damageMultiplier": 2.5,
+          "lifetime": 6,
+          "wallBounces": 0,
+          "splitsInto": "medium"
+        },
+        "medium": {
+          "radius": 14,
+          "speed": 300,
+          "damageMultiplier": 1.5,
+          "lifetime": 5,
+          "wallBounces": 0,
+          "splitsInto": "small"
+        },
+        "small": {
+          "radius": 7,
+          "speed": 340,
+          "damageMultiplier": 0.5,
+          "lifetime": 4,
+          "wallBounces": 1,
+          "splitsInto": null
+        }
+      }
+    },
+    "bossTank": {
+      "scale": 1.35,
+      "collisionRadius": 31.05,
+      "healthMultiplier": 8,
+      "damageMultiplier": 1.75,
+      "initialShieldCharges": 2,
+      "controlResistance": 0.5,
+      "phaseTwoThreshold": 0.66,
+      "phaseThreeThreshold": 0.33,
+      "phaseTwoShieldGain": 1,
+      "overloadCooldownMultiplier": 0.75,
+      "overloadMoveSpeedMultiplier": 1.15,
+      "overloadBulletSpeedMultiplier": 1.1,
+      "moveSpeedMultiplier": 0.85,
+      "mainGun": {
+        "cooldownMultiplier": 1.2,
+        "bulletCount": 3,
+        "halfSpreadRadians": 0.20943951023931953,
+        "damageMultiplier": 0.5,
+        "speed": 760
+      },
+      "skillCount": 3,
+      "skillDecisionDelay": 2,
+      "skillPool": [
+        "volley",
+        "bombard",
+        "charge",
+        "laser",
+        "emergencyShield"
+      ],
+      "skills": {
+        "volley": {
+          "id": "volley",
+          "label": "震荡齐射",
+          "cooldown": 12,
+          "warning": 1.2,
+          "waves": 3,
+          "bulletsPerWave": 7,
+          "halfSpreadRadians": 0.6108652381980153,
+          "damageMultiplier": 0.35,
+          "speed": 608,
+          "waveInterval": 0.35
+        },
+        "bombard": {
+          "id": "bombard",
+          "label": "锁定轰炸",
+          "cooldown": 16,
+          "warning": 1.2,
+          "markRadius": 90,
+          "barrageWindow": 1.5,
+          "shellCount": 3,
+          "scatterRadius": 120,
+          "explosionRadius": 80,
+          "damageMultiplier": 1.25,
+          "projectileSpeed": 608
+        },
+        "charge": {
+          "id": "charge",
+          "label": "重装冲撞",
+          "cooldown": 12,
+          "warning": 1,
+          "speedMultiplier": 3,
+          "distance": 380,
+          "damageMultiplier": 1.5,
+          "knockbackDistance": 90,
+          "recovery": 1
+        },
+        "laser": {
+          "id": "laser",
+          "label": "轨道激光",
+          "cooldown": 20,
+          "warning": 1.5,
+          "length": 900,
+          "width": 24,
+          "duration": 0.7,
+          "damageMultiplier": 1.8
+        },
+        "emergencyShield": {
+          "id": "emergencyShield",
+          "label": "应急护盾",
+          "cooldown": 24,
+          "warning": 1,
+          "shieldGain": 1
+        }
+      }
+    },
+    "energyCans": {
+      "countPerLevel": 2,
+      "maxActive": 2,
+      "respawnInterval": 18,
+      "health": 40,
+      "size": 44,
+      "score": 1,
+      "energyGain": 20,
+      "avoidPlayerRadius": 360,
+      "avoidEnemyRadius": 180,
+      "avoidAnchorRadius": 240,
+      "minSpacing": 140,
+      "maxSpawnAttempts": 160
+    },
+    "trapPlacement": {
+      "avoidAnchorRadius": 230,
+      "avoidBossArenaRadius": 260,
+      "minSpacing": 92,
+      "maxAttempts": 240
+    },
+    "traps": {
+      "electromagneticField": {
+        "id": "electromagneticField",
+        "label": "电磁场",
+        "environmentId": "futureTech",
+        "destructible": false,
+        "radius": 110,
+        "cycle": 5,
+        "warning": 1,
+        "active": 1.2,
+        "tickInterval": 0.25,
+        "damagePerTick": 2,
+        "electromagnetic": true,
+        "dot": true
+      },
+      "electromagneticBarrier": {
+        "id": "electromagneticBarrier",
+        "label": "电磁栏杆",
+        "environmentId": "futureTech",
+        "destructible": true,
+        "pillarHealth": 180,
+        "pillarRadius": 18,
+        "halfLength": 60,
+        "tickInterval": 0.25,
+        "damagePerTick": 2,
+        "electromagnetic": true,
+        "dot": true
+      },
+      "highVoltageCapacitor": {
+        "id": "highVoltageCapacitor",
+        "label": "高压电容箱",
+        "environmentId": "futureTech",
+        "destructible": true,
+        "health": 120,
+        "hitRadius": 24,
+        "effectRadius": 150,
+        "enemyDamage": 60,
+        "playerDamage": 20,
+        "enemyStun": 3,
+        "playerStun": 1.5,
+        "shortCircuit": 5,
+        "electromagnetic": true
+      },
+      "proximityMine": {
+        "id": "proximityMine",
+        "label": "感应地雷",
+        "environmentId": "futureTech",
+        "destructible": true,
+        "health": 40,
+        "hitRadius": 16,
+        "triggerRadius": 70,
+        "warning": 0.8,
+        "explosionRadius": 100,
+        "damage": 30
+      },
+      "magneticConveyor": {
+        "id": "magneticConveyor",
+        "label": "磁力传送带",
+        "environmentId": "futureTech",
+        "destructible": true,
+        "health": 80,
+        "hitRadius": 18,
+        "length": 120,
+        "width": 60,
+        "tankPushSpeed": 45,
+        "bulletPushSpeed": 120
+      },
+      "droneStation": {
+        "id": "droneStation",
+        "label": "无人机站点",
+        "environmentId": "futureTech",
+        "destructible": true,
+        "health": 120,
+        "hitRadius": 28,
+        "spawnInterval": 10,
+        "maxDrones": 3,
+        "droneHealth": 1,
+        "droneRadius": 14,
+        "droneSpeed": 100,
+        "droneFireInterval": 2,
+        "droneRange": 420,
+        "droneBulletDamage": 5,
+        "droneBulletSpeed": 400,
+        "droneOrbitRadius": 90,
+        "scoreReward": 4,
+        "energyReward": 12
+      },
+      "fallingTile": {
+        "id": "fallingTile",
+        "label": "陷落地砖",
+        "environmentId": "ancientRuins",
+        "destructible": false,
+        "radius": 30,
+        "warning": 0.6,
+        "recover": 8,
+        "damagePercent": 0.2,
+        "slowMultiplier": 0.6,
+        "slowDuration": 2
+      },
+      "poisonArrowWall": {
+        "id": "poisonArrowWall",
+        "label": "毒箭墙",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 120,
+        "hitRadius": 22,
+        "laneHalfWidth": 45,
+        "range": 650,
+        "cooldown": 2.5,
+        "arrowSpeed": 520,
+        "initialDamagePercent": 0.08,
+        "poisonDuration": 3,
+        "poisonTickPercent": 0.02
+      },
+      "stonePendulum": {
+        "id": "stonePendulum",
+        "label": "石摆锤",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 160,
+        "hitRadius": 22,
+        "armLength": 90,
+        "period": 2.4,
+        "amplitude": 1,
+        "centerAngle": 1.5707963267948966,
+        "headRadius": 24,
+        "damagePercent": 0.18,
+        "knockback": 90,
+        "hitCooldown": 0.8
+      },
+      "rollingStone": {
+        "id": "rollingStone",
+        "label": "滚石机关",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 80,
+        "hitRadius": 26,
+        "triggerRadius": 36,
+        "warning": 0.7,
+        "speed": 260,
+        "travelDistance": 360,
+        "reset": 8,
+        "damagePercent": 0.25,
+        "knockback": 100
+      },
+      "sacredBrazier": {
+        "id": "sacredBrazier",
+        "label": "圣火盆",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 80,
+        "hitRadius": 22,
+        "radius": 90,
+        "tickInterval": 0.5,
+        "damagePercent": 0.04,
+        "dot": true
+      },
+      "sacrificeAltar": {
+        "id": "sacrificeAltar",
+        "label": "献祭祭坛",
+        "environmentId": "ancientRuins",
+        "destructible": false,
+        "radius": 34,
+        "chargeTime": 0.5,
+        "healthCostPercent": 0.15,
+        "energyGain": 15
+      },
+      "resurrectionAltar": {
+        "id": "resurrectionAltar",
+        "label": "复活祭坛",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 160,
+        "hitRadius": 26,
+        "radius": 180,
+        "interval": 10,
+        "healPercent": 0.04
+      },
+      "sarcophagus": {
+        "id": "sarcophagus",
+        "label": "石棺",
+        "environmentId": "ancientRuins",
+        "destructible": true,
+        "health": 120,
+        "hitRadius": 26,
+        "radius": 180,
+        "delay": 1,
+        "reviveHealthPercent": 0.5,
+        "shieldGain": 1
+      },
+      "quicksand": {
+        "id": "quicksand",
+        "label": "流沙坑",
+        "environmentId": "ancientRuins",
+        "destructible": false,
+        "radius": 90,
+        "slowMultiplier": 0.6,
+        "pullSpeed": 70
+      },
+      "spikeTrap": {
+        "id": "spikeTrap",
+        "label": "地刺",
+        "environmentId": "darkTunnel",
+        "destructible": false,
+        "radius": 48,
+        "cycle": 4,
+        "warning": 0.5,
+        "active": 0.7,
+        "damagePercent": 0.2
+      },
+      "gasBarrel": {
+        "id": "gasBarrel",
+        "label": "瓦斯桶",
+        "environmentId": "darkTunnel",
+        "destructible": true,
+        "health": 60,
+        "hitRadius": 22,
+        "explosionRadius": 120,
+        "playerDamagePercent": 0.25,
+        "enemyDamage": 60
+      },
+      "poisonPool": {
+        "id": "poisonPool",
+        "label": "毒液池",
+        "environmentId": "forbiddenLab",
+        "destructible": false,
+        "radius": 90,
+        "tickInterval": 0.5,
+        "damagePercent": 0.02,
+        "dot": true
+      },
+      "acidDrip": {
+        "id": "acidDrip",
+        "label": "酸液滴落",
+        "environmentId": "forbiddenLab",
+        "destructible": false,
+        "radius": 45,
+        "cycle": 3.5,
+        "warning": 0.8,
+        "damagePercent": 0.15,
+        "dot": true
+      },
+      "gasVent": {
+        "id": "gasVent",
+        "label": "毒气喷口",
+        "environmentId": "forbiddenLab",
+        "destructible": false,
+        "radius": 100,
+        "cycle": 5,
+        "warning": 0.7,
+        "active": 2,
+        "tickInterval": 0.5,
+        "damagePercent": 0.02,
+        "dot": true
+      },
+      "explosiveBarrel": {
+        "id": "explosiveBarrel",
+        "label": "化学爆炸桶",
+        "environmentId": "forbiddenLab",
+        "destructible": true,
+        "health": 60,
+        "hitRadius": 22,
+        "explosionRadius": 130,
+        "playerDamagePercent": 0.25,
+        "enemyDamage": 80
+      },
+      "thunderCloud": {
+        "id": "thunderCloud",
+        "label": "雷云",
+        "environmentId": "cloudOcean",
+        "destructible": false,
+        "radius": 80,
+        "cycle": 6,
+        "warning": 1,
+        "damagePercent": 0.25,
+        "damagesEnemies": true,
+        "removedByParadise": true
+      },
+      "whirlpool": {
+        "id": "whirlpool",
+        "label": "漩涡",
+        "environmentId": "cloudOcean",
+        "destructible": false,
+        "radius": 100,
+        "pullSpeed": 55,
+        "slowMultiplier": 0.75,
+        "removedByParadise": true
+      },
+      "windZone": {
+        "id": "windZone",
+        "label": "狂风带",
+        "environmentId": "cloudOcean",
+        "destructible": false,
+        "length": 160,
+        "width": 70,
+        "tankPushSpeed": 35,
+        "bulletPushSpeed": 80
+      },
+      "icePatch": {
+        "id": "icePatch",
+        "label": "冰面",
+        "environmentId": "frostOutpost",
+        "destructible": false,
+        "radius": 90,
+        "turnSlowMultiplier": 0.4
+      },
+      "icicle": {
+        "id": "icicle",
+        "label": "落冰",
+        "environmentId": "frostOutpost",
+        "destructible": false,
+        "radius": 48,
+        "cycle": 4,
+        "warning": 0.75,
+        "damagePercent": 0.18
+      },
+      "heater": {
+        "id": "heater",
+        "label": "取暖器",
+        "environmentId": "frostOutpost",
+        "destructible": true,
+        "health": 100,
+        "hitRadius": 22,
+        "radius": 140
+      }
+    },
+    "environmentTrapPools": {
+      "futureTech": [
+        {
+          "type": "electromagneticField",
+          "count": 2
+        },
+        {
+          "type": "electromagneticBarrier",
+          "count": 1
+        },
+        {
+          "type": "highVoltageCapacitor",
+          "count": 1
+        },
+        {
+          "type": "proximityMine",
+          "count": 2
+        },
+        {
+          "type": "magneticConveyor",
+          "count": 1
+        },
+        {
+          "type": "droneStation",
+          "count": 1
+        }
+      ],
+      "ancientRuins": [
+        {
+          "type": "fallingTile",
+          "count": 3
+        },
+        {
+          "type": "poisonArrowWall",
+          "count": 1
+        },
+        {
+          "type": "stonePendulum",
+          "count": 1
+        },
+        {
+          "type": "rollingStone",
+          "count": 1
+        },
+        {
+          "type": "sacredBrazier",
+          "count": 1
+        },
+        {
+          "type": "sacrificeAltar",
+          "count": 1
+        },
+        {
+          "type": "resurrectionAltar",
+          "count": 1
+        },
+        {
+          "type": "sarcophagus",
+          "count": 1
+        },
+        {
+          "type": "quicksand",
+          "count": 1
+        }
+      ],
+      "darkTunnel": [
+        {
+          "type": "spikeTrap",
+          "count": 3
+        },
+        {
+          "type": "gasBarrel",
+          "count": 2
+        }
+      ],
+      "forbiddenLab": [
+        {
+          "type": "poisonPool",
+          "count": 2
+        },
+        {
+          "type": "acidDrip",
+          "count": 2
+        },
+        {
+          "type": "gasVent",
+          "count": 1
+        },
+        {
+          "type": "explosiveBarrel",
+          "count": 2
+        }
+      ],
+      "cloudOcean": [
+        {
+          "type": "thunderCloud",
+          "count": 2
+        },
+        {
+          "type": "whirlpool",
+          "count": 1
+        },
+        {
+          "type": "windZone",
+          "count": 1
+        }
+      ],
+      "frostOutpost": [
+        {
+          "type": "icePatch",
+          "count": 3
+        },
+        {
+          "type": "icicle",
+          "count": 2
+        },
+        {
+          "type": "heater",
+          "count": 1
+        }
+      ]
+    },
+    "environmentVariants": {
+      "futureTech": {
+        "eliteVariants": [
+          {
+            "id": "futureTech.elite.arc",
+            "label": "电磁精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "futureTech.elite.overload",
+            "label": "过载精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "futureTech.boss",
+          "label": "未来科技环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      },
+      "ancientRuins": {
+        "eliteVariants": [
+          {
+            "id": "ancientRuins.elite.venom",
+            "label": "毒祭精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "ancientRuins.elite.stone",
+            "label": "石卫精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "ancientRuins.boss",
+          "label": "古老遗迹环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      },
+      "darkTunnel": {
+        "eliteVariants": [
+          {
+            "id": "darkTunnel.elite.ambush",
+            "label": "伏击精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "darkTunnel.elite.gas",
+            "label": "瓦斯精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "darkTunnel.boss",
+          "label": "阴暗地道环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      },
+      "forbiddenLab": {
+        "eliteVariants": [
+          {
+            "id": "forbiddenLab.elite.toxin",
+            "label": "剧毒精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "forbiddenLab.elite.acid",
+            "label": "酸蚀精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "forbiddenLab.boss",
+          "label": "禁区密所环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      },
+      "cloudOcean": {
+        "eliteVariants": [
+          {
+            "id": "cloudOcean.elite.storm",
+            "label": "雷暴精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "cloudOcean.elite.gale",
+            "label": "疾风精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "cloudOcean.boss",
+          "label": "云端海洋环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      },
+      "frostOutpost": {
+        "eliteVariants": [
+          {
+            "id": "frostOutpost.elite.frost",
+            "label": "霜甲精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          },
+          {
+            "id": "frostOutpost.elite.ice",
+            "label": "冰锥精英（占位）",
+            "status": "placeholder",
+            "activeSkill": null,
+            "affix": null
+          }
+        ],
+        "boss": {
+          "id": "frostOutpost.boss",
+          "label": "寒霜前哨环境 BOSS（占位）",
+          "status": "placeholder",
+          "activeSkill": null,
+          "affixes": []
+        }
+      }
+    },
+    "economy": {
+      "storageKey": "xpz-tank-rework-economy",
+      "leaderboardStorageKey": "xpz-tank-leaderboard-mock",
+      "idle": {
+        "maxHours": 8,
+        "partsPerCycle": 24,
+        "upgradeHoursPerLevel": 2,
+        "upgradePartsPerLevel": 6,
+        "maxUpgradeLevel": 4,
+        "upgradeBaseCost": 1200,
+        "upgradeCostStep": 800,
+        "claimMode": "manual"
+      },
+      "battleTime": {
+        "timezone": "Asia/Shanghai",
+        "daily": {
+          "intervalMinutes": 10,
+          "partsPerInterval": 2,
+          "maxMinutes": 60,
+          "maxParts": 12
+        },
+        "lifetime": {
+          "tiers": [
+            {
+              "minutes": 60,
+              "parts": 5
+            },
+            {
+              "minutes": 300,
+              "parts": 10
+            },
+            {
+              "minutes": 720,
+              "parts": 15
+            },
+            {
+              "minutes": 1440,
+              "parts": 20
+            }
+          ],
+          "recurringMinutes": 720,
+          "recurringParts": 20
+        },
+        "countStates": [
+          "PLAYING"
+        ],
+        "countModes": [
+          "normal",
+          "challenge",
+          "endless",
+          "brave",
+          "blast"
+        ],
+        "claimMode": "manual"
+      },
+      "refit": {
+        "category": {
+          "id": "refit",
+          "label": "改装"
+        },
+        "fieldSkill": {
+          "maxLevel": 5,
+          "unlockCost": 1200,
+          "upgradeBaseCost": 900,
+          "upgradeCostStep": 600,
+          "costReductionPerLevel": 2,
+          "levelBonuses": {
+            "mechanicalAscension": {
+              "healRatioPerLevel": 0.02,
+              "attackMultiplierPerLevel": 0.02,
+              "moveSpeedMultiplierPerLevel": 0.02,
+              "bulletSpeedMultiplierPerLevel": 0.02,
+              "attackSpeedMultiplierPerLevel": 0.02
+            },
+            "undyingTotem": {
+              "activeHealRatioPerLevel": 0.02,
+              "passiveReviveHealthRatioPerLevel": 0.03,
+              "passiveInvulnerablePerLevel": 0.25
+            },
+            "trumpCard": {
+              "slashDamageRatioPerLevel": 0.01,
+              "domainDurationPerLevel": 2
+            },
+            "voodooBullet": {
+              "drainReductionPerLevel": 0.15
+            },
+            "paradiseMade": {
+              "durationPerLevel": 1,
+              "teleportCooldownReductionPerLevel": 0.1
+            },
+            "bitterWinter": {}
+          }
+        }
+      },
+      "leaderboard": {
+        "mode": "endless",
+        "maxScore": 100000000,
+        "submitCooldownMs": 10000,
+        "pollIntervalMs": 12000,
+        "topLimit": 20,
+        "mockBotCount": 12,
+        "nicknameMaxLength": 12,
+        "remote": {
+          "defaultEndpoint": "",
+          "endpointStorageKey": "xpz-tank-leaderboard-endpoint",
+          "storageKey": "xpz-tank-leaderboard-remote",
+          "metaName": "steel-leaderboard-endpoint",
+          "timeoutMs": 6000
+        },
+        "plaza": {
+          "entryLimit": 30,
+          "maxEntryLimit": 100,
+          "historyDays": 14,
+          "sortModes": [
+            "rank",
+            "likes",
+            "new"
+          ],
+          "commentMaxLength": 120,
+          "commentLimit": 100,
+          "commentCooldownMs": 5000,
+          "announcementMaxLength": 500,
+          "announcementLimit": 20,
+          "adminSessionStorageKey": "xpz-tank-plaza-admin-token"
+        },
+        "dailyRewards": [
+          {
+            "minRank": 1,
+            "maxRank": 1,
+            "parts": 100,
+            "effect": "shopFullUnlock",
+            "label": "商店暂时全解锁"
+          },
+          {
+            "minRank": 2,
+            "maxRank": 2,
+            "parts": 90,
+            "effect": "purchaseCards5",
+            "label": "5 张临时商品购买卡"
+          },
+          {
+            "minRank": 3,
+            "maxRank": 3,
+            "parts": 80,
+            "effect": "purchaseCards3",
+            "label": "3 张临时商品购买卡"
+          },
+          {
+            "minRank": 4,
+            "maxRank": 10,
+            "parts": 60,
+            "effect": "purchaseCards1",
+            "label": "1 张临时商品购买卡"
+          },
+          {
+            "minRank": 11,
+            "maxRank": 30,
+            "parts": 50,
+            "effect": "frenzyNextBattle",
+            "label": "次日单次对局狂暴效果"
+          },
+          {
+            "minRank": 31,
+            "maxRank": 100,
+            "parts": 30,
+            "effect": null,
+            "label": ""
+          },
+          {
+            "minRank": 101,
+            "maxRank": 500,
+            "parts": 10,
+            "effect": null,
+            "label": ""
+          },
+          {
+            "minRank": 501,
+            "maxRank": 1000,
+            "parts": 5,
+            "effect": null,
+            "label": ""
+          }
+        ]
+      }
+    },
+    "characters": [
+      {
+        "id": "standard",
+        "label": "标准型",
+        "description": "经典车体；红/黄/蓝/绿涂装属于该角色。",
+        "skins": [
+          "default",
+          "red",
+          "yellow",
+          "blue",
+          "green"
+        ]
+      },
+      {
+        "id": "prototype",
+        "label": "原型车",
+        "description": "高级车体；未来科技、银色战车、熔岩核心属于该角色。",
+        "skins": [
+          "default",
+          "futureTech",
+          "silverTank",
+          "lavaCore"
+        ]
+      }
+    ],
+    "skinBonuses": {
+      "default": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "red": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "yellow": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "blue": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "green": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "futureTech": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "silverTank": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      },
+      "lavaCore": {
+        "healthPct": 0,
+        "damagePct": 0,
+        "speedPct": 0,
+        "pending": true
+      }
+    },
+    "contracts": {
+      "stealth": {
+        "id": "stealth",
+        "label": "潜入契约",
+        "legacyName": "普通契约",
+        "deathRetainsEarnedParts": true,
+        "usesUnderlyingModeRules": true
+      },
+      "blast": {
+        "id": "blast",
+        "label": "爆破契约",
+        "scoreDivisor": 100,
+        "baseLevelParts": false,
+        "onlyExtractAfterEnvironment": true,
+        "deathLosesRunRewards": true
+      }
+    },
+    "parts": {
+      "normal": {
+        "victoryBase": 3,
+        "scoreDivisor": 10
+      },
+      "challenge": {
+        "stageRewards": [
+          10,
+          50,
+          240
+        ]
+      },
+      "brave": {
+        "firstStageReward": 5,
+        "incrementPerStage": 1
+      },
+      "endless": {
+        "stageClearReward": 1,
+        "environmentClearReward": 5,
+        "scoreDivisor": 200,
+        "doubleScoreAfterEnvironment": true
+      },
+      "blast": {
+        "scoreDivisor": 100
+      },
+      "online": {
+        "scoreDivisor": 10
+      }
+    },
+    "confirmed": {
+      "date": "2026-12-22",
+      "by": "user",
+      "decisionDoc": "docs/待定项决策清单.md"
+    }
+  }
+}
