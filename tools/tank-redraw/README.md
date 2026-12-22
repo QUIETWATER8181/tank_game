@@ -1,6 +1,7 @@
 # 坦克贴图重画 · pilot（player 原皮 · 风格 A「写实军工像素」）
 
-> 2026-12-21 · 状态：**pilot 待验收**。仅新增 `tools/tank-redraw/` 与 `docs/坦克贴图重画方案.md`，未改 `assets/images/tanks/`、`js/`、`发布包/` 任何文件。
+> 2026-12-21 · 状态：**pilot 已验收（2026-12-22 用户「通过，继续做后续」）**；**P3 三皮肤 + 四涂装 + 同源预览已出图（2026-12-22 晚）**；P2（enemy / elite / boss 新造型）与 P4（接线）**尚未做**。
+> pilot 阶段只新增 `tools/tank-redraw/` 与 `docs/坦克贴图重画方案.md`，未改 `assets/images/tanks/`、`js/`、`发布包/`；P3 也只写 `tools/tank-redraw/out/` 与 `palettes.json`，**尚未接入游戏**。
 
 ## 1. 一句话结论
 
@@ -60,7 +61,10 @@ python build_player_pilot.py               # （可选）重生成 maps/*.txt，
 2. 观感偏“干净奶白”、炮塔略蛋形/指挥塔亮圈像“眼”——这是 v1 的已知遗憾，若验收不过可只改 `maps/player-turret.txt`（或调 `palettes.json` 沙色压暗 1 阶）后重跑，无需返工整条链路。
 3. 炮口尖 x=424 vs 425.2：可在 turret 地图右侧补 1 列描边解决，影响 0.3 屏像素，暂未改。
 
-## 7. 下一步（等 pilot 验收后再动）
+## 7. 下一步（pilot 已验收，2026-12-22）
 
-- 若通过：按本套脚本复制 `enemy / elite / boss`（P2），再扩三皮肤 + 四涂装 + 8 张俯视预览（P3），最后接线 `TANK_DEFS`、去 `hue-rotate`、`config.js skins`、预加载、旧生成器改调新脚本、`sync:release`（P4，见 `docs/坦克贴图重画方案.md` §里程碑）。
-- 若需改：改 `maps/*.txt` → `python pixelize_tank.py player` → 重新出对比板即可，一轮 < 1 分钟。
+- **已完成 P3（2026-12-22 晚）**：`build_skins.py` 把 `palettes.json` 里三套高级皮肤草案（futureTech / silverTank / lavaCore）与四涂装（red / yellow / blue / green，player 沙色 6 档 ramp 换色相、履带/金属/玻璃/识别色不变）落成同底盘贴图：`out/<key>-{hull,turret,preview}.png`（512²、16 色、alpha 0/255、与 player 同几何）；`make_p3_sheet.py` 拼出 `out/p3_contact_sheet.png`。**只写 `tools/tank-redraw/`，未接入游戏。**
+  - 重跑：`python build_skins.py` → `python make_p3_sheet.py`（用自带 Python + Pillow/numpy；本机 PATH 上的 `python` 是 Store 占位符，要用绝对路径的 bundled python）。
+  - 四涂装色相：红 4°/s×1.75/v×0.88；黄 43°/1.25/0.99；蓝 214°/1.10/0.93；绿 98°/1.05/0.88。
+- **仍未做 P2**：enemy / elite / boss 新造型（需要新的 hull/turret maps + 各自尺寸/炮口目标，见方案 §4.4）；**P4 接线**（`TANK_DEFS`、去 `hue-rotate`、`config.js skins`、预加载、旧生成器改调新脚本、`sync:release`）也尚未动。
+- 若需改 pilot：改 `maps/*.txt` → `python pixelize_tank.py player` → 重新出对比板即可，一轮 < 1 分钟。
