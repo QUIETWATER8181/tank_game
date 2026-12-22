@@ -1,0 +1,66 @@
+# 坦克贴图重画 · pilot（player 原皮 · 风格 A「写实军工像素」）
+
+> 2026-12-21 · 状态：**pilot 待验收**。仅新增 `tools/tank-redraw/` 与 `docs/坦克贴图重画方案.md`，未改 `assets/images/tanks/`、`js/`、`发布包/` 任何文件。
+
+## 1. 一句话结论
+
+player 原皮按风格 A 重画完成：两图层 512×512 RGBA、128×128 美术网格（每格 4×4 画布像素）、16 色、alpha 仅 0/255、轴心 (256,256)、炮管朝 +X。同屏尺寸与旧贴图基本一致（62.4×31.2 px vs 旧 63×32 px），但轮廓干净、无白边、无抗锯齿，16 色可重着色。
+
+## 2. 目录
+
+| 路径 | 说明 |
+|---|---|
+| `out/player-hull.png` | 车体层成品 512² RGBA（bbox 136,196–376,316 = 240×120，比例 2.00） |
+| `out/player-turret.png` | 炮塔层成品 512² RGBA（bbox 188,208–424,304 = 236×96，炮口尖 x=424） |
+| `out/player-preview.png` | 512² 合成预览（真实草地底 + 落地阴影） |
+| `out/compare_player.png` | 对比板：参考→原画→成品→同屏旧/新（草地/钢墙底）→数据 |
+| `maps/player-hull.txt` / `player-turret.txt` | 美术像素索引图（ASCII，字符 0-9A-F = 色板索引，`.` 透明），**可直接手改** |
+| `palettes.json` | 16 色带名色板 + 图层原点/尺寸 + 其余敌人/皮肤色板草案 + `GRASS_CROP` |
+| `pixelize_tank.py` | 渲染/校验脚本：`python pixelize_tank.py player [--check\|--json]` |
+| `build_player_pilot.py` | pilot 索引图作者脚本（从零画出两份 maps） |
+| `make_compare.py` | 生成 `out/compare_player.png` |
+| `raw/` | AI 原画（hull/turret v1）、抠底稿、扁平滑稿（px1）等中间素材 |
+| `refs/` | 风格样张（A 样张、A 像素试作、ABC 对比板、px1 扁平稿）+ `SOURCES.md` 许可/来源清单 |
+
+## 3. 怎么重跑
+
+```powershell
+cd C:\杂七杂八的素材\钢铁征途\tools\tank-redraw
+$env:PYTHONIOENCODING="utf-8"
+python pixelize_tank.py player --check     # 校验 maps 与规格
+python pixelize_tank.py player             # 重出 out/*.png
+python make_compare.py                     # 重出对比板
+python build_player_pilot.py               # （可选）重生成 maps/*.txt，会覆盖手改
+```
+
+依赖：Python + Pillow + numpy；`pixelize_tank.py` 读 `tools/shots/game-2d.png` 的 `GRASS_CROP=(500,470,300,180)` 作 preview 背景；`make_compare.py` 还读 `assets/images/tanks/player-{hull,turret}.png`（旧贴图）与 `tools/shots/game-2d.png`。
+
+## 4. 规格校验（`pixelize_tank.py player --json` 实测）
+
+| 项 | 规格 | 实测 | 结果 |
+|---|---|---|---|
+| 画布 / 通道 | 512² RGBA，alpha 仅 0/255 | 是，alpha [0,255] | OK |
+| 调色板 | ≤16 色 | hull 16 / turret 9 / 并集 16 = 色板 16 | OK |
+| hull bbox / 比例 | 比例 1.85–2.10 | 240×120，2.00 | OK |
+| 轴心 | (256,256) = 座圈中心，炮口朝 +X | 座圈圆心落 (256,256) | OK |
+| 炮口尖端 | 256+44/(4×0.13)=425.2 | x=424（差 1.2 画布 px ≈ 0.3 屏 px） | 可接受 |
+| 旋转边距（0/90/180/270） | 不出画布 | 最小 88 px（turret 180° rhs） | OK |
+| 屏上尺寸 @scale 0.26 | 接近旧 63×32 | hull 62.4×31.2，合成宽 74.9 px | OK |
+
+## 5. 设计说明（为什么不是“把原画缩小”）
+
+- **降采样走不通（已试过，勿重试）**：对 2172×1086 原画或扁平滑稿直接面积降采样/中值/量化到 60×30，结果糊成噪点、座圈变“骷髅脸”；让生图模型直接出 60×30 像素块只会回扁平插画。
+- **最终做法**：以 A 原画 + px1 扁平稿的构图/配色为参照，按 60×30（hull）与 59×24（turret）**逐格索引绘制**像素稿（`build_player_pilot.py` → `maps/*.txt`），再由 `pixelize_tank.py` 按 4×4 块嵌入 512²、附 selout 描边（左上 `#3B2B23`，右下 `#251C19`）。
+- **保留的识别特征**：双履带带 + 拖钩、后部格栅（两块）、中央座圈、前甲板提亮、尾部红灯、青色潜望镜、蓝色识别标；炮塔楔形前倾、指挥塔 + 装填手舱盖、瞄准镜/机枪座、炮盾、加粗炮管 + 抽烟装置 + 炮口制退器、尾部储物篮。
+- **色板**（16 色，带名，见 `palettes.json`）：沙色 6 阶 `#7E6144→#F2DAB2` + 深棕 2 + 描边 1 + 炮塔金属灰 3 + 青 2 + 红 + 蓝。后续敌人/皮肤只需换色板重跑同一套 maps。
+
+## 6. 已知取舍 / 待打磨
+
+1. 60×30 美术格放不下原画的铆钉、细面板线，细节已按分辨率重画；炮管比原画略简化。
+2. 观感偏“干净奶白”、炮塔略蛋形/指挥塔亮圈像“眼”——这是 v1 的已知遗憾，若验收不过可只改 `maps/player-turret.txt`（或调 `palettes.json` 沙色压暗 1 阶）后重跑，无需返工整条链路。
+3. 炮口尖 x=424 vs 425.2：可在 turret 地图右侧补 1 列描边解决，影响 0.3 屏像素，暂未改。
+
+## 7. 下一步（等 pilot 验收后再动）
+
+- 若通过：按本套脚本复制 `enemy / elite / boss`（P2），再扩三皮肤 + 四涂装 + 8 张俯视预览（P3），最后接线 `TANK_DEFS`、去 `hue-rotate`、`config.js skins`、预加载、旧生成器改调新脚本、`sync:release`（P4，见 `docs/坦克贴图重画方案.md` §里程碑）。
+- 若需改：改 `maps/*.txt` → `python pixelize_tank.py player` → 重新出对比板即可，一轮 < 1 分钟。
