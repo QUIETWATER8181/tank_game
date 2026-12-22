@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE, LEVELS, LEVEL_ORDER, FIRST_LEVEL, refitOptions } from '../mode/index.mjs';
+import { createApplication, openRepository, createStarterBlueprint, evaluateTank, PARTS, TYPES, transitionRun, suggestPlacement, moveCandidate, snapPlacement, validateBlueprint, BALANCE, LEVELS, LEVEL_ORDER, FIRST_LEVEL, refitOptions, buildLevelMap } from '../mode/index.mjs';
 import { blueprintScene, missionScene } from './workbench-scene.mjs';
 import { loadLocalModel } from './assets.mjs';
 import { disposeObject } from './resources.mjs';
 import { createBuildInteraction } from './build-interaction.mjs';
 import { createCombat } from './combat.mjs';
+import { createAnnotations } from './annotations.mjs';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = prefix => `${prefix}-${crypto.randomUUID()}`;
@@ -46,6 +47,9 @@ export async function mountWorkbench(runtime) {
   const hud = document.querySelector('#sceneHud'), dock = document.querySelector('#buildDock');
   const cameraTools = [...document.querySelectorAll('[data-camera]')];
   let repo, app, profile, assets = [], tab = 'workshop', busy = false, disposed = false, generation = 0;
+  // A1: the paper map is a modal over the current tab. `levelMapTankId` is the tank the
+  // player clicked "选择关卡" on; null when the map was opened from the mission tab.
+  let levelMapTankId = null, levelMapVisible = false;
   let blueprint = createStarterBlueprint('infantry', uid('draft')), selected = 'weapon', dirty = true;
   let run = null, selectedTank = null, pendingFile = null, modelCategory = 'player-tank', modelFilter = '', boundModel = null;
   // 改装单：准备页渲染时算一次，点击时按 id 取（不重新算，保证「看到的就是换上的」）。
@@ -53,6 +57,8 @@ export async function mountWorkbench(runtime) {
   let playerPose = null;
   let history = [], future = [], snap = BALANCE.snapGrid, interaction = null, levelScene = null, levelSystem = null;
   let combat = null, combatHud = null;
+  // B2（2026-12-18）：车间投影标注层（红笔圈注 + 蓝笔尺寸线）。
+  let annotations = null;
   // Set once per run after a victory; the application writes the reward and the "already
   // paid" marker in one transaction, so a refresh cannot pay the same level twice.
   let reward = null, rewardClaiming = false;
@@ -69,6 +75,9 @@ export async function mountWorkbench(runtime) {
     if (subBox) subBox.textContent = sub;
   };
   const assessment = () => evaluateTank(blueprint, profile.unlockedParts);
+  // The campaign's current level is the one the save points at; null / a removed id falls
+  // back to the first registered level. Never a hard-coded level name in the view layer.
+  const campaignLevel = () => LEVELS[profile?.campaign?.currentLevelId] || LEVELS[LEVEL_ORDER[0]] || FIRST_LEVEL;
   const refresh = async () => { profile = await app.profile(); assets = await app.models.list(); };
 
   // ---------------------------------------------------------------- scenes
@@ -177,6 +186,8 @@ export async function mountWorkbench(runtime) {
       onHud: snapshot => { combatHud = snapshot; if (tab === 'mission') renderCombatHud(); }
     });
     render();
+    // A3: first battle only. `?noguide=1` skips it, the same escape hatch as the workshop guide.
+    if (!combatGuideDone() && !location.search.includes('noguide')) showCombatGuide(0);
     notify('战斗开始：移动鼠标瞄准，左键开火；W/S 驾驶、A/D 转车体，Q/E 缩放视距，V 切镜头（跟炮口 / 跟车体）。');
     return true;
   }
@@ -243,12 +254,15 @@ export async function mountWorkbench(runtime) {
       const sim = combat.state;
       return {
         active: sim.active, outcome: sim.outcome,
+        paused: combat?.paused?.() ?? false,
+        elapsed: Number(sim.elapsed.toFixed(2)),
         health: Math.round(sim.player.health), maxHealth: sim.player.maxHealth,
         parts: Object.fromEntries(['hull', 'tracks', 'turret', 'weapon'].map(section => {
           const state = sim.partState(sim.player, section);
           return [section, { health: Math.round(state?.health ?? 0), maxHealth: Math.round(state?.maxHealth ?? 0), broken: Boolean(state?.broken) }];
         })),
         position: [Number(sim.player.position.x.toFixed(2)), Number(sim.player.position.z.toFixed(2))],
+        speed: Number(sim.player.speed.toFixed(2)),
         yaw: Number(sim.player.yaw.toFixed(3)),
         turretYaw: Number(sim.player.turretYaw.toFixed(3)),
         aim: [Number(sim.playerAim.x.toFixed(2)), Number(sim.playerAim.z.toFixed(2))],
@@ -295,6 +309,25 @@ export async function mountWorkbench(runtime) {
     // Diagnostic hook: headless Chrome never grants pointer lock, so a probe can force the
     // locked camera/aim branch on. Never wired to a real input.
     window.__steel3d.forceLock = value => combat?.forceLock?.(value) ?? null;
+    // B2 read-only snapshot of the projection annotations for probes.
+    window.__steel3d.annotations = () => {
+      const overlay = document.querySelector('#annotations');
+      if (!overlay) return null;
+      const ellipse = document.querySelector('#annEllipse');
+      const rect = ellipse && ellipse.style.display !== 'none' ? ellipse.getBoundingClientRect() : null;
+      const label = document.querySelector('#annPartLabel');
+      const lengthLabel = document.querySelector('#annLengthLabel');
+      const widthLabel = document.querySelector('#annWidthLabel');
+      return {
+        visible: !overlay.hidden,
+        pointerEvents: getComputedStyle(overlay).pointerEvents,
+        ellipse: rect ? { x: Number(rect.left.toFixed(1)), y: Number(rect.top.toFixed(1)), width: Number(rect.width.toFixed(1)), height: Number(rect.height.toFixed(1)) } : null,
+        part: label && !label.hidden ? label.textContent : '',
+        dims: document.querySelector('#annDims')?.getAttribute('d') || '',
+        length: lengthLabel && !lengthLabel.hidden ? lengthLabel.textContent : '',
+        width: widthLabel && !widthLabel.hidden ? widthLabel.textContent : ''
+      };
+    };
   }
 
   // ---------------------------------------------------------------- report（验收单）
@@ -575,6 +608,8 @@ export async function mountWorkbench(runtime) {
     renderSketch(value);
     updateHud();
     updateDock();
+    // B2: selection / blueprint / geometry may have changed — ask the overlay for a fresh projection.
+    annotations?.refresh();
   }
   function updateDock() {
     if (!dock) return;
@@ -622,21 +657,61 @@ export async function mountWorkbench(runtime) {
     if (persist) { try { localStorage.setItem(GUIDE_KEY, 'done'); } catch { /* storage unavailable */ } }
   }
 
+  // ---------------------------------------------------------------- first-battle guide (A3)
+  // Same localStorage family as the workshop guide. Only the first battle shows it; finishing
+  // or skipping writes "done" and later battles stay clean. The box sits below the objective
+  // slip at the top of the viewport, outside the centre 50% where the crosshair lives.
+  const COMBAT_GUIDE_KEY = 'steel3d.guide.combat.v1';
+  const COMBAT_GUIDE_STEPS = [
+    '瞄准与开火：移动鼠标，把准星对到目标上，按左键或空格开火。',
+    '驾驶：W/S 前进后退，A/D 转动车体；Q/E 或滚轮调整视距。',
+    'V 切换镜头（跟炮口 / 跟车体），F 呼叫炮火支援，M 静音。'
+  ];
+  let combatGuideIndex = 0;
+  function combatGuideDone() { try { return localStorage.getItem(COMBAT_GUIDE_KEY) === 'done'; } catch { return true; } }
+  function showCombatGuide(step = 0) {
+    const box = document.querySelector('#combatGuide');
+    if (!box) return;
+    combatGuideIndex = step;
+    const label = document.querySelector('#combatGuideStep'), text = document.querySelector('#combatGuideText');
+    if (label) label.textContent = `第 ${step + 1} 步 / 共 ${COMBAT_GUIDE_STEPS.length} 步`;
+    if (text) text.textContent = COMBAT_GUIDE_STEPS[step];
+    const next = document.querySelector('#combatGuideNext');
+    if (next) next.textContent = step >= COMBAT_GUIDE_STEPS.length - 1 ? '知道了' : '下一步';
+    box.hidden = false;
+  }
+  function hideCombatGuide(persist = true) {
+    const box = document.querySelector('#combatGuide');
+    if (box) box.hidden = true;
+    if (persist) { try { localStorage.setItem(COMBAT_GUIDE_KEY, 'done'); } catch { /* storage unavailable */ } }
+  }
+
   // ---------------------------------------------------------------- models / garage
   function renderModels() {
     setDocTitle('模型仓库', '本机 GLB 资产');
+    const visible = assets.filter(a => !modelFilter || a.category === modelFilter);
+    const modelList = visible.map(a => `<article class="card"><strong>${escape(a.name)}</strong><small>${categories[a.category]} · ${(a.byteLength / 1024).toFixed(1)} KB</small><div class="row">${button('previewAsset', '预览', `data-id="${escape(a.id)}"`)}</div></article>`).join('')
+      || `<div class="empty-state"><span class="empty-mark" aria-hidden="true">空</span><strong>${modelFilter ? '这个分类还没有模型' : '模型仓库还是空的'}</strong><p>选好分类，导入一个内嵌贴图的 GLB 就能在这里预览；不导入也可以直接回车间，用部件结构预览继续拼装。</p><div class="row">${button('backWorkshop', '← 返回车间')}</div></div>`;
     workspace.innerHTML = `<div class="row">${button('backWorkshop', '← 返回车间')}</div><p class="eyebrow">LOCAL ASSET LIBRARY</p><h1>模型仓库</h1><p class="subtle">内嵌贴图的 GLB，最大 64 MB。先预览，再分类入库；文件仅保存在本机。</p>
       <label class="field">导入分类<select id="modelCategory">${Object.entries(categories).map(([id, n]) => option(id, n, modelCategory)).join('')}</select></label>
       <label class="field">选择 GLB<input id="modelFile" type="file" accept=".glb"></label>
       <p id="pendingName" class="subtle">${pendingFile ? escape(pendingFile.name) : '尚未选择文件'}</p>
       <div class="row">${button('storeModel', '保存到模型仓库', `id="storeModel" class="primary" ${pendingFile ? '' : 'disabled'}`)}${button('clearModel', '恢复部件预览', 'id="clearModel"')}</div>
       <label class="field">浏览分类<select id="modelFilter">${option('', '全部分类', modelFilter)}${Object.entries(categories).map(([id, n]) => option(id, n, modelFilter)).join('')}</select></label>
-      ${assets.filter(a => !modelFilter || a.category === modelFilter).map(a => `<article class="card"><strong>${escape(a.name)}</strong><small>${categories[a.category]} · ${(a.byteLength / 1024).toFixed(1)} KB</small><div class="row">${button('previewAsset', '预览', `data-id="${escape(a.id)}"`)}</div></article>`).join('') || '<p class="subtle">此分类暂无模型。</p>'}`;
+      ${modelList}`;
     report.innerHTML = '<p class="eyebrow">ASSET WORKFLOW</p><h2>外观与能力</h2><p>模型提供外观，部件蓝图决定能力。</p><p class="subtle">玩家模型入库后，可在车间的“成品外观模型”中绑定。场地与敌方模型目前支持分类存储和预览，地图绑定将在后续接入。</p><p class="subtle">刷新后仓库仍会保留。不同浏览器或站点地址的存储独立。</p>';
   }
   function renderGarage() {
     setDocTitle('坦克仓库', '成品与出战');
-    workspace.innerHTML = `<p class="eyebrow">YOUR TANKS</p><h1>坦克仓库</h1><p class="subtle">成品保留制造时的蓝图；入场时重新评估。</p>${profile.tanks.map(t => `<article class="card ${t.id === selectedTank ? 'active' : ''}"><strong>${escape(t.blueprint.name)}</strong><small>${TYPES[t.blueprint.type].name} · ${t.blueprint.parts.length} 部件${t.modelId ? ' · 已绑定模型' : ''}</small><div class="row">${button('inspectTank', '检验', `data-id="${escape(t.id)}"`)}${button('prepare', '准备第一关', `class="primary" data-id="${escape(t.id)}"`)}</div></article>`).join('') || '<div class="card">还没有成品坦克。<p class="subtle">先在车间通过评估，再点击“制造并入库”。</p></div>'}`;
+    // B4（2026-12-18）：每辆成品是一只贴标签的纸档案袋；空态给一句行动指引 + 去车间制造。
+    const bags = profile.tanks.map((t, index) => `<article class="tank-bag ${t.id === selectedTank ? 'active' : ''}">
+        <span class="bag-tab">档案袋 · ${String(index + 1).padStart(2, '0')}</span>
+        <strong class="bag-name">${escape(t.blueprint.name)}</strong>
+        <small>${TYPES[t.blueprint.type].name} · ${t.blueprint.parts.length} 部件${t.modelId ? ' · 已绑定模型' : ''}</small>
+        <div class="row">${button('inspectTank', '检验', `data-id="${escape(t.id)}"`)}${button('prepare', '准备出战', `class="primary" data-id="${escape(t.id)}"`)}${button('openLevelMap', '选择关卡', `data-id="${escape(t.id)}"`)}</div>
+      </article>`).join('');
+    const empty = `<div class="empty-state"><span class="empty-mark" aria-hidden="true">空</span><strong>档案柜还是空的</strong><p>先在车间通过评估，再点「制造并入库」；成品会装进这里的档案袋，然后就能选关卡出战。</p><div class="row">${button('backWorkshop', '去车间制造')}</div></div>`;
+    workspace.innerHTML = `<p class="eyebrow">YOUR TANKS</p><h1>坦克仓库</h1><p class="subtle">成品保留制造时的蓝图；入场时重新评估。</p>${bags || empty}`;
     const tank = profile.tanks.find(t => t.id === selectedTank);
     if (tank) {
       renderReport(evaluateTank(tank.blueprint, profile.unlockedParts), tank.blueprint);
@@ -649,15 +724,101 @@ export async function mountWorkbench(runtime) {
     } else report.innerHTML = '<h2>检验成品</h2><p class="subtle">选择一辆坦克，查看其数值与外观。</p>';
   }
 
+  // ---------------------------------------------------------------- paper level map (A1)
+  // One node per LEVEL_ORDER entry, drawn as a paper operations sheet. Status is read from
+  // the profile campaign: cleared = red "已通过" stamp, current = red ring + "当前关",
+  // everything else is still selectable (no locks).
+  function renderLevelMap() {
+    const body = document.querySelector('#levelMapBody');
+    if (!body) return;
+    const nodes = buildLevelMap(LEVELS, LEVEL_ORDER, profile?.campaign);
+    const tank = profile.tanks.find(t => t.id === levelMapTankId) || profile.tanks.find(t => t.id === selectedTank) || profile.tanks[0] || null;
+    const hint = document.querySelector('#levelMapHint');
+    if (hint) hint.textContent = tank
+      ? `出战：${tank.blueprint.name} · 点节点直接准备`
+      : '尚无成品坦克 · 先到车间制造一辆';
+    const route = nodes.map((node, index) => `${index ? 'L' : 'M'}${node.x} ${node.y}`).join(' ');
+    const nodeMarkup = nodes.map(node => {
+      const level = LEVELS[node.id];
+      const state = node.cleared ? ' · 已通过' : node.current ? ' · 当前关' : '';
+      const classes = ['map-node', node.cleared ? 'cleared' : '', node.current ? 'current' : ''].filter(Boolean).join(' ');
+      const stamp = node.cleared
+        ? `<g class="map-stamp" transform="translate(${node.x + 54} ${node.y - 46}) rotate(-12)"><rect x="-34" y="-16" width="68" height="29" rx="3"/><text x="0" y="4" text-anchor="middle">已通过</text></g>`
+        : '';
+      const tag = node.current
+        ? `<g class="map-current-tag" transform="translate(${node.x - 64} ${node.y - 52}) rotate(-4)"><rect x="-32" y="-13" width="64" height="24" rx="2"/><text x="0" y="4" text-anchor="middle">当前关</text></g>`
+        : '';
+      return `<g class="${classes}" data-action="chooseLevel" data-level="${escape(node.id)}" role="button" tabindex="0" aria-label="${escape(node.name + state)}，点击选择">
+        <circle class="map-node-ring" cx="${node.x}" cy="${node.y}" r="36"/>
+        <circle class="map-node-inner" cx="${node.x}" cy="${node.y}" r="26"/>
+        <text class="map-node-index" x="${node.x}" y="${node.y + 7}" text-anchor="middle">${String(node.index + 1).padStart(2, '0')}</text>
+        <text class="map-node-name" x="${node.x}" y="${node.y + 64}" text-anchor="middle">${escape(node.name)}</text>
+        <text class="map-node-meta" x="${node.x}" y="${node.y + 84}" text-anchor="middle">${escape(levelTerrain(level))} · ${node.enemyCount} 敌坦</text>
+        ${stamp}${tag}
+      </g>`;
+    }).join('');
+    body.innerHTML = `<svg class="level-map-svg" viewBox="0 0 960 520" role="group" aria-label="作战地图：${nodes.map(node => escape(node.name)).join('、')}">
+      <defs>
+        <filter id="mapRough" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.018 0.03" numOctaves="2" seed="7"/>
+          <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+        </filter>
+        <pattern id="mapGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M48 0H0V48" fill="none" stroke="#9c8d72" stroke-width=".6" opacity=".38"/>
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="960" height="520" fill="#efe5cd"/>
+      <rect x="0" y="0" width="960" height="520" fill="url(#mapGrid)"/>
+      <g fill="none" stroke="#9c8d72" stroke-width="1" opacity=".45" filter="url(#mapRough)">
+        <path d="M-10 430 C 110 380, 230 470, 360 420 S 610 350, 780 430 S 950 390, 980 410"/>
+        <path d="M-10 462 C 110 412, 230 502, 360 452 S 610 382, 780 462 S 950 422, 980 442"/>
+        <path d="M30 100 C 170 150, 270 50, 420 92 S 640 160, 820 80"/>
+        <path d="M50 130 C 190 180, 290 80, 440 122 S 660 190, 840 110"/>
+      </g>
+      <path d="M -10 150 C 150 190 190 260 330 285 S 560 250 690 310 S 880 390 980 360" fill="none" stroke="#2f4f7a" stroke-width="2" opacity=".32" stroke-dasharray="1 6" stroke-linecap="round"/>
+      <g font-family="KaiTi, serif" fill="#756852">
+        <text x="46" y="54" font-size="13" letter-spacing="4">作 战 地 图</text>
+        <text x="46" y="74" font-size="10" letter-spacing="2">THEATER OF OPERATIONS · ${nodes.length} 个作战区</text>
+        <text x="914" y="54" font-size="11" text-anchor="end" letter-spacing="2">北</text>
+        <path d="M914 74 L914 104 M906 84 L914 72 L922 84" fill="none" stroke="#756852" stroke-width="1.2"/>
+      </g>
+      <g filter="url(#mapRough)">
+        <path d="${route}" fill="none" stroke="#2b2620" stroke-width="2.2" stroke-dasharray="3 9" stroke-linecap="round"/>
+      </g>
+      ${nodeMarkup}
+      <g class="map-legend" font-family="KaiTi, serif" font-size="12" fill="#4d4437">
+        <text x="46" y="492">图例</text>
+        <circle class="legend-cleared" cx="94" cy="488" r="7"/><text x="108" y="492">已通过</text>
+        <circle class="legend-current" cx="176" cy="488" r="7"/><text x="190" y="492">当前关</text>
+        <circle class="legend-open" cx="252" cy="488" r="7"/><text x="266" y="492">可选（未通关也可重打）</text>
+      </g>
+    </svg>`;
+  }
+  function openLevelMap(tankId = null) {
+    if (tankId) selectedTank = tankId;
+    levelMapTankId = tankId || null;
+    levelMapVisible = true;
+    renderLevelMap();
+    const box = document.querySelector('#levelMap');
+    if (box) box.hidden = false;
+  }
+  function closeLevelMap() {
+    levelMapVisible = false;
+    levelMapTankId = null;
+    const box = document.querySelector('#levelMap');
+    if (box) box.hidden = true;
+  }
+
   // ---------------------------------------------------------------- mission
   function renderMission() {
     if (!run) {
+      const level = campaignLevel();
       setDocTitle('出击准备', '尚未准备出战坦克');
       workspace.innerHTML = `<p class="eyebrow">STEEL JOURNEY</p><h1>出击准备</h1>
-        <p class="subtle">还没有出战坦克。先在仓库里选一辆成品，再回来开战。</p>
-        ${button('goGarage', '选择坦克', 'class="primary brief-start"')}`;
+        <p class="subtle">还没有出战坦克。先在仓库里选一辆成品，再回来开战；也可以直接打开作战地图选关。</p>
+        <div class="row">${button('goGarage', '选择坦克', 'class="primary brief-start"')}${button('openLevelMap', '选择关卡')}</div>`;
       report.innerHTML = `<p class="eyebrow">MISSION</p><h2>胜利条件</h2>
-        <dl class="brief-facts"><div><dt>目标</dt><dd>${FIRST_LEVEL.enemies.length} 辆敌坦 + 敌方基地</dd></div><div><dt>场地</dt><dd>${levelTerrain(FIRST_LEVEL)}</dd></div></dl>`;
+        <dl class="brief-facts"><div><dt>目标</dt><dd>${level.enemies.length} 辆敌坦 + 敌方基地</dd></div><div><dt>场地</dt><dd>${levelTerrain(level)}</dd></div></dl>`;
       return;
     }
     const labels = { ready: '准备就绪', running: '检验进行中', victory: '胜利条件达成', defeat: '失败条件达成' };
@@ -767,6 +928,10 @@ export async function mountWorkbench(runtime) {
     if (capsule) capsule.hidden = !(tab === 'mission' && run && !combat?.state.active);
     const crosshair = document.querySelector('#crosshair');
     if (crosshair) crosshair.hidden = !(tab === 'mission' && combat?.state.active);
+    // The first-battle guide belongs to a live battle only; leaving combat parks it (without
+    // writing "done" — an interrupted first battle should still teach next time).
+    const combatGuide = document.querySelector('#combatGuide');
+    if (combatGuide && !inBattle) combatGuide.hidden = true;
     if (tab === 'workshop') {
       renderWorkshopPanel();
       if (sceneKind !== 'workshop') showTankScene(blueprint, 'workshop', { reset: true });
@@ -777,6 +942,8 @@ export async function mountWorkbench(runtime) {
     runtime?.setKeyboardPan(tab === 'mission' && !combat?.state.active);
     interaction?.setEnabled(tab === 'workshop' && sceneKind === 'workshop');
     updateDock();
+    // B2: entering/leaving the workshop or rebuilding the scene re-projects the annotations.
+    annotations?.refresh();
   }
 
   // ---------------------------------------------------------------- history and saving
@@ -955,6 +1122,20 @@ export async function mountWorkbench(runtime) {
   }
 
   // ---------------------------------------------------------------- actions
+  // One preparation path for "resume", "next level" and "picked on the map": the only
+  // difference is which levelId the caller passes. `prepare()` keeps its default
+  // campaign-resume semantics; the map passes an explicit id.
+  async function prepareTankLevel(tankId, levelId) {
+    playerPose = null;
+    reward = null; rewardClaiming = false;
+    closeLevelMap();
+    run = await app.prepareLevel(tankId, levelId);
+    // The application writes campaign.currentLevelId; re-read so the map's "当前关" ring
+    // and a later resume both see the level the player just chose.
+    await refresh();
+    tab = 'mission'; sceneKind = null; garageKey = ''; render();
+    notify(`${run.level.name} 已准备。`);
+  }
   const actions = {
     async new() {
       const type = document.querySelector('#tankType').value;
@@ -992,8 +1173,20 @@ export async function mountWorkbench(runtime) {
     primary() { pushHistory(); blueprint.primaryWeaponId = selected; dirty = true; commit('已设为主武器。'); },
     async manufacture() {
       await save(true);
+      // B3（2026-12-18）：验收单红章下压 120 ms + 纸面回弹；prefers-reduced-motion 直接跳过。
+      if (!(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        const seal = document.querySelector('#report .seal');
+        const paper = document.querySelector('#report');
+        if (seal) {
+          seal.classList.remove('stamping'); paper?.classList.remove('rebound');
+          void seal.offsetWidth;
+          seal.classList.add('stamping'); paper?.classList.add('rebound');
+          await new Promise(resolve => setTimeout(resolve, 150));
+          seal.classList.remove('stamping'); paper?.classList.remove('rebound');
+        }
+      }
       const tank = await app.manufacture({ blueprintId: blueprint.id, tankId: uid('tank'), modelId: boundModel });
-      await refresh(); tab = 'garage'; selectedTank = tank.id; sceneKind = null; render(); notify('坦克制造完成并已存入仓库，可以准备第一关。');
+      await refresh(); tab = 'garage'; selectedTank = tank.id; sceneKind = null; render(); notify('坦克制造完成并已存入仓库，可以准备出战。');
     },
     async storeModel() {
       if (!pendingFile) throw new Error('请先选择 GLB');
@@ -1006,24 +1199,38 @@ export async function mountWorkbench(runtime) {
     async previewAsset(target) { await previewModelId(target.dataset.id); },
     inspectTank(target) { selectedTank = target.dataset.id; sceneKind = null; render(); },
     async prepare(target) {
-      playerPose = null;
-      reward = null; rewardClaiming = false;
       // Resume where the campaign stopped; an unknown id (a level removed since the save was
-      // written) falls back to level 01 instead of throwing at the player.
+      // written) falls back to the first registered level instead of throwing at the player.
       const levelId = LEVELS[profile.campaign?.currentLevelId] ? profile.campaign.currentLevelId : FIRST_LEVEL.id;
-      run = await app.prepareLevel(target.dataset.id, levelId);
-      tab = 'mission'; sceneKind = null; garageKey = ''; render();
-      notify(`${run.level.name} 已准备。`);
+      await prepareTankLevel(target.dataset.id, levelId);
     },
+    openLevelMap(target) { openLevelMap(target.dataset.id || null); },
+    closeLevelMap() { closeLevelMap(); },
+    // A1: pick a node on the paper map. The garage button carries the tank id; opened from
+    // the mission tab, fall back to the last inspected / manufactured tank, then to the first
+    // finished tank. No tank at all -> send the player back to the garage with the reason.
+    async chooseLevel(target) {
+      const levelId = target.dataset.level;
+      if (!LEVELS[levelId]) { notify('未知关卡。', true); return; }
+      const tankId = levelMapTankId || selectedTank || profile.tanks[0]?.id || null;
+      if (!tankId || !profile.tanks.some(tank => tank.id === tankId)) {
+        closeLevelMap();
+        tab = 'garage'; sceneKind = null; garageKey = ''; render();
+        notify(`已选「${LEVELS[levelId].name}」：还没有可出战的成品坦克，先在车间制造并入库。`);
+        return;
+      }
+      await prepareTankLevel(tankId, levelId);
+    },
+    // A2: pause / resume are combat-layer states, not run.status transitions. The pause
+    // panel's other two buttons reuse resetTest / goGarage below.
+    pauseCombat() { combat?.pause?.(); },
+    resumeCombat() { combat?.resume?.(); },
     // Chain the campaign: the level's own `nextLevelId` decides where "下一关" goes, so a new
     // level is a data change (campaign.mjs) and never a UI change.
     async next() {
       if (!run?.level?.nextLevelId) return;
       combat?.stop(); combat = null; combatHud = null;
-      reward = null; rewardClaiming = false; playerPose = null;
-      run = await app.prepareLevel(run.tank.id, run.level.nextLevelId);
-      tab = 'mission'; sceneKind = null; garageKey = ''; render();
-      notify(`${run.level.name} 已准备。`);
+      await prepareTankLevel(run.tank.id, run.level.nextLevelId);
     },
     startTest() { playerPose = null; startCombat(); },
     // 换装：先解锁缺的部件（钱不够就当场说清楚，不要解锁一半），再写回成品车，最后重算关卡。
@@ -1046,9 +1253,22 @@ export async function mountWorkbench(runtime) {
       combat?.stop(); combat = null; combatHud = null;
       reward = null; rewardClaiming = false;
       playerPose = null;
-      run = await app.prepareLevel(run.tank.id, run.level.id); render();
+      run = await app.prepareLevel(run.tank.id, run.level.id);
+      await refresh();
+      render();
+      notify(`${run.level.name} 已重新准备。`);
     },
-    goGarage() { combat?.stop(); combat = null; combatHud = null; tab = 'garage'; sceneKind = null; garageKey = ''; render(); },
+    // Leaving mid-battle discards the run: `run = null` keeps the mission tab from showing
+    // a stale "检验进行中" page and makes the next entry a brand-new ready run. Pause is not
+    // a win/lose event, so run.status is never touched here (there is no run afterwards).
+    goGarage() {
+      combat?.stop(); combat = null; combatHud = null;
+      run = null; playerPose = null; reward = null; rewardClaiming = false;
+      closeLevelMap();
+      tab = 'garage'; sceneKind = null; garageKey = '';
+      render();
+      notify('已返回坦克仓库。');
+    },
     camPlayer() { if (combat?.state.active) return notify('战斗中镜头跟随车体。'); focusCamera('player'); },
     camOverview() { if (combat?.state.active) return notify('战斗中镜头跟随车体。'); focusCamera('overview', { duration: 1 }); },
     camBase() { if (combat?.state.active) return notify('战斗中镜头跟随车体。'); focusCamera('base'); },
@@ -1063,9 +1283,9 @@ export async function mountWorkbench(runtime) {
   const cameraActions = {
     orbit() { runtime?.setAutoRotate(false); setCameraPressed('orbit'); notify('自由视角：左键拖动旋转，右键平移，滚轮缩放；关卡内可用 W/A/S/D 平移。'); },
     auto() { runtime?.setAutoRotate(true); setCameraPressed('auto'); notify('自动环绕：镜头会缓慢绕当前目标旋转，再次点击“自由视角”停止。'); },
-    player() { if (!focusCamera('player')) notify('准备第一关后可用。'); },
-    overview() { if (!focusCamera('overview', { duration: 1 })) notify('准备第一关后可用。'); },
-    base() { if (!focusCamera('base')) notify('准备第一关后可用。'); },
+    player() { if (!focusCamera('player')) notify('准备关卡后可用。'); },
+    overview() { if (!focusCamera('overview', { duration: 1 })) notify('准备关卡后可用。'); },
+    base() { if (!focusCamera('base')) notify('准备关卡后可用。'); },
     enemy() { focusEnemy(); }
   };
 
@@ -1082,8 +1302,11 @@ export async function mountWorkbench(runtime) {
     finally { lock(false); }
   }
   const onClick = event => {
-    const target = event.target.closest('button');
+    // Buttons everywhere, plus the SVG level-map nodes (A1), which are <g data-action>.
+    const target = event.target.closest?.('button, [data-action]');
     if (!target || target.disabled) return;
+    if (target.id === 'combatGuideNext') { if (combatGuideIndex >= COMBAT_GUIDE_STEPS.length - 1) hideCombatGuide(); else showCombatGuide(combatGuideIndex + 1); return; }
+    if (target.id === 'combatGuideSkip') { hideCombatGuide(); return; }
     if (target.id === 'guideNext') { if (guideIndex >= GUIDE_STEPS.length - 1) hideGuide(); else showGuide(guideIndex + 1); return; }
     if (target.id === 'guideSkip') { hideGuide(); return; }
     if (target.dataset.camera) {
@@ -1094,7 +1317,7 @@ export async function mountWorkbench(runtime) {
     if (target.dataset.tab) {
       safely(async () => {
         generation++; tab = target.dataset.tab; sceneKind = tab === 'workshop' ? sceneKind : null; render();
-        notify({ workshop: '点选 3D 部件，拖动摆位；松开后自动吸附并重新连接。', models: '选择 GLB 预览，再按分类保存到本机仓库。', garage: '选择成品查看评估，或准备第一关。', mission: '拖动旋转视角，可对准玩家、敌坦或基地；手动事件只检验胜负规则。' }[tab]);
+        notify({ workshop: '点选 3D 部件，拖动摆位；松开后自动吸附并重新连接。', models: '选择 GLB 预览，再按分类保存到本机仓库。', garage: '选择成品查看评估，或准备出战、选择关卡。', mission: '拖动旋转视角，可对准玩家、敌坦或基地；手动事件只检验胜负规则。' }[tab]);
       });
       return;
     }
@@ -1138,11 +1361,19 @@ export async function mountWorkbench(runtime) {
       if (output) output.textContent = `${event.target.value}°`;
       // Live rotation feedback without rebuilding the whole proxy.
       const group = interaction?.getPart(selected);
-      if (group) { group.rotation.y = Number(event.target.value) * Math.PI / 180; interaction.refresh(); runtime?.invalidate(); }
+      if (group) { group.rotation.y = Number(event.target.value) * Math.PI / 180; interaction.refresh(); runtime?.invalidate(); annotations?.refresh(); }
     }
   };
   const onKeyDown = event => {
-    if (tab !== 'workshop' || busy || disposed || isEditable(event.target)) return;
+    if (disposed) return;
+    // A1: the map modal is keyboard-operable too (Esc closes, Enter/Space picks the focused node).
+    if (levelMapVisible && event.code === 'Escape') { event.preventDefault(); closeLevelMap(); return; }
+    if (levelMapVisible && (event.code === 'Enter' || event.code === 'Space') && event.target?.matches?.('.map-node')) {
+      event.preventDefault();
+      safely(() => actions.chooseLevel(event.target));
+      return;
+    }
+    if (tab !== 'workshop' || busy || isEditable(event.target)) return;
     const mod = event.ctrlKey || event.metaKey;
     if (mod && event.code === 'KeyZ') { event.preventDefault(); if (event.shiftKey) redo(); else undo(); return; }
     if (mod && event.code === 'KeyY') { event.preventDefault(); redo(); return; }
@@ -1174,7 +1405,8 @@ export async function mountWorkbench(runtime) {
         onSelect: id => { selected = id; interaction.setSelected(id); renderWorkshopPanel(); },
         onDragMove: () => { if (!dragSnapshot) { pushHistory(); dragSnapshot = true; } },
         onDragEnd: (id, position, yaw) => { dragSnapshot = false; applyDrag(id, position, yaw); },
-        onPreview: (id, position, yaw) => previewDrag(id, position, yaw),
+        // B2: every drag frame moves the part, so the annotation AABB has to be re-projected.
+        onPreview: (id, position, yaw) => { annotations?.refresh(); return previewDrag(id, position, yaw); },
         onHover: id => {
           const hint = document.querySelector('#controlHint');
           if (!hint) return;
@@ -1183,6 +1415,24 @@ export async function mountWorkbench(runtime) {
             ? `悬停：<strong>${escape(PARTS[item.partId].name)}</strong> · 拖动移动 · Shift+拖动调整高度<br>拖动中滚轮旋转 15°（Shift 5°） · Q/E 旋转 · Delete 删除 · Ctrl+Z 撤销`
             : '拖动旋转 · 右键平移 · 滚轮缩放<br>点击部件选中并拖动摆位';
         }
+      });
+      // B2（2026-12-18）：投影标注层。provider 只在帧钩子（相机移动 / invalidate）时被问一次；
+      // 它只读当前蓝图、选中部件和 interaction 的部件组，不写任何状态。
+      annotations = createAnnotations({ runtime, overlay: document.querySelector('#annotations') });
+      annotations.setProvider(() => {
+        if (disposed || tab !== 'workshop' || sceneKind !== 'workshop') return { visible: false };
+        const value = assessment();
+        if (!value.valid) return { visible: false };
+        let bounds = null, name = null;
+        const part = blueprint.parts.find(p => p.id === selected);
+        const group = part ? interaction?.getPart(selected) : null;
+        if (group) {
+          group.updateWorldMatrix(true, true);
+          const box = new THREE.Box3().setFromObject(group);
+          if (!box.isEmpty()) bounds = box;
+          name = PARTS[part.partId]?.name || null;
+        }
+        return { visible: true, size: value.metrics.size, selectedId: selected || '', name, bounds, revision: blueprint.revision || 0 };
       });
     }
     document.addEventListener('click', onClick);
@@ -1195,7 +1445,7 @@ export async function mountWorkbench(runtime) {
     window.addEventListener('keydown', onKeyDown);
     render();
     publishBattleState();
-    notify('从车间开始：安装部件 → 拖动摆位 → 查看评估 → 制造入库 → 第一关开战。');
+    notify('从车间开始：安装部件 → 拖动摆位 → 查看评估 → 制造入库 → 准备开战。');
     if (tab === 'workshop' && !guideDone() && !location.search.includes('noguide')) showGuide(0);
   } catch (error) {
     repo?.close(); document.querySelector('#storageStatus').textContent = '存储不可用';
@@ -1214,6 +1464,7 @@ export async function mountWorkbench(runtime) {
     workspace.removeEventListener('focusout', onPaletteOut);
     window.removeEventListener('keydown', onKeyDown);
     clearLevelSystem();
+    annotations?.dispose(); annotations = null;
     interaction?.dispose(); interaction = null;
     repo?.close();
   };

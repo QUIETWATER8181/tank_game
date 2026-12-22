@@ -8,7 +8,10 @@
   const click = async selector => {
     const element = document.querySelector(selector);
     check(element && !element.disabled, `missing/disabled: ${selector}`);
-    element.click(); await settle();
+    // SVG <g> nodes (the A1 level map) have no HTMLElement.click(); dispatch the same event.
+    if (typeof element.click === 'function') element.click();
+    else element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await settle();
   };
   const change = async (selector, value) => {
     const element = document.querySelector(selector);
@@ -146,9 +149,42 @@
   })();
   const repo = await core.openRepository();
   const profile = await repo.readProfile(), assets = await repo.listAssets();
-  repo.close();
   check(profile.tanks.length === 1 && assets.length === 1, 'persistent records missing');
   check(profile.blueprints.length >= 1, 'draft was not autosaved');
   checks.push('persistence');
+
+  // ---------------------------------------------------------------- A1 地图选关
+  // 从仓库卡片直接打开作战地图，选第二关；节点从 LEVELS / LEVEL_ORDER 生成，不锁关。
+  for (let index = 0; index < 80; index++) {
+    await wait(100);
+    if ((await repo.readProfile()).campaign.cleared.includes('steel-journey-01')) break;
+  }
+  await click('[data-tab="garage"]');
+  check(document.querySelectorAll('[data-action="openLevelMap"]').length === 1, 'garage card has no choose-level button');
+  check(!text('[data-action="prepare"]').includes('第一关'), 'prepare button still hard-codes the first level name');
+  await click('[data-action="openLevelMap"]');
+  check(!document.querySelector('#levelMap').hidden, 'level map did not open from the garage');
+  const nodes = [...document.querySelectorAll('#levelMap .map-node')];
+  check(nodes.length === 2, 'level map should render two nodes, found ' + nodes.length);
+  check(nodes.map(node => node.textContent).join('|').includes('第一关') && nodes.map(node => node.textContent).join('|').includes('第二关'), 'level map nodes lack level names');
+  check(nodes.every(node => !node.hasAttribute('disabled') && !node.classList.contains('locked')), 'a level node is locked');
+  const firstNode = document.querySelector('#levelMap .map-node[data-level="steel-journey-01"]');
+  const secondNode = document.querySelector('#levelMap .map-node[data-level="steel-journey-02"]');
+  check(firstNode && firstNode.classList.contains('cleared') && firstNode.textContent.includes('已通过'), 'cleared level has no passed stamp');
+  check(secondNode && secondNode.classList.contains('current'), 'current campaign level is not highlighted');
+  await click('#levelMap .map-node[data-level="steel-journey-02"]');
+  check(document.querySelector('#levelMap').hidden, 'level map stayed open after choosing');
+  check(text('#docTitle').includes('第二关'), 'choosing level 02 from the garage did not prepare it: ' + text('#docTitle'));
+  check(info().environment === 'level', 'level 02 scene was not built');
+  check((await repo.readProfile()).campaign.currentLevelId === 'steel-journey-02', 'chosen level was not written to the campaign');
+  checks.push('A1: garage -> map -> level 02');
+  // 再从仓库选回第一关重打。
+  await click('[data-tab="garage"]');
+  await click('[data-action="openLevelMap"]');
+  await click('#levelMap .map-node[data-level="steel-journey-01"]');
+  check(text('#docTitle').includes('第一关'), 'replaying level 01 from the map failed: ' + text('#docTitle'));
+  check((await repo.readProfile()).campaign.currentLevelId === 'steel-journey-01', 'replayed level was not written to the campaign');
+  checks.push('A1: garage -> map -> replay level 01');
+  repo.close();
   return { passed: true, checks, viewportOverflow: document.documentElement.scrollWidth > innerWidth };
 })()

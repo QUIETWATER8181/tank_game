@@ -31,6 +31,9 @@ export class SceneRuntime {
     this.onStats = onStats;
     this.onError = onError;
     this.systems = new Set();
+    // B2（2026-12-18）：每帧渲染前的只读钩子（投影标注层用）。和 systems 不同，钩子不拥有
+    // 玩法状态，也不会让帧循环持续空转——只有 dirty / 相机移动 / 系统在跑时 frame() 才会执行。
+    this.frameHooks = new Set();
     this.stepper = new FixedStepper();
     this.disposed = false;
     this.lost = false;
@@ -195,11 +198,34 @@ export class SceneRuntime {
     this.keyboardPan = Boolean(enabled);
     if (!enabled) this.keys.clear();
   }
+  // B5（2026-12-18）：车间镜头按视口宽高比收放。基准 1.25 是 1440×900 三栏下照片的宽高比；
+  // 单列/平板（900 / 760 宽时照片只有 320 px 高 → aspect≈2.7）与很窄的竖屏都朝目标拉近，
+  // 让坦克不再缩成一小团。系数钳在 0.6…1，只缩短相机到目标的距离，方向不变。
+  workshopFit() {
+    const aspect = Math.max(.1, (this.host.clientWidth || 1) / (this.host.clientHeight || 1));
+    const reference = 1.25;
+    return Math.min(1, Math.max(.6, Math.pow(Math.min(aspect / reference, reference / aspect), .55)));
+  }
+  applyWorkshopFit() {
+    if (this.environment !== 'workshop' || this.cameraLocked) return;
+    const fit = this.workshopFit();
+    const previous = this.workshopFitValue || 1;
+    if (Math.abs(fit - previous) < 1e-4) return;
+    const target = this.controls.target;
+    this.camera.position.sub(target).multiplyScalar(fit / previous).add(target);
+    this.workshopFitValue = fit;
+    this.controls.update();
+  }
   resetCamera() {
     if (this.cameraLocked) return;
     if (this.environment === 'level' && this.focusPoint) { this.focusOn(this.focusPoint, { duration: 0.001 }); return; }
     if (this.environment === 'level') { this.camera.position.set(16, 13, -16); this.controls.target.set(0, 2, 20); }
-    else { this.camera.position.set(7.6, 6.2, 9.6); this.controls.target.set(0, 1.7, 0); }
+    else {
+      const fit = this.workshopFit();
+      this.workshopFitValue = fit;
+      this.camera.position.set(7.6 * fit, 6.2 * fit, 9.6 * fit);
+      this.controls.target.set(0, 1.7, 0);
+    }
     this.controls.update();
     this.invalidate();
   }
@@ -208,6 +234,7 @@ export class SceneRuntime {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.applyWorkshopFit();
     this.invalidate();
   }
   setQuality(name) {
@@ -227,6 +254,13 @@ export class SceneRuntime {
     this.systems.add(system);
     this.invalidate();
     return () => { if (this.systems.delete(system)) system.dispose?.(); };
+  }
+  // A read-only per-render hook (B2 annotations). It runs right before renderer.render(), so
+  // projected coordinates match the frame that is about to be drawn.
+  addFrameHook(hook) {
+    this.frameHooks.add(hook);
+    this.invalidate();
+    return () => this.frameHooks.delete(hook);
   }
   invalidate() {
     this.dirty = true;
@@ -292,6 +326,9 @@ export class SceneRuntime {
         moved = this.controls.update();
         if (this.applyKeyboardPan(delta)) { moved = true; this.controls.update(); }
       }
+      // B2: frame hooks run after the camera has settled and before the render, so the
+      // projected annotation layer belongs to the same frame as the 3D image.
+      if (this.frameHooks.size) this.frameHooks.forEach(hook => hook(delta));
       if (this.dirty || moved || this.systems.size || this.controls.autoRotate) {
         this.dirty = false;
         const start = performance.now();
@@ -324,6 +361,7 @@ export class SceneRuntime {
     this.controls.dispose();
     this.systems.forEach(system => system.dispose?.());
     this.systems.clear();
+    this.frameHooks.clear();
     disposeObject(this.scene);
     this.sun.shadow.dispose();
     this.environmentTexture.dispose();

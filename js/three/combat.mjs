@@ -1542,6 +1542,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
 
   const keys = new Set();
   let fireHeld = false, strikePressed = false, disposed = false, hudTimer = 0, markerTimer = 0, bannerTimer = 0;
+  // A2: pause freezes the simulation, not the run state machine. `pausedAt` is the timestamp
+  // of the pause so an Escape keydown delivered in the same gesture as pointerlockchange
+  // (unlock -> auto pause) cannot immediately resume.
+  let paused = false, pausedAt = 0;
   const cameraTarget = new THREE.Vector3(sim.player.position.x, 1.8, sim.player.position.z);
   const shotDirection = new THREE.Vector3();
   const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -1561,7 +1565,10 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       turret: $('#cuPartTurret'), weapon: $('#cuPartWeapon')
     },
     radio: $('#cuRadio'), radioText: $('#cuRadioText'),
-    faces: { front: $('#cuFaceFront'), rear: $('#cuFaceRear'), left: $('#cuFaceLeft'), right: $('#cuFaceRight') }
+    faces: { front: $('#cuFaceFront'), rear: $('#cuFaceRear'), left: $('#cuFaceLeft'), right: $('#cuFaceRight') },
+    // A2: the pause sheet (继续 / 重新准备 / 返回坦克仓库 / 画质). Its buttons dispatch
+    // through workbench's data-action table; the combat layer only owns show/hide + freeze.
+    pause: $('#combatPause')
   };
   // Radio: spoken when the browser has a Chinese voice, a two-tone chirp otherwise, and
   // always subtitled. The subtitle outlives the voice by design — sound is optional.
@@ -1628,6 +1635,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // yaw lags the gun by a few frames, and aiming from the lagging matrix made the reticle drift
   // while turning). Unlocked uses the cursor ray.
   function applyAimFromCamera() {
+    if (paused) return;
     const player = sim.player;
     if (!player.alive) return;
     const rect = hostRect();
@@ -1677,7 +1685,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   };
   const isHidden = node => Boolean(node && node.hasAttribute('hidden'));
   const onPointerDown = event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || paused) return;
     sfx.unlock();
     if (!locked && host.requestPointerLock) {
       // Pointer lock needs a real user gesture; a rejected promise must not surface as an
@@ -1695,7 +1703,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // the pointer-lock warp both produce huge deltas. 140 px is ~12° at the current sensitivity.
   const clampDelta = value => clamp(Number(value) || 0, -140, 140);
   const onMouseMove = event => {
-    if (!locked) return;
+    if (!locked || paused) return;
     // The first event after the lock is granted carries the warp to the screen centre. Eating
     // it is what stops the "view snaps backwards as soon as I click" report.
     if (ignoreNextMove) { ignoreNextMove = false; return; }
@@ -1717,7 +1725,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   // actual aiming happens per frame in applyAimFromCamera, so the reticle also tracks the
   // camera while the tank drives.
   const onPointerMove = event => {
-    if (locked || disposed) return;
+    if (locked || disposed || paused) return;
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     cursorAim = { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -1727,7 +1735,7 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     cameraReady = false;
   };
   const onWheel = event => {
-    if (disposed) return;
+    if (disposed || paused) return;
     event.preventDefault();
     stepZoom(event.deltaY < 0 ? -1 : 1);
   };
@@ -1742,12 +1750,60 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     } else {
       cursorAim = null;
       feed('鼠标已解锁 · 移动光标仍可瞄准 · 点击画面锁定视角');
+      // A2: Esc under pointer lock is consumed by the browser to release the lock, so the
+      // keydown never reaches us. Losing the lock mid-battle therefore pauses too — the
+      // first Esc pauses, the HUD pause slip is the always-clickable path.
+      if (sim.active && !paused && !disposed) pause();
     }
     if (ui.locked) ui.locked.hidden = !locked;
     updateHint();
   };
+  // Clear held input on BOTH edges of a pause: pausing must not leave W latched in `keys`
+  // (otherwise the tank drives off the moment the player resumes), and resuming must not
+  // inherit a fire press that happened before the pause.
+  function clearCombatInput() {
+    keys.clear();
+    fireHeld = false; firePressed = false; strikePressed = false;
+  }
+  function pause() {
+    if (paused || disposed || !sim.active) return false;
+    paused = true;
+    pausedAt = performance.now();
+    clearCombatInput();
+    setHidden(ui.pause, false);
+    if (ui.root) { ui.root.classList.add('paused'); ui.root.setAttribute('aria-hidden', 'false'); }
+    host.style.cursor = '';
+    // Snapshot the frozen clock once so the HUD shows the exact instant the simulation stopped.
+    updateHud();
+    onHud?.(hudSnapshot());
+    if (locked && !forcedLock && document.pointerLockElement === host) document.exitPointerLock?.();
+    runtime.invalidate();
+    return true;
+  }
+  function resume() {
+    if (!paused || disposed) return false;
+    paused = false;
+    pausedAt = 0;
+    clearCombatInput();
+    setHidden(ui.pause, true);
+    if (ui.root) { ui.root.classList.remove('paused'); ui.root.setAttribute('aria-hidden', 'true'); }
+    host.style.cursor = 'none';
+    runtime.invalidate();
+    return true;
+  }
   const isEditable = target => target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable);
   const onKeyDown = event => {
+    if (disposed) return;
+    // A2: Esc pauses; while paused Esc resumes after a short guard. The guard exists because
+    // some browsers deliver keydown(Escape) right after pointerlockchange(unlock), and that
+    // same gesture must only pause, never pause-then-resume.
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      if (paused) { if (performance.now() - pausedAt > 350) resume(); }
+      else pause();
+      return;
+    }
+    if (paused) return;
     if (isEditable(event.target)) return;
     sfx.unlock();
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) { keys.add(event.code); event.preventDefault(); }
@@ -2350,14 +2406,25 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     const toX = x => ((x / halfX) * .5 + .5) * width;
     const toY = z => height - ((z - minZ) / span) * height;
     const scaleX = width / (halfX * 2), scaleY = height / span;
+    const player = sim.player;
+    const heading = player?.alive ? player.yaw : 0;
     context.clearRect(0, 0, width, height);
-    // Paper + survey grid.
+    // Paper + survey grid (the grid is paper, not map: it stays upright).
     context.fillStyle = '#efe6cf';
     context.fillRect(0, 0, width, height);
     context.strokeStyle = 'rgba(47,79,122,.13)';
     context.lineWidth = 1;
     for (let x = 0; x < width; x += 28) { context.beginPath(); context.moveTo(x + .5, 0); context.lineTo(x + .5, height); context.stroke(); }
     for (let y = 0; y < height; y += 28) { context.beginPath(); context.moveTo(0, y + .5); context.lineTo(width, y + .5); context.stroke(); }
+    // B6（2026-12-18）：小地图随车头旋转——车头永远朝上。世界坐标仍走 toX/toY，
+    // 由 canvas 变换绕玩家所在点转 -heading；玩家箭头在旋转坐标系里只再转 -turretYaw。
+    context.save();
+    if (heading) {
+      const hx = toX(player.position.x), hy = toY(player.position.z);
+      context.translate(hx, hy);
+      context.rotate(-heading);
+      context.translate(-hx, -hy);
+    }
     // The road: a pale band down the middle of the corridor.
     context.fillStyle = 'rgba(221,208,180,.85)';
     const roadHalf = 10 * scaleX;
@@ -2435,14 +2502,13 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       context.arc(toX(ping.x), toY(ping.z), 4 + progress * 16, 0, Math.PI * 2);
       context.stroke();
     }
-    // Player: hull chevron plus a view fan showing what the gun can cover.
-    const player = sim.player;
+    // Player: hull chevron (the map already turns the hull to "up") plus a view fan at the
+    // turret's heading relative to the hull.
     if (player.alive) {
       const px = toX(player.position.x), py = toY(player.position.z);
-      const heading = player.yaw + player.turretYaw;
       context.save();
       context.translate(px, py);
-      context.rotate(-heading);
+      context.rotate(-player.turretYaw);
       context.fillStyle = 'rgba(63,90,53,.16)';
       context.beginPath();
       context.moveTo(0, 0);
@@ -2459,12 +2525,18 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       context.stroke();
       context.restore();
     }
-    // North mark + scale bar, drawn last so they sit on top.
+    context.restore(); // end the hull-up map rotation
+    // Compass arrow rotates with the map so "北" keeps pointing at world north; the label
+    // and the scale bar stay upright for reading.
     context.strokeStyle = 'rgba(43,38,32,.7)';
     context.fillStyle = 'rgba(43,38,32,.8)';
     context.lineWidth = 1;
-    context.beginPath(); context.moveTo(12, 26); context.lineTo(12, 12); context.stroke();
-    context.beginPath(); context.moveTo(8.5, 18); context.lineTo(12, 8.5); context.lineTo(15.5, 18); context.closePath(); context.fill();
+    context.save();
+    context.translate(12, 20);
+    context.rotate(-heading);
+    context.beginPath(); context.moveTo(0, 6); context.lineTo(0, -8); context.stroke();
+    context.beginPath(); context.moveTo(-3.5, -2); context.lineTo(0, -11.5); context.lineTo(3.5, -2); context.closePath(); context.fill();
+    context.restore();
     context.font = '9px KaiTi, serif';
     context.fillText('北', 8, 36);
     const barMetres = 50, barPixels = barMetres * scaleY;
@@ -2474,11 +2546,12 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     context.moveTo(12 + barPixels, height - 16); context.lineTo(12 + barPixels, height - 9);
     context.stroke();
     context.fillText(barMetres + ' m', 12 + barPixels / 2 - 12, height - 18);
-    if (ui.mapScale) ui.mapScale.textContent = `全图 ${Math.round(span)} × ${Math.round(halfX * 2)} m`;
+    if (ui.mapScale) ui.mapScale.textContent = `全图 ${Math.round(span)} × ${Math.round(halfX * 2)} m · 车头朝上`;
   }
   function hudSnapshot() {
     return {
       active: sim.active,
+      paused,
       health: sim.player.health, maxHealth: sim.player.maxHealth,
       reload: sim.player.reload, reloadMax: 1 / Math.max(sim.player.fireRate, .2),
       enemies: sim.aliveEnemies, totalEnemies: sim.totalEnemies,
@@ -2562,6 +2635,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   }
   const system = {
     fixedUpdate(dt) {
+      // A2: the whole simulation entry point. Skipping it freezes enemies, shells, pickups
+      // and sim.elapsed (#cuTimer reads elapsed), while run.status stays 'running'.
+      if (paused) return;
       const steer = (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0);
       sim.fixedUpdate(dt, {
         throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
@@ -2582,6 +2658,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
       drainEvents();
       // A run event may have ended the battle and rebuilt the scene from under us.
       if (disposed) return;
+      // A2: presentation freezes with the simulation (no drifting camera, no engine loop, no
+      // reload cue, no decaying feed timers) — the pause sheet is the only thing moving.
+      if (paused) return;
       recoil = Math.max(0, recoil - delta * 4.5);
       if (muzzleLight.intensity > 0) muzzleLight.intensity = Math.max(0, muzzleLight.intensity - delta * 16);
       // Engine / track loop: speed is audible even when the camera is looking at the target.
@@ -2608,6 +2687,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     if (stopped) return;
     stopped = true;
     disposed = true;
+    paused = false;
+    pausedAt = 0;
     detach?.();
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('pointermove', onPointerMove);
@@ -2628,7 +2709,8 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
     }
     // Overlay elements live outside the battle closure, so they have to be parked here or
     // they would stay on screen after the level is rebuilt.
-    for (const node of [ui.gunRing, ui.link, ui.arc, ui.locked, ui.banner]) setHidden(node, true);
+    for (const node of [ui.gunRing, ui.link, ui.arc, ui.locked, ui.banner, ui.pause]) setHidden(node, true);
+    if (ui.root) { ui.root.classList.remove('paused'); ui.root.setAttribute('aria-hidden', 'true'); }
     if (ui.arcPath) ui.arcPath.setAttribute('d', '');
     for (const item of damageItems) item.element.remove();
     damageItems.length = 0;
@@ -2654,6 +2736,9 @@ export function createCombat({ runtime, run, scene, onEvent, onHud }) {
   return {
     sim, stop, state: sim, hud: hudSnapshot,
     locked: () => locked,
+    // A2: probes call these to assert the freeze; the HUD buttons go through workbench's
+    // actions table (pauseCombat / resumeCombat), which calls these same functions.
+    paused: () => paused, pause, resume,
     // Diagnostic only: force the pointer-locked branch so a headless probe can exercise the
     // real camera path. Never wired to a real input.
     forceLock: value => { forcedLock = Boolean(value); onLockChange(); return locked; }

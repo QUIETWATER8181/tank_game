@@ -8,7 +8,9 @@
     "sync:release": "node tools/sync-release.js",
     "check:release": "node tools/check-release.js",
     "check:weight": "node tools/check-weight.js",
+    "check:contrast": "node tools/check-contrast.js",
     "bench:sim": "node tools/bench-sim.mjs",
+    "leaderboard:local": "node tools/leaderboard-local-server.js --dev-control",
     "test:3d": "node --test tests/three-runtime.test.mjs tests/mode-core.test.mjs tests/tank-model.test.mjs tests/level-scene.test.mjs tests/combat.test.mjs tests/placement-snap.test.mjs tests/refit.test.mjs tests/terrain.test.mjs tests/radio.test.mjs",
     "test": "node tools/run-tests.js"
   },

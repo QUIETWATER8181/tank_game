@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>钢铁征途 · 3D 车间</title>
-  <link rel="stylesheet" href="css/mode3d.css?v=22611946">
+  <!-- B7（2026-12-18）：tokens.css 只放原始调色板 / 语义层 / 标尺；mode3d.css 不再有 :root 字面量。 -->
+  <link rel="stylesheet" href="css/tokens.css?v=a8582ccb">
+  <link rel="stylesheet" href="css/mode3d.css?v=2b579fbb">
   <!-- core.bundle 是规则层的独立 IIFE，只有浏览器探针用（SteelJourneyCore.openRepository）。
        游戏本身跑的是 scene.bundle 里内联的同一份规则层，所以这里不再加载：
        以前每个玩家首屏都白下 38 KB 的重复代码。探针按需自己注入，见 tests/*-browser-probe.js。 -->
-  <script defer src="js/three/scene.bundle.js?v=7da990aa"></script>
+  <script defer src="js/three/scene.bundle.js?v=75136d9e"></script>
 </head>
 <body>
   <div class="page">
@@ -20,7 +22,7 @@
         <nav class="mode-tabs" aria-label="工作区">
           <button type="button" data-tab="workshop" aria-pressed="true">车间</button>
           <button type="button" data-tab="garage" aria-pressed="false">坦克仓库</button>
-          <button type="button" data-tab="mission" aria-pressed="false">第一关</button>
+          <button type="button" data-tab="mission" aria-pressed="false">关卡</button>
           <button type="button" data-tab="models" aria-pressed="false" hidden>模型仓库</button>
         </nav>
       </div>
@@ -55,6 +57,22 @@
         <span class="tape t1"></span><span class="tape t2"></span>
         <div class="shot">
           <main id="viewport" aria-label="3D 场景"></main>
+          <!-- B2：投影标注层（红笔圈注 + 蓝笔尺寸线）。由 js/three/annotations.mjs 每帧投影，点击穿透。 -->
+          <div class="annotations" id="annotations" hidden aria-hidden="true">
+            <svg class="ann-svg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <filter id="annRough" x="-20%" y="-20%" width="140%" height="140%">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="5"/>
+                  <feDisplacementMap in="SourceGraphic" scale="2.4"/>
+                </filter>
+              </defs>
+              <ellipse id="annEllipse" class="ann-ellipse" cx="0" cy="0" rx="0" ry="0" filter="url(#annRough)" style="display:none"/>
+              <path id="annDims" class="ann-dims" d=""/>
+            </svg>
+            <span class="ann-label ann-part" id="annPartLabel" hidden></span>
+            <span class="ann-label ann-dim" id="annLengthLabel" hidden></span>
+            <span class="ann-label ann-dim" id="annWidthLabel" hidden></span>
+          </div>
           <div class="combat-ui" id="combatUi" hidden aria-hidden="true">
             <!-- 左上：车体状况纸签。装甲图按受击方位分段着色，不是装饰。 -->
             <div class="cu-slip cu-vitals">
@@ -121,6 +139,39 @@
             <div class="cu-radio" id="cuRadio" hidden><b>无线电</b><span id="cuRadioText"></span></div>
             <div class="cu-locked" id="cuLocked" hidden>鼠标锁定</div>
             <div class="cu-banner" id="cuBanner" hidden></div>
+            <!-- A2：暂停与退出。纸签是常驻的鼠标路径；Esc 在指针锁下会先解锁，所以不能只靠键盘。 -->
+            <div class="cu-actions" id="cuActions">
+              <button type="button" class="cu-action" id="cuPause" data-action="pauseCombat" title="暂停（Esc）">暂停 <kbd>Esc</kbd></button>
+              <button type="button" class="cu-action" id="cuExit" data-action="goGarage" title="退出战斗，返回坦克仓库">退出战斗</button>
+            </div>
+            <!-- A2：暂停面板。继续 / 重新准备 / 返回坦克仓库 / 画质；只冻结模拟，不改 run.status。 -->
+            <div class="cu-pause" id="combatPause" hidden role="dialog" aria-modal="true" aria-label="战斗暂停">
+              <div class="cu-pause-slip">
+                <p class="cu-pause-kicker">BATTLE PAUSED</p>
+                <h2 class="cu-pause-title">战斗暂停</h2>
+                <p class="cu-pause-note">战场已冻结。继续后从停下的那一刻接着打。</p>
+                <div class="cu-pause-actions">
+                  <button type="button" class="primary" id="cuResume" data-action="resumeCombat">继续</button>
+                  <button type="button" data-action="resetTest">重新准备</button>
+                  <button type="button" data-action="goGarage">返回坦克仓库</button>
+                </div>
+                <label class="cu-pause-quality">画质
+                  <select id="pauseQuality" aria-label="画质">
+                    <option value="low">节能</option>
+                    <option value="balanced" selected>均衡</option>
+                    <option value="high">精细</option>
+                  </select>
+                </label>
+                <p class="cu-pause-hint">Esc 继续 · 暂停不会判胜负</p>
+              </div>
+            </div>
+            <!-- A3：首战引导。只在第一场战斗出现一次（localStorage steel3d.guide.combat.v1）。
+                 放在 #combatUi 内：层级低于暂停面板，暂停时会被暂停遮罩盖住。 -->
+            <div class="combat-guide" id="combatGuide" hidden>
+              <p class="guide-step" id="combatGuideStep">第 1 步 / 共 3 步</p>
+              <p class="guide-text" id="combatGuideText">瞄准与开火：移动鼠标，把准星对到目标上，按左键或空格开火。</p>
+              <div class="row"><button type="button" id="combatGuideNext" class="primary">下一步</button><button type="button" id="combatGuideSkip">跳过</button></div>
+            </div>
           </div>
         </div>
         <figcaption>
@@ -148,6 +199,19 @@
     </footer>
   </div>
 
+  <!-- A1：纸面作战地图。节点由 workbench.mjs 从 LEVELS / LEVEL_ORDER 生成，这里只有外壳。 -->
+  <div class="level-map-overlay" id="levelMap" hidden>
+    <section class="level-map-sheet" role="dialog" aria-modal="true" aria-labelledby="levelMapTitle">
+      <header class="level-map-head">
+        <div>
+          <p class="kicker">第 三 车 间 · 作 战 地 图</p>
+          <h2 id="levelMapTitle">作战地图 <em id="levelMapHint">选择一场战斗</em></h2>
+        </div>
+        <button type="button" id="levelMapClose" data-action="closeLevelMap">收起地图</button>
+      </header>
+      <div id="levelMapBody"></div>
+    </section>
+  </div>
   <div class="camera-capsule" id="cameraCapsule" hidden>
     <button type="button" data-action="camPlayer">看玩家</button>
     <button type="button" data-action="camOverview">全景</button>

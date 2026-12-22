@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { SceneRuntime } from './runtime.mjs';
 import { mountWorkbench } from './workbench.mjs';
 
+// B7（2026-12-18）：主题只覆盖 tokens.css 的语义层；默认是纸色，?theme=night / ?theme=snow 切换。
+// 用 URL 参数而不是设置界面：先让换肤可验，不在这一轮再加一块 UI。
+const themeName = new URLSearchParams(location.search).get('theme');
+if (themeName === 'night' || themeName === 'snow') document.documentElement.dataset.theme = themeName;
+
 const message = document.querySelector('#message');
 // 渲染统计是开发信息：默认隐藏，按 ~ 切换。探针读的是 window.__steel3d.info()，不读这块文本。
 const statsBox = document.querySelector('#stats');
@@ -19,7 +24,11 @@ try {
     if (statsVisible) statsBox.textContent = lastStats;
   }, text => { message.textContent = text; });
   document.querySelector('#resetCamera').addEventListener('click', () => runtime.resetCamera());
-  document.querySelector('#quality').addEventListener('change', event => runtime.setQuality(event.target.value));
+  // A2: the pause sheet has its own 画质 select; keep both selects and the runtime in sync.
+  const qualitySelect = document.querySelector('#quality'), pauseQuality = document.querySelector('#pauseQuality');
+  const applyQuality = value => { runtime?.setQuality(value); if (qualitySelect) qualitySelect.value = value; if (pauseQuality) pauseQuality.value = value; };
+  qualitySelect?.addEventListener('change', event => applyQuality(event.target.value));
+  pauseQuality?.addEventListener('change', event => applyQuality(event.target.value));
 } catch (error) {
   runtime?.dispose(); runtime = null;
   lastStats = '3D 不可用：请开启 WebGL 2 / 硬件加速';

@@ -1,0 +1,183 @@
+/* 钢铁征途 · 3D 界面设计 token（B7，2026-12-18）
+   ─────────────────────────────────────────────────────────────────────────────
+   三层：
+   1. 原始调色板 —— 颜色字面量只在这里出现（--palette-*）。
+   2. 语义层 —— 按角色命名（--surface-* / --text-* / --accent-* / --stamp-* / --line-*）。
+      主题只覆盖这一层：html[data-theme="night"] / html[data-theme="snow"]。
+   3. 标尺 —— 间距（--sp-*，数字就是像素值）/ 字号（--fs-*）/ 圆角（--radius-*）。
+   旧的 --paper / --ink / --red 等名字保留为语义层别名，旧规则不改也能跟着主题走。
+   对比度由 tools/check-contrast.js 按 gohud 四档检查：正文 4.5 / 大字与图标 3 /
+   装饰边 2 / 相邻表面 1.12。
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+
+  /* 1 ── 原始调色板 */
+  --palette-paper: #e7dec7;
+  --palette-paper-lit: #f6f0e0;
+  --palette-paper-sheet: #faf6ea;
+  --palette-slip: #f4ecd8;
+  --palette-note: #efe19a;
+  --palette-ink: #2b2620;
+  --palette-soft: #4d4437;
+  --palette-faint: #6a5e4a;
+  --palette-rule: #9c8d72;
+  --palette-red: #a5332a;
+  --palette-green: #3f5a35;
+  --palette-blue: #2f4f7a;
+  --palette-warn: #87541a;
+  --palette-dark: #16262c;
+  --palette-night: #0f1a1e;
+  --palette-on-dark: #f0e8d2;
+
+  /* 2 ── 语义层（主题覆盖这一段） */
+  --surface-page: var(--palette-paper);
+  --surface-panel: var(--palette-paper-lit);
+  --surface-sheet: var(--palette-paper-sheet);
+  --surface-slip: var(--palette-slip);
+  --surface-note: var(--palette-note);
+  --surface-dark: var(--palette-dark);
+  --surface-night: var(--palette-night);
+  --surface-pure: #ffffff;
+  --surface-glow: #f7f1e0;
+  --surface-shade: #d2c3a0;
+  --surface-map: #efe6cf;
+  --surface-bag: #f4ecd8;
+  --surface-sheet-2: #f3ead4;
+  --surface-hover: #fff7e2;
+  --surface-wash: rgba(255, 252, 242, .5);
+
+  --text-body: var(--palette-ink);
+  --text-secondary: var(--palette-soft);
+  --text-muted: var(--palette-faint);
+  --text-soft-2: #5b5142;
+  --text-on-dark: var(--palette-on-dark);
+  --text-on-note: #3a3226;
+  --text-note-muted: #5e5028;
+
+  --line-rule: var(--palette-rule);
+  --line-soft: #b9a67f;
+  --line-muted: #b3a486;
+
+  --accent-danger: var(--palette-red);
+  --accent-ok: var(--palette-green);
+  --accent-info: var(--palette-blue);
+  --accent-warn: var(--palette-warn);
+  --accent-ok-soft: #5d7a44;
+  --accent-danger-strong: #7a2b23;
+  --accent-amber: #e0a13a;
+  --stamp-red: var(--palette-red);
+
+  /* HUD 战斗反馈色 */
+  --hud-hit: #ff9a6a;
+  --hud-lock: #ffd27a;
+  --hud-damage: #ffd08a;
+  --hud-danger: #ff8f7a;
+  --hud-heal: #9ef2be;
+  --pin-hi: #e8b6a8;
+  --pin-lo: #6e1f18;
+
+  /* 3 ── 标尺：数字就是像素值 */
+  --sp-1: 1px; --sp-2: 2px; --sp-3: 3px; --sp-4: 4px; --sp-5: 5px; --sp-6: 6px;
+  --sp-7: 7px; --sp-8: 8px; --sp-9: 9px; --sp-10: 10px; --sp-11: 11px; --sp-12: 12px;
+  --sp-13: 13px; --sp-14: 14px; --sp-15: 15px; --sp-16: 16px; --sp-17: 17px; --sp-18: 18px;
+  --sp-20: 20px; --sp-22: 22px; --sp-24: 24px; --sp-26: 26px; --sp-44: 44px; --sp-50: 50px;
+
+  --fs-8-5: 8.5px; --fs-9: 9px; --fs-9-5: 9.5px; --fs-10: 10px; --fs-10-5: 10.5px;
+  --fs-11: 11px; --fs-11-5: 11.5px; --fs-12: 12px; --fs-12-5: 12.5px; --fs-13: 13px;
+  --fs-13-5: 13.5px; --fs-14: 14px; --fs-14-5: 14.5px; --fs-15: 15px; --fs-16: 16px;
+  --fs-17: 17px; --fs-18: 18px; --fs-19: 19px; --fs-20: 20px; --fs-21: 21px; --fs-22: 22px;
+  --fs-23: 23px; --fs-24: 24px; --fs-26: 26px; --fs-29: 29px; --fs-30: 30px; --fs-35: 35px;
+
+  --radius-1: 1px; --radius-2: 2px; --radius-3: 3px; --radius-6: 6px; --radius-8: 8px;
+  --radius-pill: 50%;
+
+  /* 旧变量别名（mode3d.css 旧规则与新规则共用；新规则优先语义名） */
+  --paper: var(--surface-page);
+  --paper-lit: var(--surface-panel);
+  --ink: var(--text-body);
+  --soft: var(--text-secondary);
+  --faint: var(--text-muted);
+  --rule: var(--line-rule);
+  --red: var(--accent-danger);
+  --green: var(--accent-ok);
+  --blue: var(--accent-info);
+  --wavy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='6'%3E%3Cpath d='M0,3.1C20,2.4 36,3.7 56,3S96,2.3 116,3.2S146,2.6 160,3' fill='none' stroke='%239c8d72' stroke-width='1'/%3E%3C/svg%3E");
+  --wavy-red: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='4'%3E%3Cpath d='M0,2.2C14,1.6 26,2.8 40,2.1S54,1.8 60,2.3' fill='none' stroke='%23a5332a' stroke-width='1.2'/%3E%3C/svg%3E");
+  --wavy-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='7'%3E%3Cpath d='M0,2.2C22,1.4 40,3 60,2.2S100,1.6 120,2.6S148,2 160,2.4' fill='none' stroke='%237d6f57' stroke-width='1.1'/%3E%3Cpath d='M0,5.4C24,4.8 44,6 64,5.2S104,4.6 124,5.6S150,5 160,5.2' fill='none' stroke='%237d6f57' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* ── 主题：只覆盖语义层 ─────────────────────────── */
+html[data-theme="night"] {
+  color-scheme: dark;
+  --surface-page: #171a18;
+  --surface-panel: #232823;
+  --surface-sheet: #262b26;
+  --surface-slip: #2d332d;
+  --surface-note: #3a3a22;
+  --surface-dark: #0c1214;
+  --surface-night: #080d0f;
+  --surface-pure: #30352f;
+  --surface-glow: #20251f;
+  --surface-shade: #0e1210;
+  --surface-map: #20261f;
+  --surface-bag: #242a22;
+  --surface-sheet-2: #262b26;
+  --surface-hover: #3b4239;
+  --surface-wash: rgba(255, 255, 255, .05);
+  --text-body: #f0e8d2;
+  --text-secondary: #d2c7ae;
+  --text-muted: #a99f88;
+  --text-soft-2: #c3b89f;
+  --text-on-dark: #f0e8d2;
+  --text-on-note: #f0e8d2;
+  --text-note-muted: #d8c78f;
+  --line-rule: #7d725b;
+  --line-soft: #4d5548;
+  --line-muted: #4d5548;
+  --accent-danger: #ff9b86;
+  --accent-ok: #a8d69e;
+  --accent-info: #9ec4ff;
+  --accent-warn: #ffc27a;
+  --accent-ok-soft: #8fc081;
+  --accent-danger-strong: #ffb3a0;
+  --accent-amber: #f0b55a;
+  --stamp-red: #ff9b86;
+}
+
+html[data-theme="snow"] {
+  color-scheme: light;
+  --surface-page: #e9eef1;
+  --surface-panel: #f8fbfc;
+  --surface-sheet: #ffffff;
+  --surface-slip: #ffffff;
+  --surface-note: #f4f0c8;
+  --surface-dark: #101c22;
+  --surface-night: #0a1418;
+  --surface-pure: #ffffff;
+  --surface-glow: #f7fafc;
+  --surface-shade: #cfdae2;
+  --surface-map: #f2f6f8;
+  --surface-bag: #f4f8fa;
+  --surface-sheet-2: #f8fbfc;
+  --surface-hover: #ffffff;
+  --surface-wash: rgba(255, 255, 255, .55);
+  --text-body: #1c2630;
+  --text-secondary: #35434f;
+  --text-muted: #4f5f6e;
+  --text-soft-2: #3e4d5a;
+  --text-on-dark: #eaf2f6;
+  --text-on-note: #26303a;
+  --text-note-muted: #4f5a3a;
+  --line-rule: #8fa2b1;
+  --line-soft: #b7c5cf;
+  --line-muted: #b7c5cf;
+  --accent-danger: #a5332a;
+  --accent-ok: #2f5d3a;
+  --accent-info: #2f4f7a;
+  --accent-warn: #87541a;
+  --accent-ok-soft: #4f7a56;
+  --accent-danger-strong: #7a2b23;
+  --accent-amber: #a86f1c;
+  --stamp-red: #a5332a;
+}
