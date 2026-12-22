@@ -102,6 +102,8 @@ window.__steel2dBoot = function () {
   var startButton = document.getElementById("startButton");
   var partsValue = document.getElementById("partsValue");
   var shopButton = document.getElementById("shopButton");
+  var refitEntryButton = document.getElementById("refitEntryButton");
+  var leaderboardEntryButton = document.getElementById("leaderboardEntryButton");
   var musicButton = document.getElementById("musicButton");
   var musicVolumePanel = document.getElementById("musicVolumePanel");
   var musicVolumeSlider = document.getElementById("musicVolumeSlider");
@@ -122,13 +124,18 @@ window.__steel2dBoot = function () {
   var helpPages = document.querySelectorAll(".help-page");
   var helpPageIndex = 0;
   var shopPanel = document.getElementById("shopPanel");
+  var shopDialog = shopPanel.querySelector(".shop-dialog");
   var shopCloseButton = document.getElementById("shopCloseButton");
-  var shopTabs = document.getElementById("shopTabs");
+  var shopBackButton = document.getElementById("shopBackButton");
+  var shopEyebrow = document.getElementById("shopEyebrow");
+  var shopSubTabs = document.getElementById("shopSubTabs");
+  var shopTitle = document.getElementById("shopTitle");
   var shopItems = document.getElementById("shopItems");
   var economySummary = document.getElementById("economySummary");
   var shopStatus = document.getElementById("shopStatus");
   var shopPartsValue = document.getElementById("shopPartsValue");
-  var shopCategory = "refit";
+  var shopCategory = "shop";
+  var shopSubCategory = "upgrades";
   var lastLeaderboardRevision = 0;
   var plazaUi = {
     comments: Object.create(null),
@@ -341,33 +348,66 @@ window.__steel2dBoot = function () {
     recordSummary.textContent = "本机纪录：最高 " + String(record.highScore || 0).padStart(4, "0") + " · 最快 " + formatTime(record.bestTime);
   }
 
+  var shopTabLabels = { shop: "商店", refit: "改装", leaderboard: "排行榜", plaza: "战报广场" };
+  var shopEyebrowLabels = { shop: "零件整备中心", refit: "永久改装", leaderboard: "每日无尽竞速", plaza: "每日战报" };
+
+  function shopTabStatus(category) {
+    if (category === "refit") { return "选择一项改装"; }
+    if (category === "leaderboard") { return "每日排行榜"; }
+    if (category === "plaza") { return "每日战报广场"; }
+    return "选择一项商品";
+  }
+
+  function shopItemCategory() {
+    return shopCategory === "shop" ? shopSubCategory : shopCategory;
+  }
+
+  function economyClaimsMarkup(summary) {
+    var idleMinutes = Math.floor(summary.idle.progressMs / 60000);
+    return '<div class="economy-summary-head"><strong>零件补给</strong><span>挂机与战斗时长奖励</span></div>' +
+      '<div class="economy-line"><strong>挂机</strong><span>' + idleMinutes + " / " + (summary.idle.maxHours * 60) + " 分钟 · 可领 " + summary.idle.parts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-idle" ' + (summary.idle.parts <= 0 ? "disabled" : "") + '>领取挂机</button></div>' +
+      '<div class="economy-line"><strong>今日战斗</strong><span>' + summary.daily.countedMinutes + " / " + summary.daily.maxMinutes + " 分钟 · 可领 " + summary.daily.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-daily" ' + (summary.daily.claimableParts <= 0 ? "disabled" : "") + '>领取今日</button></div>' +
+      '<div class="economy-line"><strong>累计战斗</strong><span>' + summary.lifetime.hours + " 小时 · 可领 " + summary.lifetime.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-lifetime" ' + (summary.lifetime.claimableParts <= 0 ? "disabled" : "") + '>领取累计</button></div>';
+  }
+
+  function leaderboardSummaryMarkup(summary, connection) {
+    var remote = Boolean(connection && connection.remote);
+    var leaderboard = summary.leaderboard;
+    var rankText = leaderboard.rank ? (remote ? "全服第 " : "无尽第 ") + leaderboard.rank + " 名" : "暂无排名";
+    var syncText = remote ? leaderboardSyncText(connection) : "";
+    return '<div class="economy-line"><strong id="leaderboardTitle">' + (remote ? "全服排行榜" : "本机排行榜") + '</strong><span id="leaderboardRankSummary">' + rankText + " · 待领每日奖励 " + summary.leaderboardPendingParts + " 零件" + syncText + '</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-leaderboard" ' + (summary.leaderboardPendingParts <= 0 ? "disabled" : "") + '>领取榜单</button></div>' +
+      (remote ? '<div class="economy-line leaderboard-nickname-line"><strong>车长昵称</strong><span class="leaderboard-nickname-field"><input id="leaderboardNicknameInput" type="text" maxlength="' + TankGame.ReworkConfig.economy.leaderboard.nicknameMaxLength + '" value="' + escapeHtml(game.economyData.profile.nickname) + '" aria-label="车长昵称" autocomplete="off"><button type="button" class="secondary-button economy-claim-button" data-economy-action="save-nickname">保存昵称</button></span></div><div id="leaderboardBoard" class="leaderboard-board">' + leaderboardBoardMarkup() + '</div><div class="economy-line leaderboard-plaza-entry"><strong>每日战报广场</strong><span>战报卡 · 点赞 · 简短评论 · 管理员公告</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="open-plaza">进入广场</button></div>' : '<p class="economy-note">离线本机榜：由本地成绩与本地机器人生成，不与其他玩家联网比较。</p>');
+  }
+
   function renderShop() {
     var Rework = TankGame.ReworkConfig;
-    var refitCategory = Rework.economy.refit.category;
     var leaderboardConnection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : { remote: false, online: true, lastSyncAt: 0 };
     var leaderboardRemote = Boolean(leaderboardConnection.remote);
-    if (shopCategory === "plaza" && !leaderboardRemote) { shopCategory = "refit"; }
-    var categories = [refitCategory];
-    if (leaderboardRemote) { categories.push({ id: "plaza", label: "战报广场" }); }
-    categories = categories.concat(Config.shop.categories);
-    shopTabs.innerHTML = categories.map(function (category) {
-      return '<button class="shop-tab ' + (category.id === shopCategory ? "is-active" : "") + '" type="button" data-shop-category="' + category.id + '">' + category.label + '</button>';
-    }).join("");
+    if (shopCategory === "plaza" && !leaderboardRemote) { shopCategory = "shop"; }
+    if (shopDialog) { shopDialog.dataset.view = shopCategory; }
+    if (shopTitle) { shopTitle.textContent = shopTabLabels[shopCategory] || "商店"; }
+    if (shopEyebrow) { shopEyebrow.textContent = shopEyebrowLabels[shopCategory] || "零件整备中心"; }
+    if (shopBackButton) { shopBackButton.hidden = shopCategory !== "plaza"; }
+    if (shopSubTabs) {
+      if (shopCategory === "shop") {
+        shopSubTabs.hidden = false;
+        shopSubTabs.innerHTML = Config.shop.categories.map(function (category) {
+          return '<button class="shop-subtab ' + (category.id === shopSubCategory ? "is-active" : "") + '" type="button" data-shop-subcategory="' + category.id + '"' + (category.id === shopSubCategory ? ' aria-current="page"' : '') + '>' + category.label + '</button>';
+        }).join("");
+      } else {
+        shopSubTabs.hidden = true;
+        shopSubTabs.innerHTML = "";
+      }
+    }
     if (economySummary) {
       economySummary.classList.toggle("is-plaza", shopCategory === "plaza");
-      if (shopCategory === "refit") {
-        var summary = game.getEconomySummary();
-        var idleMinutes = Math.floor(summary.idle.progressMs / 60000);
-        var leaderboard = summary.leaderboard;
-        var leaderboardRankText = leaderboard.rank ? (leaderboardRemote ? "全服第 " : "无尽第 ") + leaderboard.rank + " 名" : "暂无排名";
-        var leaderboardSync = leaderboardRemote ? leaderboardSyncText(leaderboardConnection) : "";
+      economySummary.classList.toggle("is-leaderboard", shopCategory === "leaderboard");
+      if (shopCategory === "shop") {
         economySummary.hidden = false;
-        economySummary.innerHTML =
-          '<div class="economy-line"><strong>挂机</strong><span>' + idleMinutes + " / " + (summary.idle.maxHours * 60) + " 分钟 · 可领 " + summary.idle.parts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-idle" ' + (summary.idle.parts <= 0 ? "disabled" : "") + '>领取挂机</button></div>' +
-          '<div class="economy-line"><strong>今日战斗</strong><span>' + summary.daily.countedMinutes + " / " + summary.daily.maxMinutes + " 分钟 · 可领 " + summary.daily.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-daily" ' + (summary.daily.claimableParts <= 0 ? "disabled" : "") + '>领取今日</button></div>' +
-          '<div class="economy-line"><strong>累计战斗</strong><span>' + summary.lifetime.hours + " 小时 · 可领 " + summary.lifetime.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-lifetime" ' + (summary.lifetime.claimableParts <= 0 ? "disabled" : "") + '>领取累计</button></div>' +
-          '<div class="economy-line"><strong id="leaderboardTitle">' + (leaderboardRemote ? "全服排行榜" : "本机排行榜") + '</strong><span id="leaderboardRankSummary">' + leaderboardRankText + " · 待领每日奖励 " + summary.leaderboardPendingParts + " 零件" + leaderboardSync + '</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-leaderboard" ' + (summary.leaderboardPendingParts <= 0 ? "disabled" : "") + '>领取榜单</button></div>' +
-          (leaderboardRemote ? '<div class="economy-line leaderboard-nickname-line"><strong>车长昵称</strong><span class="leaderboard-nickname-field"><input id="leaderboardNicknameInput" type="text" maxlength="' + Rework.economy.leaderboard.nicknameMaxLength + '" value="' + escapeHtml(game.economyData.profile.nickname) + '" aria-label="车长昵称" autocomplete="off"><button type="button" class="secondary-button economy-claim-button" data-economy-action="save-nickname">保存昵称</button></span></div><div id="leaderboardBoard" class="leaderboard-board">' + leaderboardBoardMarkup() + '</div><div class="economy-line leaderboard-plaza-entry"><strong>每日战报广场</strong><span>战报卡 · 点赞 · 简短评论 · 管理员公告</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="open-plaza">进入广场</button></div>' : '');
+        economySummary.innerHTML = economyClaimsMarkup(game.getEconomySummary());
+      } else if (shopCategory === "leaderboard") {
+        economySummary.hidden = false;
+        economySummary.innerHTML = leaderboardSummaryMarkup(game.getEconomySummary(), leaderboardConnection);
       } else if (shopCategory === "plaza") {
         economySummary.hidden = false;
         economySummary.innerHTML = plazaMarkup();
@@ -376,7 +416,7 @@ window.__steel2dBoot = function () {
         economySummary.innerHTML = "";
       }
     }
-    if (shopCategory === "plaza") {
+    if (shopCategory === "plaza" || shopCategory === "leaderboard") {
       shopItems.hidden = true;
       shopItems.innerHTML = "";
       return;
@@ -390,7 +430,8 @@ window.__steel2dBoot = function () {
       }).join("");
       return;
     }
-    if (shopCategory === "skins") {
+    var itemCategory = shopItemCategory();
+    if (itemCategory === "skins") {
       var characterId = game.shopData.equippedCharacter || "standard";
       var characters = Rework.characters;
       var skinItems = game.getCharacterSkins(characterId);
@@ -406,12 +447,12 @@ window.__steel2dBoot = function () {
       }).join("");
       return;
     }
-    var items = Config.shop[shopCategory] || [];
+    var items = Config.shop[itemCategory] || [];
     shopItems.innerHTML = items.map(function (item) {
-      var level = game.getShopLevel(shopCategory, item.id);
+      var level = game.getShopLevel(itemCategory, item.id);
       var capped = level >= item.maxLevel;
-      var available = ["boosts", "items"].indexOf(shopCategory) === -1 || game.isShopItemAvailable(shopCategory, item.id);
-      var action = !available ? "切换模式" : (capped ? "已满级" : (game.getShopCost(shopCategory, item.id) + " 零件"));
+      var available = ["boosts", "items"].indexOf(itemCategory) === -1 || game.isShopItemAvailable(itemCategory, item.id);
+      var action = !available ? "切换模式" : (capped ? "已满级" : (game.getShopCost(itemCategory, item.id) + " 零件"));
       var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
       var modeText = item.allowedModes ? "适用：" + item.allowedModes.map(function (modeId) { return Config.modes[modeId].label.replace("模式", ""); }).join(" / ") : "适用：所有模式";
       var disabled = !available || capped;
@@ -946,7 +987,7 @@ window.__steel2dBoot = function () {
       if (!plazaEditing()) { renderPlazaNow(); }
       return;
     }
-    if (shopCategory !== "refit") { return; }
+    if (shopCategory !== "leaderboard") { return; }
     var summary = game.getEconomySummary();
     var connection = game.getLeaderboardConnection();
     var titleEl = document.getElementById("leaderboardTitle");
@@ -1201,23 +1242,51 @@ window.__steel2dBoot = function () {
     syncInterface();
   }
 
-  shopButton.addEventListener("click", function () {
+  function shopMenuButton() {
+    if (shopCategory === "refit") { return refitEntryButton; }
+    if (shopCategory === "leaderboard" || shopCategory === "plaza") { return leaderboardEntryButton; }
+    return shopButton;
+  }
+
+  function openShopView(view) {
+    if (game.state !== Config.states.MENU) { return; }
+    shopCategory = view;
     game.openShop();
-    shopStatus.textContent = "选择一项商品";
+    shopStatus.textContent = shopTabStatus(shopCategory);
     syncInterface();
     if (shopCategory === "plaza") { openPlazaView(); }
     shopCloseButton.focus();
-  });
+  }
 
-  shopCloseButton.addEventListener("click", function () { game.closeShop(); syncInterface(); shopButton.focus(); });
-  shopTabs.addEventListener("click", function (event) {
-    var tab = event.target.closest("[data-shop-category]");
-    if (!tab) { return; }
-    shopCategory = tab.dataset.shopCategory;
-    shopStatus.textContent = "选择一项商品";
-    renderShop();
-    if (shopCategory === "plaza") { openPlazaView(); }
-  });
+  function closeShopView() {
+    var returnButton = shopMenuButton();
+    game.closeShop();
+    syncInterface();
+    returnButton.focus();
+  }
+
+  shopButton.addEventListener("click", function () { openShopView("shop"); });
+  refitEntryButton.addEventListener("click", function () { openShopView("refit"); });
+  leaderboardEntryButton.addEventListener("click", function () { openShopView("leaderboard"); });
+  shopCloseButton.addEventListener("click", closeShopView);
+  if (shopBackButton) {
+    shopBackButton.addEventListener("click", function () {
+      shopCategory = "leaderboard";
+      shopStatus.textContent = shopTabStatus(shopCategory);
+      renderShop();
+      syncInterface();
+      shopCloseButton.focus();
+    });
+  }
+  if (shopSubTabs) {
+    shopSubTabs.addEventListener("click", function (event) {
+      var tab = event.target.closest("[data-shop-subcategory]");
+      if (!tab) { return; }
+      shopSubCategory = tab.dataset.shopSubcategory;
+      shopStatus.textContent = shopTabStatus("shop");
+      renderShop();
+    });
+  }
   if (economySummary) {
     economySummary.addEventListener("click", function (event) {
       var button = event.target.closest("[data-economy-action]");
@@ -1273,12 +1342,13 @@ window.__steel2dBoot = function () {
     var result;
     var bulk;
     if (!button) { return; }
-    item = game.getShopItem(shopCategory, button.dataset.shopId);
-    if (shopCategory === "skins" && game.shopData.skins[button.dataset.shopId]) {
+    var itemCategory = shopItemCategory();
+    item = game.getShopItem(itemCategory, button.dataset.shopId);
+    if (itemCategory === "skins" && game.shopData.skins[button.dataset.shopId]) {
       game.equipSkin(button.dataset.shopId, game.shopData.equippedCharacter);
       shopStatus.textContent = "已装备 " + item.label;
     } else {
-      result = event.shiftKey ? game.purchaseShopItemMax(shopCategory, button.dataset.shopId) : game.purchaseShopItem(shopCategory, button.dataset.shopId);
+      result = event.shiftKey ? game.purchaseShopItemMax(itemCategory, button.dataset.shopId) : game.purchaseShopItem(itemCategory, button.dataset.shopId);
       if (event.shiftKey && result.purchased) {
         shopStatus.textContent = "已购买 " + item.label + " ×" + result.purchased + "，共消耗 " + result.cost + " 零件";
         bulk = true;
@@ -1807,9 +1877,7 @@ window.__steel2dBoot = function () {
       return;
     }
     if (event.code === "Escape" && game.state === Config.states.SHOP) {
-      game.closeShop();
-      syncInterface();
-      shopButton.focus();
+      closeShopView();
       event.preventDefault();
       return;
     }
@@ -1963,7 +2031,7 @@ window.__steel2dBoot = function () {
     }
     if (game.leaderboardRevision && game.leaderboardRevision !== lastLeaderboardRevision) {
       lastLeaderboardRevision = game.leaderboardRevision;
-      if (!shopPanel.hidden && (shopCategory === "refit" || shopCategory === "plaza")) { refreshLeaderboardUi(); }
+      if (!shopPanel.hidden && (shopCategory === "leaderboard" || shopCategory === "plaza")) { refreshLeaderboardUi(); }
     }
     if (TankGame.Quality) { TankGame.Quality.sample(performance.now() - frameStart, currentTime); }
     requestAnimationFrame(frame);

@@ -23,6 +23,10 @@
     opened = Boolean(panel && !panel.hidden);
   }
   assert(opened, '商店面板没有打开（等待 16s 后仍未打开）');
+  assert(!document.getElementById('shopTabs'), '商店不应再与改装/排行榜共用顶层页签');
+  const entryButtons = ['shopButton', 'refitEntryButton', 'leaderboardEntryButton'].map((id) => document.getElementById(id));
+  assert(entryButtons.every(Boolean), '主菜单应有商店/改装/排行榜三个独立入口');
+  assert(document.getElementById('shopTitle').textContent.trim() === '商店', '商店入口打开的是商店界面');
 
   const cards = [...document.querySelectorAll('#shopItems .shop-item')];
   assert(cards.length > 0, '商品没有渲染');
@@ -37,11 +41,10 @@
     statusAfterBuy = document.getElementById('shopStatus').textContent.trim();
   }
 
-  // 切到最后一个分类（皮肤），验证 getShopLevel 的 skins 分支
-  const tabs = [...document.querySelectorAll('#shopTabs .shop-tab')];
-  const lastTab = tabs[tabs.length - 1];
-  const lastTabLabel = lastTab ? lastTab.textContent.trim() : '';
-  if (lastTab) { lastTab.click(); await sleep(300); }
+  // 商店界面内切到二级子栏目的「皮肤」，验证 getShopLevel 的 skins 分支
+  const subTabs = [...document.querySelectorAll('#shopSubTabs .shop-subtab')];
+  const skinTab = subTabs.find((tab) => tab.textContent.trim() === '皮肤');
+  if (skinTab) { skinTab.click(); await sleep(300); }
   const skinCards = document.querySelectorAll('#shopItems .shop-item').length;
 
   return {
@@ -50,8 +53,9 @@
     cards: cards.length,
     firstAction,
     statusAfterBuy,
-    tabLabels: tabs.map((tab) => tab.textContent.trim()),
-    lastTabLabel,
+    entryButtons: entryButtons.map((button) => button.textContent.trim()),
+    subTabLabels: subTabs.map((tab) => tab.textContent.trim()),
+    lastTabLabel: skinTab ? skinTab.textContent.trim() : '',
     skinCards,
   };
 })()

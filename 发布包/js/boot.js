@@ -70,7 +70,7 @@
     "js/rework-traps.js": "65eb18c9",
     "js/rework-economy.js": "b8ac8696",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "dc870060"
+    "js/main.js": "c774f501"
   };
   // @generated-end
 

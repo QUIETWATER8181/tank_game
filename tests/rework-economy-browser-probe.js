@@ -31,19 +31,42 @@
   await waitFor(() => window.__economyProbeGame, 5000, '捕获主循环 Game 实例');
   const game = window.__economyProbeGame;
 
+  const entryLabels = ['shopButton', 'refitEntryButton', 'leaderboardEntryButton'].map((id) => {
+    const button = document.getElementById(id);
+    assert(button, '主菜单缺少独立入口按钮 ' + id);
+    return button.textContent.trim();
+  });
+  assert(entryLabels.join('/') === '商店/改装/排行榜', '主菜单应分别提供 商店 / 改装 / 排行榜 三个入口，实际：' + entryLabels.join('/'));
+  assert(!document.getElementById('shopTabs'), '不应再有把三者混在一起的顶层页签栏');
+
   document.getElementById('shopButton').click();
-  await waitFor(() => visible('shopPanel') && text('shopStatus') === '选择一项商品', 5000, '打开商店/改装界面');
-  const tabLabels = Array.from(document.querySelectorAll('#shopTabs .shop-tab')).map((tab) => tab.textContent.trim());
-  assert(tabLabels[0] === '改装' && tabLabels[tabLabels.length - 1] === '皮肤', '商店栏目为改装+旧四栏');
-  assert(visible('economySummary') && /挂机/.test(text('economySummary')) && /今日战斗/.test(text('economySummary')) && /本机排行榜/.test(text('economySummary')), '改装页显示经济摘要');
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && text('shopStatus') === '选择一项商品', 5000, '打开商店界面');
+  const subTabLabels = Array.from(document.querySelectorAll('#shopSubTabs .shop-subtab')).map((tab) => tab.textContent.trim());
+  assert(subTabLabels.join('/') === '强化/增益/道具/皮肤', '商店页保留旧四栏，实际：' + subTabLabels.join('/'));
+  assert(visible('economySummary') && /挂机/.test(text('economySummary')) && /今日战斗/.test(text('economySummary')) && !/排行榜/.test(text('economySummary')), '商店页只显示零件补给摘要，不混入排行榜');
+  assert(document.querySelectorAll('#shopItems .refit-item').length === 0 && document.querySelectorAll('#shopItems .shop-item').length === 3, '商店页默认显示强化商品，不混入改装项');
+
+  // 排行榜是独立界面：关闭商店后从主菜单的「排行榜」入口直接打开，不混入商品或改装项。
+  document.getElementById('shopCloseButton').click();
+  await waitFor(() => !visible('shopPanel'), 1500, '关闭商店界面');
+  document.getElementById('leaderboardEntryButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '排行榜' && /本机排行榜/.test(text('economySummary')), 3000, '从主菜单直接打开排行榜界面');
+  assert(document.querySelectorAll('#shopItems .shop-item').length === 0, '排行榜界面不显示商品');
+  assert(!visible('shopSubTabs'), '排行榜界面不显示商店子栏目');
+  assert(text('shopEyebrow') === '每日无尽竞速', '排行榜界面使用独立标题区');
+
+  // 改装也是独立界面：从主菜单的「改装」入口直接打开，只显示 7 项改装。
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('refitEntryButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '改装' && document.querySelectorAll('#shopItems .refit-item').length === 7, 3000, '从主菜单直接打开改装界面');
+  assert(!visible('economySummary') && !visible('shopSubTabs'), '改装界面不混入经济摘要与商店子栏目');
   const refitCards = document.querySelectorAll('#shopItems .refit-item');
   assert(refitCards.length === 7, '坦克改装初始应有 6 个场地技能 + 后勤扩容共 7 项');
   assert(/未解锁/.test(refitCards[0].textContent) && /1200/.test(refitCards[0].textContent), '机械飞升初始未解锁，解锁价 1200 暂定');
 
   // 购买/升级：永久解锁场地技能并刷新 UI、存档。
   game.parts = 10000;
-  document.querySelector('#shopTabs [data-shop-category="refit"]').click();
-  await sleep(100);
   document.querySelector('#shopItems [data-refit-id="fieldSkill:mechanicalAscension"]').click();
   await waitFor(() => game.getFieldSkillLevel('mechanicalAscension') === 1 && game.parts === 8800, 2500, '解锁机械飞升');
   assert(/永久解锁/.test(text('shopStatus')) && /Lv\.1/.test(text('shopStatus')), '解锁成功状态提示');
@@ -56,8 +79,10 @@
   // 挂机领取：4 小时可领 12 零件（8h/24 的暂定比例）。
   game.economyData.lastSeenAt = Date.now() - 4 * 3600000;
   game.economyData.idleProgressMs = 0;
-  document.querySelector('#shopTabs [data-shop-category="refit"]').click();
-  await waitFor(() => /可领 12 零件/.test(text('economySummary')), 2500, '挂机4小时显示可领12');
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('shopButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && /可领 12 零件/.test(text('economySummary')), 2500, '挂机4小时显示可领12');
   const idleClaimButton = document.querySelector('[data-economy-action="claim-idle"]');
   assert(idleClaimButton && !idleClaimButton.disabled, '挂机领取按钮应可点击');
   idleClaimButton.click();
@@ -67,14 +92,16 @@
   // 今日战斗时长：10min→2 零件；累计战斗只读同一存档，跨日清零由 Node 单测覆盖。
   game.tickEconomy(600, true);
   await waitFor(() => game.getDailyBattleStatus().claimableParts === 2, 2000, '累计10min战斗时长');
-  document.querySelector('#shopTabs [data-shop-category="refit"]').click();
-  await waitFor(() => /今日战斗/.test(text('economySummary')) && /可领 2 零件/.test(text('economySummary')), 2000, '今日战斗显示可领2');
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('shopButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && /今日战斗/.test(text('economySummary')) && /可领 2 零件/.test(text('economySummary')), 2500, '今日战斗显示可领2');
   document.querySelector('[data-economy-action="claim-daily"]').click();
   await waitFor(() => game.parts === 7914 && /已领取 2 零件/.test(text('shopStatus')), 2500, '领取今日战斗2零件');
 
   // 角色 + 皮肤下拉：标准型 5 款 → 原型车 4 款。
-  document.querySelector('#shopTabs [data-shop-category="skins"]').click();
-  await waitFor(() => document.getElementById('skinCharacterSelect') && !visible('economySummary'), 2500, '皮肤页显示角色下拉');
+  document.querySelector('#shopSubTabs [data-shop-subcategory="skins"]').click();
+  await waitFor(() => document.getElementById('skinCharacterSelect'), 2500, '皮肤子栏目显示角色下拉');
   const characterSelect = document.getElementById('skinCharacterSelect');
   assert(Array.from(characterSelect.options).map((option) => option.value).join(',') === 'standard,prototype', '角色下拉有标准型/原型车');
   assert(document.querySelectorAll('#shopItems .shop-item').length === 5, '标准型显示 5 款皮肤');
@@ -96,15 +123,18 @@
   game.saveLeaderboardMockData();
   const rolled = game.getLeaderboardMe();
   assert(rolled.dayKey === today && rolled.pendingRewards.length === 1 && rolled.pendingRewards[0].rank === 1 && rolled.pendingRewards[0].parts === 100, '跨日滚动生成第1名待领奖励100');
-  document.querySelector('#shopTabs [data-shop-category="refit"]').click();
-  await waitFor(() => /待领每日奖励 100 零件/.test(text('economySummary')), 2500, '经济摘要显示榜单待领100');
+  document.getElementById('shopCloseButton').click();
+  await sleep(80);
+  document.getElementById('leaderboardEntryButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '排行榜' && /待领每日奖励 100 零件/.test(text('economySummary')), 2500, '排行榜界面显示待领100');
   document.querySelector('[data-economy-action="claim-leaderboard"]').click();
   await waitFor(() => game.parts === 8014 && /已领取 100 零件/.test(text('shopStatus')), 2500, '领取榜单奖励100零件');
   assert(game.leaderboardMock.perks.shopFullUnlockDate === today, 'mock 记录次日全解锁效果字段');
 
   return {
     passed: true,
-    tabs: tabLabels,
+    entryButtons: entryLabels,
+    subTabs: subTabLabels,
     refitCards: 7,
     fieldSkillUnlockedAndUpgraded: true,
     idlePartsClaimed: 12,

@@ -7,7 +7,7 @@
   <!-- M4 全服排行榜：留空 = 本机 mock；部署 Cloudflare Worker 后填它的 origin（无尾斜杠）。 -->
   <meta name="steel-leaderboard-endpoint" content="https://sj-leaderboard.quietwater-ds.xyz">
   <title>钢铁征途 坦克大战</title>
-  <link rel="stylesheet" href="css/style.css?v=1de9d04f">
+  <link rel="stylesheet" href="css/style.css?v=752a72e5">
   <!-- 精灵图不再首屏 preload：2D 引擎本身是按需加载的（js/boot.js），
        图跟着引擎一起在玩家真的点 2D 时才拉，由 boot.js 注入同样的 preload 链接。 -->
 </head>
@@ -170,9 +170,11 @@
       </section>
 
       <section id="menuPanel" class="overlay-panel menu-panel">
-        <div class="menu-economy" aria-label="零件与商店">
+        <div class="menu-economy" aria-label="零件与经济">
           <div class="parts-balance"><span class="parts-icon" aria-hidden="true">◆</span><span>零件</span><strong id="partsValue">0</strong></div>
           <button id="shopButton" class="shop-button" type="button" title="打开商店" aria-label="打开商店">商店</button>
+          <button id="refitEntryButton" class="shop-button" type="button" title="打开改装" aria-label="打开改装">改装</button>
+          <button id="leaderboardEntryButton" class="shop-button" type="button" title="打开排行榜" aria-label="打开排行榜">排行榜</button>
         </div>
         <p class="eyebrow">超级大运坦克</p>
         <h1>钢铁征途 坦克大战</h1>
@@ -283,15 +285,16 @@
         <div class="shop-dialog" role="dialog" aria-modal="true">
           <header class="shop-header">
             <div>
-              <p class="eyebrow">零件整备中心</p>
+              <p id="shopEyebrow" class="eyebrow">零件整备中心</p>
               <h2 id="shopTitle">商店</h2>
             </div>
             <div class="shop-header-actions">
+              <button id="shopBackButton" class="shop-back-button" type="button" title="返回排行榜" aria-label="返回排行榜" hidden>← 排行榜</button>
               <div class="shop-balance"><span class="parts-icon" aria-hidden="true">◆</span><strong id="shopPartsValue">0</strong></div>
               <button id="shopCloseButton" class="help-close-button" type="button" title="返回主菜单" aria-label="返回主菜单">×</button>
             </div>
           </header>
-          <nav id="shopTabs" class="shop-tabs" aria-label="商店栏目"></nav>
+          <nav id="shopSubTabs" class="shop-subtabs" aria-label="商店分类" hidden></nav>
           <div id="economySummary" class="economy-summary" hidden></div>
           <p id="shopStatus" class="shop-status" aria-live="polite">选择一项商品</p>
           <div id="shopItems" class="shop-items"></div>
@@ -431,6 +434,6 @@
 
   <!-- 2D 引擎（19 个脚本，约 727 KB）不再首屏加载：js/boot.js 在玩家第一次碰 2D 按钮时
        按原顺序拉下来并启动，然后重放那次点击。想直接进引擎（探针 / 控制台）就 await __steel2d.load()。 -->
-  <script defer src="js/boot.js?v=a87264df"></script>
+  <script defer src="js/boot.js?v=9b337606"></script>
 </body>
 </html>

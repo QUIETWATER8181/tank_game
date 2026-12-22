@@ -63,13 +63,15 @@
   result = await game.submitLeaderboardScore('endless', 4321, undefined, 5);
   assert(result.ok && result.rank === 3, '本机 4321 分排第 3');
 
-  document.getElementById('shopButton').click();
-  await waitFor(() => visible('shopPanel') && text('shopStatus') === '选择一项商品', 5000, '打开商店');
-  const plazaTab = document.querySelector('[data-shop-category="plaza"]');
-  assert(plazaTab, '远程模式出现战报广场页签');
-  plazaTab.click();
-  await waitFor(() => document.getElementById('plazaRoot') && cards().length === 3, 7000, '加载三张战报卡');
+  document.getElementById('leaderboardEntryButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '排行榜' && visible('leaderboardBoard'), 6000, '从主菜单打开排行榜界面');
+  const plazaEntry = document.querySelector('[data-economy-action="open-plaza"]');
+  assert(plazaEntry, '排行榜界面提供进入战报广场的入口');
+  plazaEntry.click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '战报广场' && document.getElementById('plazaRoot') && cards().length === 3, 7000, '加载三张战报卡');
+  assert(visible('shopBackButton'), '战报广场界面提供返回排行榜按钮');
   assert(cardIds().join(',') === 'probe-rival,probe-third,' + playerId, '战报卡按名次排序');
+  const initialRankOrder = cardIds();
   assert(card('probe-rival').textContent.indexOf('北境对手') !== -1 && card('probe-rival').textContent.indexOf('第 8 关') !== -1, '第一张战报卡显示昵称与最高关卡');
   assert(card('probe-rival').querySelector('.plaza-rank').textContent.trim() === '#1', '第一名显示 #1');
   assert(card(playerId).classList.contains('is-me') && card(playerId).textContent.indexOf('铁骑侦察') !== -1, '本机战报卡高亮');
@@ -197,12 +199,16 @@
   }, 6000, '重新展开历史日评论并读取到新评论');
   assert(document.querySelector('.plaza-announcement.is-pinned'), '历史日仍展示置顶公告');
 
+  // 返回排行榜界面：战报广场是独立界面，不是商店里的页签。
+  document.getElementById('shopBackButton').click();
+  await waitFor(() => text('shopTitle') === '排行榜' && visible('leaderboardBoard') && !visible('shopBackButton'), 4000, '战报广场返回排行榜界面');
+
   return {
     passed: true,
     playerId,
     today: previousDay,
     cards: 3,
-    rankOrder: cardIds(),
+    rankOrder: initialRankOrder,
     likeSortVerified: true,
     commentFlow: 'post/delete-own/admin-hide/unhide/delete',
     announcementFlow: 'create/pin/unpin/pin',

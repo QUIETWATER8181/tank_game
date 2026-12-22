@@ -37,10 +37,10 @@
   assert(game.isLeaderboardRemote() === true, '配置端点后自动切到远程全服榜');
   assert(game.getLeaderboardConnection().endpoint === endpoint, '端点解析正确');
 
-  document.getElementById('shopButton').click();
-  await waitFor(() => visible('shopPanel') && text('shopStatus') === '选择一项商品', 5000, '打开商店/改装界面');
+  document.getElementById('leaderboardEntryButton').click();
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '排行榜', 5000, '从主菜单打开排行榜界面');
   await game.refreshLeaderboard();
-  await waitFor(() => /全服排行榜/.test(text('economySummary') || '') && visible('leaderboardBoard'), 4000, '改装页切到全服排行榜 UI');
+  await waitFor(() => /全服排行榜/.test(text('economySummary') || '') && visible('leaderboardBoard'), 4000, '排行榜界面显示全服排行榜 UI');
   const nicknameInput = document.getElementById('leaderboardNicknameInput');
   assert(nicknameInput && nicknameInput.value === '本机指挥官', '全服榜提供可编辑车长昵称');
   assert(document.querySelector('#leaderboardBoard .leaderboard-empty'), '空榜显示等待/暂无成绩文案');
