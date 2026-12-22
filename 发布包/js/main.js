@@ -1025,7 +1025,14 @@ window.__steel2dBoot = function () {
 
   function showEconomyClaimResult(claimed) {
     if (claimed && claimed.ok) {
-      shopStatus.textContent = "已领取 " + claimed.parts + " 零件" + (claimed.label ? " · " + claimed.label : "");
+      // 补领很久以前的榜时，次日效果可能已经过期；别只说「商店暂时全解锁」让玩家误会。
+      var expiredNote = "";
+      if (claimed.effect && claimed.day && window.TankGame && TankGame.ReworkEconomy) {
+        var effectDay = TankGame.ReworkEconomy.nextDateKey(claimed.day);
+        var todayKey = TankGame.ReworkEconomy.beijingDateKey(Date.now());
+        if (effectDay < todayKey) { expiredNote = "（该效果已过期）"; }
+      }
+      shopStatus.textContent = "已领取 " + claimed.parts + " 零件" + (claimed.label ? " · " + claimed.label + expiredNote : "");
     } else if (claimed && claimed.reason === "network") {
       shopStatus.textContent = "全服榜暂时离线，奖励尚未领取";
     } else if (claimed && claimed.reason === "pending") {

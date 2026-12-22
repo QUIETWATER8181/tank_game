@@ -274,10 +274,11 @@ assert.strictEqual(skins.equipSkin("red", "prototype"), false, "red 属于标准
 var lbGame = createGame("endless");
 lbGame.parts = 0;
 lbGame.economyData.profile.nickname = "测试车长";
-lbGame.leaderboardMock = lbGame.createMockLeaderboardDay(Economy.beijingDateKey(baseNow), baseNow);
-lbGame.leaderboardMock.dayKey = Economy.beijingDateKey(baseNow);
-lbGame.leaderboardMock.pending = {};
-lbGame.leaderboardMock.lastSubmitAt = 0;
+lbGame.leaderboardMock = {
+  dayKey: Economy.beijingDateKey(baseNow),
+  entries: lbGame.createMockLeaderboardDay(Economy.beijingDateKey(baseNow), baseNow),
+  pending: {}, lastSubmitAt: 0, perks: {}
+};
 lbGame.saveLeaderboardMockData();
 var top = lbGame.getLeaderboardTop(20, baseNow);
 assert.strictEqual(top.length, 13);
@@ -308,6 +309,8 @@ assert.strictEqual(lbGame.claimLeaderboardReward(nextDayTime).ok, false);
 // 持久化：新 Game 重新读取经济/改装/排行榜 mock。
 var reloaded = createGame("endless", null, true);
 assert.ok(reloaded.getLeaderboardMe(baseNow).dayKey, "mock 排行榜跨实例保存");
+assert.strictEqual(reloaded.leaderboardMock.perks.shopFullUnlockDate, Economy.beijingDateKey(nextDayTime), "mock perks 刷新后仍在（2026-12-22 修）");
+assert.strictEqual(reloaded.getDailyPerkStatus(nextDayTime).fullUnlock, true, "全解锁刷新后仍生效");
 assert.strictEqual(typeof reloaded.getEconomySummary(baseNow).idle.parts, "number");
 
 // ---------------------------------------------------------------- 2026-12-22 用户拍板定稿：每日奖励消费（A0–A3）
@@ -342,6 +345,9 @@ withNow(perkNext, function () {
   assert.strictEqual(fullGame.getShopCost("upgrades", "attack"), 300, "全解锁次日失效");
   assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 125);
 });
+var fullReloaded = createGame("endless", null, true);
+assert.strictEqual(fullReloaded.getDailyPerkStatus(perkNow).fullUnlock, true, "全解锁刷新后仍生效");
+assert.strictEqual(Object.keys(fullReloaded.getDailyPerkStatus(perkNow).fullUnlockUsed).length, 3, "已用 3 件的记录刷新后仍在");
 
 // A2 临时商品购买卡：当天任意商品免费一次、可叠用同一商品、跨日清零。
 var cardGame = createGame("endless");

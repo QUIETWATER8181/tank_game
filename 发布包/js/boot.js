@@ -68,9 +68,9 @@
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
     "js/rework-traps.js": "490c9599",
-    "js/rework-economy.js": "90b9048e",
+    "js/rework-economy.js": "7bdb9253",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "43e843d9"
+    "js/main.js": "a2824496"
   };
   // @generated-end
 

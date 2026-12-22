@@ -278,7 +278,7 @@
     Game.prototype.loadLeaderboardMockData = function () {
       var now = Date.now();
       var dayKey = api.beijingDateKey(now);
-      var data = { dayKey: dayKey, entries: [], pending: {}, lastSubmitAt: 0 };
+      var data = { dayKey: dayKey, entries: [], pending: {}, lastSubmitAt: 0, perks: {} };
       try {
         var parsed = JSON.parse(window.localStorage.getItem(economy.leaderboardStorageKey) || "null");
         if (parsed && typeof parsed === "object") {
@@ -290,6 +290,8 @@
           }) : [];
           data.pending = parsed.pending && typeof parsed.pending === "object" ? parsed.pending : {};
           data.lastSubmitAt = Number(parsed.lastSubmitAt) || 0;
+          // 2026-12-22 修：之前 reload 时丢掉了 perks（全解锁 / 购买卡 / 次日狂暴领了刷新就没了）。
+          data.perks = parsed.perks && typeof parsed.perks === "object" && !Array.isArray(parsed.perks) ? parsed.perks : {};
         }
       } catch (error) { /* 坏值重建 */ }
       if (data.dayKey !== dayKey) {
