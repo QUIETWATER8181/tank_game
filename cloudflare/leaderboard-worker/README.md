@@ -1,6 +1,6 @@
 # 《无尽重装》排行榜 Worker（M4 + 每日战报广场）
 
-Cloudflare Workers + D1 + Cron 的全服每日无尽排行榜与每日战报广场后端。**2026-12-22 已真实部署**：Worker `steel-journey-leaderboard`、D1 `steel-journey-leaderboard`、Cron `0 16 * * *`、自定义域名 `https://sj-leaderboard.quietwater-ds.xyz`、`ADMIN_TOKEN` secret；真实端点 smoke 已通过。仓库 `index.html` 与 `发布包/index.html` 的端点 meta 已填生产地址并同步，但 **GitHub Pages 尚未 commit/push**，所以公开游戏页面仍旧。
+Cloudflare Workers + D1 + Cron 的全服每日无尽排行榜与每日战报广场后端。**2026-12-22 已真实部署并推送上线**：Worker `steel-journey-leaderboard`、D1 `steel-journey-leaderboard`、Cron `0 16 * * *`、自定义域名 `https://sj-leaderboard.quietwater-ds.xyz`、`ADMIN_TOKEN` secret；真实端点 smoke 已通过。仓库 `index.html` 与 `发布包/index.html` 的端点 meta 已填生产地址并同步，**GitHub Pages 已提交推送并部署成功**，线上页面已切到生产 Worker。
 
 ## 接口
 
@@ -47,7 +47,7 @@ Cloudflare Workers + D1 + Cron 的全服每日无尽排行榜与每日战报广�
 - **Cron**：`0 16 * * *`（UTC 16:00 = 北京时间次日 00:00），部署输出已确认 trigger。
 - **管理员**：`ADMIN_TOKEN` 已设置为 256-bit 随机 secret（`npx wrangler secret list` 只返回名称）；同一口令存本机 Windows 凭据管理器 Generic Credential `steel-journey-leaderboard-admin`（用户名 `admin`）。**不要从仓库/文档读取或写入口令；需要重置时运行 `npx wrangler secret put ADMIN_TOKEN`。**
 - **CORS/端点**：`wrangler.toml` 的 `ALLOWED_ORIGIN = "https://quietwater8181.github.io"`；`index.html` 与 `发布包/index.html` 的 `steel-leaderboard-endpoint` 均为 `https://sj-leaderboard.quietwater-ds.xyz`。
-- **真实端点 smoke**：已通过 `GET /health`、管理员 verify、两个玩家提交（含 `level`）、10s 提交冷却 429、`top` 排序、`plaza` 战报卡、点赞幂等/取消、评论发布/冷却/管理员屏蔽/隐藏读取/恢复/作者删除、公告创建/取消置顶/置顶/公开读取/删除；测试数据已清理，生产 D1 计数归零。**GitHub Pages 尚未 push，线上页面仍旧。**
+- **真实端点 smoke**：已通过 `GET /health`、管理员 verify、两个玩家提交（含 `level`）、10s 提交冷却 429、`top` 排序、`plaza` 战报卡、点赞幂等/取消、评论发布/冷却/管理员屏蔽/隐藏读取/恢复/作者删除、公告创建/取消置顶/置顶/公开读取/删除；测试数据已清理，生产 D1 计数归零。**线上只读浏览器 smoke 也已通过**：`https://quietwater8181.github.io/tank_game/index.html` 读取生产 meta、远程模式 `online=true`、广场页签可打开、`consoleErrors=[]`。
 
 ## 首次部署命令（复现参考）
 
