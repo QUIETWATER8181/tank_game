@@ -1,7 +1,7 @@
 # 坦克贴图重画 · pilot（player 原皮 · 风格 A「写实军工像素」）
 
-> 2026-12-21 · 状态：**pilot 已验收（2026-12-22 用户「通过，继续做后续」）**；**P3 三皮肤 + 四涂装 + 同源预览已出图（2026-12-22 晚）**；P2（enemy / elite / boss 新造型）与 P4（接线）**尚未做**。
-> pilot 阶段只新增 `tools/tank-redraw/` 与 `docs/坦克贴图重画方案.md`，未改 `assets/images/tanks/`、`js/`、`发布包/`；P3 也只写 `tools/tank-redraw/out/` 与 `palettes.json`，**尚未接入游戏**。
+> 2026-12-21 · 状态：**pilot 已验收（2026-12-22 用户「通过，继续做后续」）**；**P3 三皮肤 + 四涂装 + 同源预览已出图（2026-12-22 晚）**；**P2 enemy / elite / boss 已出候选稿（2026-12-22 深夜，待用户看图验收）**；**P4（接线）尚未做**。
+> P2/P3 只写 `tools/tank-redraw/`、`maps/` 与 `palettes.json`，未改 `assets/images/tanks/`、`js/`、`发布包/`，**尚未接入游戏**。
 
 ## 1. 一句话结论
 
@@ -16,9 +16,12 @@ player 原皮按风格 A 重画完成：两图层 512×512 RGBA、128×128 美�
 | `out/player-preview.png` | 512² 合成预览（真实草地底 + 落地阴影） |
 | `out/compare_player.png` | 对比板：参考→原画→成品→同屏旧/新（草地/钢墙底）→数据 |
 | `maps/player-hull.txt` / `player-turret.txt` | 美术像素索引图（ASCII，字符 0-9A-F = 色板索引，`.` 透明），**可直接手改** |
-| `palettes.json` | 16 色带名色板 + 图层原点/尺寸 + 其余敌人/皮肤色板草案 + `GRASS_CROP` |
+| `maps/{enemy,elite,boss}-{hull,turret}.txt` | P2 三套新造型的索引图（可手改） |
+| `palettes.json` | 各套 16 色带名色板 + 图层原点/尺寸/炮口规格 + `GRASS_CROP` |
 | `pixelize_tank.py` | 渲染/校验脚本：`python pixelize_tank.py player [--check\|--json]` |
 | `build_player_pilot.py` | pilot 索引图作者脚本（从零画出两份 maps） |
+| `build_p2_tanks.py` | P2 作者脚本：写 enemy / elite / boss 的 maps + 规格色板；再调用 pixelize 出图 |
+| `make_p2_sheet.py` | P2 对比板：四款同屏比例 + 旧/新屏幕尺寸对照 + 量化规格 |
 | `make_compare.py` | 生成 `out/compare_player.png` |
 | `raw/` | AI 原画（hull/turret v1）、抠底稿、扁平滑稿（px1）等中间素材 |
 | `refs/` | 风格样张（A 样张、A 像素试作、ABC 对比板、px1 扁平稿）+ `SOURCES.md` 许可/来源清单 |
@@ -32,9 +35,14 @@ python pixelize_tank.py player --check     # 校验 maps 与规格
 python pixelize_tank.py player             # 重出 out/*.png
 python make_compare.py                     # 重出对比板
 python build_player_pilot.py               # （可选）重生成 maps/*.txt，会覆盖手改
+python build_p2_tanks.py                   # P2：重出三套 maps/色板/out/*.png（不覆盖手改前请先备份）
+python make_p2_sheet.py                    # P2 对比板 out/p2_contact_sheet.png
+python pixelize_tank.py enemy --check      # P2 三套同样支持 --check / --json
 ```
 
 依赖：Python + Pillow + numpy；`pixelize_tank.py` 读 `tools/shots/game-2d.png` 的 `GRASS_CROP=(500,470,300,180)` 作 preview 背景；`make_compare.py` 还读 `assets/images/tanks/player-{hull,turret}.png`（旧贴图）与 `tools/shots/game-2d.png`。
+
+`pixelize_tank.py --check` 在 `OK=false` 时非零退出；带 `acceptance` 的条目会额外检查 hull 长宽比、目标尺寸容差、炮口尖端误差与画布边距。
 
 ## 4. 规格校验（`pixelize_tank.py player --json` 实测）
 
@@ -61,10 +69,26 @@ python build_player_pilot.py               # （可选）重生成 maps/*.txt，
 2. 观感偏“干净奶白”、炮塔略蛋形/指挥塔亮圈像“眼”——这是 v1 的已知遗憾，若验收不过可只改 `maps/player-turret.txt`（或调 `palettes.json` 沙色压暗 1 阶）后重跑，无需返工整条链路。
 3. 炮口尖 x=424 vs 425.2：可在 turret 地图右侧补 1 列描边解决，影响 0.3 屏像素，暂未改。
 
-## 7. 下一步（pilot 已验收，2026-12-22）
+## 7. P2 三套新造型（2026-12-22 夜候选，未接线）
+
+`build_p2_tanks.py` 沿用 player 的「逐格索引绘制 → 4×4 放大 → selout」流程，三套几何与配色：
+
+| 套 | 美术格（hull / turret） | scale | 炮口尖端 x（画布） | 识别特征 |
+|---|---|---|---|---|
+| `enemy` | 48×24 / 42×18 | 0.34 | 392（期望 391.3） | 深橄榄单楔形炮塔、短炮管、红条；比 player 暗 |
+| `elite` | 78×44 / 60×30 | 0.25 | 452（期望 452.0） | 深蓝灰重装双管、厚侧裙、红环指挥塔 |
+| `boss` | 78×40 / 62×28 | 0.27 | 464（期望 463.4） | 石墨黑超重、最厚侧裙、V 形推土铲、后部双导弹箱、黄黑警示条 |
+
+- 输出：`out/<key>-{hull,turret,preview}.png`（512² RGBA，alpha 仅 0/255）与 `out/p2_contact_sheet.png`。
+- 校验（`pixelize_tank.py <key> --check --json`）：三套均 `OK=true`、并集 13/14/14 色、无 issues；hull 长宽比 2.000 / 1.773 / 1.950，均在目标区间；炮口误差 +0.7 / 0.0 / +0.6 画布 px；四向旋转最小边距均 ≥100 px。
+- 对比板：`out/p2_contact_sheet.png` 含四款同屏 1:1 比例、每套旧/新实际屏幕尺寸对照与量化规格。
+- **未接线**：P2 资源未进 `assets/images/tanks/`、`js/entities.js` 的 `TANK_DEFS`、`js/config.js` 的 `skins`、预加载表或 `发布包/`（发布包只同步了本轮 2.5D 子弹修复）。等用户看图验收后再做 P4。
+
+## 8. 下一步（pilot 已验收，2026-12-22）
 
 - **已完成 P3（2026-12-22 晚）**：`build_skins.py` 把 `palettes.json` 里三套高级皮肤草案（futureTech / silverTank / lavaCore）与四涂装（red / yellow / blue / green，player 沙色 6 档 ramp 换色相、履带/金属/玻璃/识别色不变）落成同底盘贴图：`out/<key>-{hull,turret,preview}.png`（512²、16 色、alpha 0/255、与 player 同几何）；`make_p3_sheet.py` 拼出 `out/p3_contact_sheet.png`。**只写 `tools/tank-redraw/`，未接入游戏。**
   - 重跑：`python build_skins.py` → `python make_p3_sheet.py`（用自带 Python + Pillow/numpy；本机 PATH 上的 `python` 是 Store 占位符，要用绝对路径的 bundled python）。
   - 四涂装色相：红 4°/s×1.75/v×0.88；黄 43°/1.25/0.99；蓝 214°/1.10/0.93；绿 98°/1.05/0.88。
-- **仍未做 P2**：enemy / elite / boss 新造型（需要新的 hull/turret maps + 各自尺寸/炮口目标，见方案 §4.4）；**P4 接线**（`TANK_DEFS`、去 `hue-rotate`、`config.js skins`、预加载、旧生成器改调新脚本、`sync:release`）也尚未动。
+- **P2 已出候选稿（2026-12-22 深夜）**：见 §7，等用户验收。
+- **仍未做 P4 接线**：`TANK_DEFS`、去 `hue-rotate`、`config.js skins`、预加载、旧生成器改调新脚本、`sync:release` 均尚未动。
 - 若需改 pilot：改 `maps/*.txt` → `python pixelize_tank.py player` → 重新出对比板即可，一轮 < 1 分钟。

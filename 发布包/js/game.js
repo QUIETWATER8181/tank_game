@@ -2684,16 +2684,18 @@ Game.prototype.collectSupply = function (supply) {
       var color = ball.tier === "large" ? "#ffb347" : (ball.tier === "medium" ? "#ff7a59" : "#ffd166");
       var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
       context.save();
+      context.translate(ball.x, ball.y - lift);
+      if (TankGame.View && TankGame.View.isPitched()) { TankGame.View.billboard(context); }
       context.globalAlpha = Math.min(1, ball.life / 0.35);
       context.fillStyle = color;
       context.shadowColor = color;
       context.shadowBlur = ball.tier === "large" ? 18 : 10;
       context.beginPath();
-      context.arc(ball.x, ball.y - lift, ball.radius, 0, Math.PI * 2);
+      context.arc(0, 0, ball.radius, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = "rgba(255, 248, 218, 0.78)";
       context.beginPath();
-      context.arc(ball.x - ball.radius * 0.28, ball.y - lift - ball.radius * 0.28, Math.max(2, ball.radius * 0.28), 0, Math.PI * 2);
+      context.arc(-ball.radius * 0.28, -ball.radius * 0.28, Math.max(2, ball.radius * 0.28), 0, Math.PI * 2);
       context.fill();
       context.restore();
     });

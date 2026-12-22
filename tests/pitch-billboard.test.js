@@ -150,6 +150,9 @@ require(path.join(root, "js", "shop.js"));
 require(path.join(root, "js", "result.js"));
 require(path.join(root, "js", "boss.js"));
 require(path.join(root, "js", "field-skills.js"));
+require(path.join(root, "js", "rework-config.js"));
+require(path.join(root, "js", "rework-rules.js"));
+require(path.join(root, "js", "rework-traps.js"));
 
 var View = TankGame.View;
 
@@ -375,6 +378,64 @@ check("等级护盾环不被压扁", function () {
   });
   assert.ok(ring, "护盾环应该被绘制");
   assertIsotropic(ring.matrix, "等级护盾");
+});
+
+check("2.5D 普通子弹保持圆形，拖尾仍对准上一帧屏幕位置", function () {
+  var context = makeContext("bullet");
+  context.scale(1, K);
+  var bullet = {
+    x: 320, y: 240, previousX: 300, previousY: 220,
+    angle: 0, team: "player", radius: 6
+  };
+  TankGame.Entities.drawBullet(context, bullet);
+  var head = findCall(context, "arc");
+  assert.ok(head, "应画出子弹弹头");
+  assertIsotropic(head.matrix, "普通子弹");
+  assertClose(head.args[2], 6, "子弹半径应按世界半径等比绘制", 1e-6);
+  var headPoint = applyMatrix(head.matrix, head.args[0], head.args[1]);
+  assertClose(headPoint.x, bullet.x, "子弹屏幕 X", 1e-6);
+  assertClose(headPoint.y, (bullet.y - View.lift) * K, "子弹屏幕 Y 应抬到炮口高度", 1e-6);
+  var tail = findCall(context, "moveTo");
+  var tailPoint = applyMatrix(tail.matrix, tail.args[0], tail.args[1]);
+  assertClose(tailPoint.x, bullet.previousX, "拖尾上一帧屏幕 X", 1e-6);
+  assertClose(tailPoint.y, (bullet.previousY - View.lift) * K, "拖尾上一帧屏幕 Y", 1e-6);
+});
+
+check("2.5D 迫击炮弹保持圆形（不再画成竖向椭圆）", function () {
+  var context = makeContext("mortar-bullet");
+  context.scale(1, K);
+  var bullet = {
+    x: 420, y: 300, previousX: 420, previousY: 300, angle: -Math.PI / 2,
+    team: "player", radius: 4, mortarProjectile: true, flightTimer: 0.5, flightDuration: 1
+  };
+  TankGame.Entities.drawBullet(context, bullet);
+  var arcs = context.calls.filter(function (call) { return call.name === "arc"; });
+  assert.ok(arcs.length >= 2, "迫击炮弹应有弹头与高光两个圆");
+  arcs.forEach(function (call) { assertIsotropic(call.matrix, "迫击炮弹"); });
+  assertClose(arcs[0].args[2], bullet.radius * 4, "迫击炮弹半径", 1e-6);
+});
+
+check("2.5D 精英弹跳弹保持圆形", function () {
+  var context = makeContext("bounce-bullet");
+  context.scale(1, K);
+  var fakeGame = { bounceBullets: [{ alive: true, x: 380, y: 260, radius: 9, life: 1, tier: "medium" }] };
+  TankGame.Game.prototype.drawEliteBounceBullets.call(fakeGame, context);
+  var arcs = context.calls.filter(function (call) { return call.name === "arc"; });
+  assert.ok(arcs.length >= 2, "弹跳弹应有弹头与高光");
+  arcs.forEach(function (call) { assertIsotropic(call.matrix, "精英弹跳弹"); });
+  assertClose(arcs[0].args[2], 9, "弹跳弹半径", 1e-6);
+});
+
+check("2.5D 机关飞弹箭头不压扁，旋转方向跟随屏幕投影", function () {
+  var context = makeContext("trap-projectile");
+  context.scale(1, K);
+  var fakeGame = { trapProjectiles: [{ alive: true, x: 250, y: 260, vx: 100, vy: 100 }] };
+  TankGame.Game.prototype.drawTrapProjectiles.call(fakeGame, context);
+  var arrow = findCall(context, "lineTo");
+  assert.ok(arrow, "应画出机关飞弹箭头");
+  assertIsotropic(arrow.matrix, "机关飞弹箭头");
+  var angle = Math.atan2(arrow.matrix.b, arrow.matrix.a);
+  assertClose(angle, Math.atan2(100 * K, 100), "箭头应沿屏幕投影方向", 1e-6);
 });
 
 check("场地技能斩击：世界坐标绘制；旧 3×3 站点已移除", function () {

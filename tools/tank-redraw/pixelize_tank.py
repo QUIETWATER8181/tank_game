@@ -171,6 +171,10 @@ def validate(tank):
     rep["composite_bbox_canvas"] = [cx0, cy0, cx1 + 1, cy1 + 1]
     rep["composite_width_canvas"] = cx1 - cx0 + 1
     rep["composite_onscreen_width_px"] = round((cx1 - cx0 + 1) * spec["scale"], 1)
+    acceptance = spec.get("acceptance") or {}
+    if "hull" in spec and "size_art" in spec["hull"]:
+        rep["hull_target_canvas"] = [spec["hull"]["size_art"][0] * 4, spec["hull"]["size_art"][1] * 4]
+    rep["muzzle_delta_canvas"] = round(rep["turret_tip_x"] - rep["muzzle_expected_x"], 2)
     # checks
     ok = True
     msgs = []
@@ -180,6 +184,24 @@ def validate(tank):
         if rep[layer]["canvas"] != [512, 512]: ok = False; msgs.append(layer + " not 512")
         for ang, mg in rep[layer]["rot_margins_LTRB"].items():
             if min(mg) < 8: ok = False; msgs.append(f"{layer} rot{ang} margin {mg}")
+        if acceptance:
+            x0, y0, x1, y1 = rep[layer]["bbox_canvas"]
+            if min(x0, y0, 512 - x1, 512 - y1) < 8:
+                ok = False; msgs.append(layer + " canvas margin < 8")
+    if acceptance:
+        if "hull_ratio" in acceptance:
+            lo, hi = acceptance["hull_ratio"]
+            if not (lo <= rep["hull"]["ratio"] <= hi):
+                ok = False; msgs.append(f"hull ratio {rep['hull']['ratio']} outside {lo}-{hi}")
+        if "hull_target_canvas" in rep and "hull_size_tolerance_art" in acceptance:
+            tol = acceptance["hull_size_tolerance_art"] * 4
+            actual = rep["hull"]["size_canvas"]
+            target = rep["hull_target_canvas"]
+            if abs(actual[0] - target[0]) > tol or abs(actual[1] - target[1]) > tol:
+                ok = False; msgs.append(f"hull size {actual} vs target {target} beyond {tol}px")
+        if "muzzle_tolerance_canvas" in acceptance:
+            if abs(rep["muzzle_delta_canvas"]) > acceptance["muzzle_tolerance_canvas"]:
+                ok = False; msgs.append(f"muzzle delta {rep['muzzle_delta_canvas']}px beyond tolerance")
     rep["OK"] = ok
     rep["issues"] = msgs
     return rep, layers
@@ -212,3 +234,5 @@ if __name__ == "__main__":
     else:
         for k, v in rep.items():
             print(k, ":", v)
+    if not rep["OK"]:
+        sys.exit(1)

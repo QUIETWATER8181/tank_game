@@ -1504,9 +1504,11 @@
   Game.prototype.drawTrapProjectiles = function (context) {
     (this.trapProjectiles || []).forEach(function (projectile) {
       if (!projectile.alive) { return; }
-      var angle = Math.atan2(projectile.vy, projectile.vx);
+      var pitchK = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+      var angle = Math.atan2(projectile.vy * pitchK, projectile.vx);
       context.save();
       context.translate(projectile.x, projectile.y);
+      if (TankGame.View && TankGame.View.isPitched() && TankGame.View.billboard) { TankGame.View.billboard(context); }
       context.rotate(angle);
       context.strokeStyle = "#b6ff5a";
       context.fillStyle = "#eaffb3";

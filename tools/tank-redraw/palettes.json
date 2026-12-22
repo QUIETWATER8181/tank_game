@@ -3,8 +3,8 @@
     "project": "钢铁征途 · 2D 模式坦克贴图重画",
     "style": "A 写实军工像素",
     "doc": "docs/坦克贴图重画方案.md · tools/tank-redraw/README.md",
-    "updated": "2026-12-21",
-    "note": "pilot 阶段只落 player 原皮；其余套色为此后阶段（P2/P3）的草案，未定稿。"
+    "updated": "2026-12-22",
+    "note": "player 原皮 pilot 已验收；P3 三皮肤 + 四涂装已出图；P2 enemy / elite / boss 已出候选稿（未接线）。"
   },
   "grid": {
     "canvas_px": 512,
@@ -160,86 +160,413 @@
     }
   },
   "enemy": {
-    "name": "敌方 · 深橄榄绿",
+    "name": "敌方 · 深橄榄绿中型主战",
     "scale": 0.34,
-    "size_art": [
-      48,
-      24
+    "muzzle_distance": 46,
+    "max_colors": 16,
+    "palette": [
+      {
+        "i": 0,
+        "hex": "#22261C",
+        "name": "outline"
+      },
+      {
+        "i": 1,
+        "hex": "#30361F",
+        "name": "dk_olive"
+      },
+      {
+        "i": 2,
+        "hex": "#434C2C",
+        "name": "olive_deep"
+      },
+      {
+        "i": 3,
+        "hex": "#59653A",
+        "name": "olive_3"
+      },
+      {
+        "i": 4,
+        "hex": "#717E4B",
+        "name": "olive_4"
+      },
+      {
+        "i": 5,
+        "hex": "#8C995F",
+        "name": "olive_5"
+      },
+      {
+        "i": 6,
+        "hex": "#A9B579",
+        "name": "olive_6"
+      },
+      {
+        "i": 7,
+        "hex": "#C6D098",
+        "name": "olive_7"
+      },
+      {
+        "i": 8,
+        "hex": "#E2E6BC",
+        "name": "olive_hi"
+      },
+      {
+        "i": 9,
+        "hex": "#2E2E2B",
+        "name": "metal_dk"
+      },
+      {
+        "i": 10,
+        "hex": "#454541",
+        "name": "metal_mid"
+      },
+      {
+        "i": 11,
+        "hex": "#5E5E58",
+        "name": "metal_hi"
+      },
+      {
+        "i": 12,
+        "hex": "#264F4A",
+        "name": "teal_dk"
+      },
+      {
+        "i": 13,
+        "hex": "#58A199",
+        "name": "teal_hi"
+      },
+      {
+        "i": 14,
+        "hex": "#A84A30",
+        "name": "red"
+      },
+      {
+        "i": 15,
+        "hex": "#33476E",
+        "name": "blue"
+      }
     ],
-    "palette_draft": [
-      "#22261C",
-      "#30361F",
-      "#434C2C",
-      "#59653A",
-      "#717E4B",
-      "#8C995F",
-      "#A9B579",
-      "#C6D098",
-      "#E2E6BC",
-      "#2E2E2B",
-      "#454541",
-      "#5E5E58",
-      "#264F4A",
-      "#58A199",
-      "#A84A30",
-      "#33476E"
-    ],
-    "status": "draft · P2 再做"
+    "hull": {
+      "map": "maps/enemy-hull.txt",
+      "size_art": [
+        48,
+        24
+      ],
+      "origin_art": [
+        40,
+        52
+      ],
+      "canvas_bbox": [
+        160,
+        208,
+        352,
+        304
+      ]
+    },
+    "turret": {
+      "map": "maps/enemy-turret.txt",
+      "size_art": [
+        42,
+        18
+      ],
+      "origin_art": [
+        56,
+        55
+      ],
+      "pivot_art_local": [
+        8,
+        9
+      ],
+      "barrel_tip_art_x": 98,
+      "barrel_tip_canvas_x": 392,
+      "canvas_bbox": [
+        224,
+        220,
+        392,
+        292
+      ]
+    },
+    "acceptance": {
+      "hull_ratio": [
+        1.85,
+        2.1
+      ],
+      "hull_size_tolerance_art": 8,
+      "muzzle_tolerance_canvas": 2
+    }
   },
   "elite": {
-    "name": "精英 · 深蓝灰 + 红环",
+    "name": "精英 · 深蓝灰重装双管",
     "scale": 0.25,
     "pixelated": false,
-    "size_art": [
-      78,
-      44
+    "muzzle_distance": 49,
+    "max_colors": 16,
+    "palette": [
+      {
+        "i": 0,
+        "hex": "#15181F",
+        "name": "outline"
+      },
+      {
+        "i": 1,
+        "hex": "#222836",
+        "name": "dk_blue"
+      },
+      {
+        "i": 2,
+        "hex": "#333E52",
+        "name": "blue_deep"
+      },
+      {
+        "i": 3,
+        "hex": "#465670",
+        "name": "blue_3"
+      },
+      {
+        "i": 4,
+        "hex": "#5C7290",
+        "name": "blue_4"
+      },
+      {
+        "i": 5,
+        "hex": "#7890AE",
+        "name": "blue_5"
+      },
+      {
+        "i": 6,
+        "hex": "#98B0CA",
+        "name": "blue_6"
+      },
+      {
+        "i": 7,
+        "hex": "#BFD2E2",
+        "name": "blue_7"
+      },
+      {
+        "i": 8,
+        "hex": "#E4EEF5",
+        "name": "blue_hi"
+      },
+      {
+        "i": 9,
+        "hex": "#3A3A3E",
+        "name": "metal_dk"
+      },
+      {
+        "i": 10,
+        "hex": "#56565A",
+        "name": "metal_mid"
+      },
+      {
+        "i": 11,
+        "hex": "#77777A",
+        "name": "metal_hi"
+      },
+      {
+        "i": 12,
+        "hex": "#5E2622",
+        "name": "red_dk"
+      },
+      {
+        "i": 13,
+        "hex": "#B04A3C",
+        "name": "red"
+      },
+      {
+        "i": 14,
+        "hex": "#C88A2E",
+        "name": "amber"
+      },
+      {
+        "i": 15,
+        "hex": "#66C9C2",
+        "name": "teal"
+      }
     ],
-    "palette_draft": [
-      "#15181F",
-      "#222836",
-      "#333E52",
-      "#465670",
-      "#5C7290",
-      "#7890AE",
-      "#98B0CA",
-      "#BFD2E2",
-      "#E4EEF5",
-      "#3A3A3E",
-      "#56565A",
-      "#77777A",
-      "#5E2622",
-      "#B04A3C",
-      "#C88A2E",
-      "#66C9C2"
-    ],
-    "status": "draft · P2 再做"
+    "hull": {
+      "map": "maps/elite-hull.txt",
+      "size_art": [
+        78,
+        44
+      ],
+      "origin_art": [
+        25,
+        42
+      ],
+      "canvas_bbox": [
+        100,
+        168,
+        412,
+        344
+      ]
+    },
+    "turret": {
+      "map": "maps/elite-turret.txt",
+      "size_art": [
+        60,
+        30
+      ],
+      "origin_art": [
+        53,
+        49
+      ],
+      "pivot_art_local": [
+        11,
+        15
+      ],
+      "barrel_tip_art_x": 113,
+      "barrel_tip_canvas_x": 452,
+      "canvas_bbox": [
+        212,
+        196,
+        452,
+        316
+      ]
+    },
+    "acceptance": {
+      "hull_ratio": [
+        1.65,
+        1.85
+      ],
+      "hull_size_tolerance_art": 8,
+      "muzzle_tolerance_canvas": 2
+    }
   },
   "boss": {
-    "name": "首领 · 石墨黑 + 警示黄",
+    "name": "首领 · 石墨黑超重坦克",
     "scale": 0.27,
-    "size_art": [
-      78,
-      40
+    "muzzle_distance": 56,
+    "max_colors": 16,
+    "palette": [
+      {
+        "i": 0,
+        "hex": "#121214",
+        "name": "outline"
+      },
+      {
+        "i": 1,
+        "hex": "#1E1E22",
+        "name": "dk"
+      },
+      {
+        "i": 2,
+        "hex": "#2C2C33",
+        "name": "graphite_1"
+      },
+      {
+        "i": 3,
+        "hex": "#3D3D47",
+        "name": "graphite_2"
+      },
+      {
+        "i": 4,
+        "hex": "#52525E",
+        "name": "graphite_3"
+      },
+      {
+        "i": 5,
+        "hex": "#6C6C78",
+        "name": "graphite_4"
+      },
+      {
+        "i": 6,
+        "hex": "#8C8C97",
+        "name": "graphite_5"
+      },
+      {
+        "i": 7,
+        "hex": "#B0B0B8",
+        "name": "graphite_6"
+      },
+      {
+        "i": 8,
+        "hex": "#D6D6DB",
+        "name": "graphite_hi"
+      },
+      {
+        "i": 9,
+        "hex": "#E0B23A",
+        "name": "hazard_yellow"
+      },
+      {
+        "i": 10,
+        "hex": "#F2D35C",
+        "name": "hazard_hi"
+      },
+      {
+        "i": 11,
+        "hex": "#8A5A1C",
+        "name": "ochre_dk"
+      },
+      {
+        "i": 12,
+        "hex": "#5A2A22",
+        "name": "red_dk"
+      },
+      {
+        "i": 13,
+        "hex": "#C04A32",
+        "name": "red"
+      },
+      {
+        "i": 14,
+        "hex": "#58A9A2",
+        "name": "teal"
+      },
+      {
+        "i": 15,
+        "hex": "#4E6FA8",
+        "name": "blue"
+      }
     ],
-    "palette_draft": [
-      "#121214",
-      "#1E1E22",
-      "#2C2C33",
-      "#3D3D47",
-      "#52525E",
-      "#6C6C78",
-      "#8C8C97",
-      "#B0B0B8",
-      "#D6D6DB",
-      "#E0B23A",
-      "#F2D35C",
-      "#8A5A1C",
-      "#5A2A22",
-      "#C04A32",
-      "#58A9A2",
-      "#4E6FA8"
-    ],
-    "status": "draft · P2 再做"
+    "hull": {
+      "map": "maps/boss-hull.txt",
+      "size_art": [
+        78,
+        40
+      ],
+      "origin_art": [
+        25,
+        44
+      ],
+      "canvas_bbox": [
+        100,
+        176,
+        412,
+        336
+      ]
+    },
+    "turret": {
+      "map": "maps/boss-turret.txt",
+      "size_art": [
+        62,
+        28
+      ],
+      "origin_art": [
+        54,
+        50
+      ],
+      "pivot_art_local": [
+        10,
+        14
+      ],
+      "barrel_tip_art_x": 116,
+      "barrel_tip_canvas_x": 464,
+      "canvas_bbox": [
+        216,
+        200,
+        464,
+        312
+      ]
+    },
+    "acceptance": {
+      "hull_ratio": [
+        1.85,
+        2.05
+      ],
+      "hull_size_tolerance_art": 8,
+      "muzzle_tolerance_canvas": 2
+    }
   },
   "futureTech": {
     "name": "未来科技 · 蓝紫 + 能量青",
