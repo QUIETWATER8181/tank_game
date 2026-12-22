@@ -8,6 +8,8 @@
   assert(window.TankGame && TankGame.Audio, 'TankGame.Audio 未加载');
   assert(document.querySelector('canvas'), '游戏 canvas 缺失');
   const audio = TankGame.Audio;
+  // 2026-12-18：4 首 BGM 从 112k 原件重编到 80 kbps，缓存号必须跟着换（否则老用户拿旧 96k 文件）。
+  assert(audio.releaseVersion === '20261218-80k', 'music cache version is not 20261218-80k: ' + audio.releaseVersion);
   const originalVolume = audio.getMusicVolume();
   assert(typeof originalVolume === 'number' && originalVolume >= 0 && originalVolume <= 100, '初始音量异常: ' + originalVolume);
   const checks = ['页面与音频系统加载'];

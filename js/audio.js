@@ -30,6 +30,75 @@
     } catch (error) { /* 隐私模式 / 存储满，忽略 */ }
   }
 
+  // M5 能量罐拾取音：零资源的 WebAudio 混合音，和普通拾取（pickup.wav）分开。
+  // 金属 clink 起音 → 上行晶体/玻璃音 → 电流尾音；连续击破时每颗升高一个半音。
+  var ENERGY_PICKUP = {
+    streakWindow: 2.4,
+    maxStep: 8,
+    clink: [
+      { from: 1860, duration: 0.055, volume: 0.034, type: "triangle", attack: 0.002, offset: 0 },
+      { from: 2775, duration: 0.075, volume: 0.022, type: "sine", attack: 0.002, offset: 0.003 },
+      { from: 4150, duration: 0.06, volume: 0.014, type: "sine", attack: 0.002, offset: 0.007 }
+    ],
+    crystal: [
+      { from: 540, to: 1120, duration: 0.16, volume: 0.09, type: "sine", attack: 0.012, offset: 0.006 },
+      { from: 810, to: 1680, duration: 0.13, volume: 0.035, type: "triangle", attack: 0.01, offset: 0.018 }
+    ]
+  };
+
+  function schedulePickupTone(context, destination, spec, startAt, ratio) {
+    var start = startAt + spec.offset;
+    var duration = spec.duration;
+    var attack = Math.min(spec.attack || 0.008, duration * 0.45);
+    var oscillator = context.createOscillator();
+    var gain = context.createGain();
+    oscillator.type = spec.type || "sine";
+    oscillator.frequency.setValueAtTime(spec.from * ratio, start);
+    if (spec.to && spec.to !== spec.from) {
+      oscillator.frequency.exponentialRampToValueAtTime(spec.to * ratio, start + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, spec.volume), start + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
+    return oscillator;
+  }
+
+  function schedulePickupNoise(context, destination, start, duration, frequency, volume) {
+    if (!context.createBuffer || !context.createBufferSource || !context.sampleRate) { return false; }
+    var frames = Math.max(1, Math.floor(context.sampleRate * duration));
+    var buffer = context.createBuffer(1, frames, context.sampleRate);
+    var data = buffer.getChannelData(0);
+    var smooth = 0;
+    for (var index = 0; index < frames; index += 1) {
+      smooth = smooth * 0.32 + (Math.random() * 2 - 1) * 0.68;
+      data[index] = smooth * (1 - index / frames);
+    }
+    var source = context.createBufferSource();
+    source.buffer = buffer;
+    var gain = context.createGain();
+    var tail = source;
+    if (context.createBiquadFilter) {
+      var filter = context.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(frequency, start);
+      if (filter.Q && filter.Q.setValueAtTime) { filter.Q.setValueAtTime(0.8, start); }
+      source.connect(filter);
+      tail = filter;
+    }
+    tail.connect(gain);
+    gain.connect(destination);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.start(start);
+    source.stop(start + duration + 0.01);
+    return true;
+  }
+
   function AudioSystem() {
     this.context = null;
     this.master = null;
@@ -42,7 +111,8 @@
     this.musicBlocked = false;
     // 媒体缓存号：改了 music/ 或 assets/audio/ 里的文件就把这个值换掉。
     // 2026-12-17：4 首 BGM 从 112 kbps 重编码到 96 kbps（10.41 → 8.91 MB）。
-    this.releaseVersion = "20261217-96k";
+    // 2026-12-18：用户拍板「都要做」，4 首 BGM 从 112k 原件重编到 80 kbps（8.91 → 7.43 MiB）。
+    this.releaseVersion = "20261218-80k";
     this.soundEffects = {};
     this.failedSoundEffects = {};
     this.activeSoundEffects = [];
@@ -54,6 +124,9 @@
     this.prefetchedMusic = {};
     this.preloadStarted = false;
     this.preloadProgress = { done: 0, total: 0 };
+    this.energyPickupStreak = -1;
+    this.energyPickupLastAt = -Infinity;
+    this.lastEnergyPickupStep = -1;
   }
 
   AudioSystem.prototype.initialize = function () {
@@ -440,6 +513,40 @@
     gain.connect(this.master);
     oscillator.start(now);
     oscillator.stop(now + duration);
+  };
+
+  AudioSystem.prototype.resetEnergyPickupStreak = function () {
+    this.energyPickupStreak = -1;
+    this.energyPickupLastAt = -Infinity;
+    this.lastEnergyPickupStep = -1;
+  };
+
+  // 能量罐专用拾取音。nowOverride 仅用于确定性测试；浏览器不传，取 AudioContext 时钟。
+  AudioSystem.prototype.playEnergyCanPickup = function (nowOverride) {
+    var context = this.context;
+    if (this.muted || !context || !this.master || context.state === "closed" ||
+        !context.createOscillator || !context.createGain) { return false; }
+    if (context.state === "suspended" && context.resume) {
+      try { context.resume(); } catch (error) { /* 等用户下一次手势 */ }
+    }
+    var now = typeof nowOverride === "number" && isFinite(nowOverride) ? nowOverride :
+      (typeof context.currentTime === "number" ? context.currentTime : 0);
+    var continuous = now >= this.energyPickupLastAt && now - this.energyPickupLastAt <= ENERGY_PICKUP.streakWindow;
+    var step = continuous ? Math.min(ENERGY_PICKUP.maxStep, Math.max(0, this.energyPickupStreak + 1)) : 0;
+    this.energyPickupStreak = step;
+    this.energyPickupLastAt = now;
+    this.lastEnergyPickupStep = step;
+    var ratio = Math.pow(2, step / 12);
+    try {
+      ENERGY_PICKUP.clink.forEach(function (spec) { schedulePickupTone(context, this.master, spec, now, ratio); }, this);
+      ENERGY_PICKUP.crystal.forEach(function (spec) { schedulePickupTone(context, this.master, spec, now, ratio); }, this);
+      schedulePickupTone(context, this.master,
+        { from: 160, to: 58, duration: 0.2, volume: 0.022, type: "sawtooth", attack: 0.02, offset: 0.055 }, now, ratio);
+      schedulePickupNoise(context, this.master, now + 0.04, 0.14, 4200 * ratio, 0.025);
+    } catch (error) {
+      return false;
+    }
+    return true;
   };
 
   AudioSystem.prototype.play = function (name) {

@@ -19,6 +19,13 @@
   assert(earlyPreloads.length === 0, '首屏就注入了精灵图 preload: ' + earlyPreloads.length);
   checks.push('首屏：引擎未加载、无精灵 preload、data-engine=idle');
 
+  // 2026-12-18 用户拍板「先玩 2D 再看 3D」：单打模式是第一个入口，3D 空间排最后且仍是 <a> 链接。
+  const entries = [...document.querySelectorAll('.mode-entry-selector .mode-entry')].map(element => element.id);
+  assert(entries[0] === 'singlePlayerButton', '单打模式 should be the first mode entry: ' + entries.join(','));
+  assert(entries[entries.length - 1] === 'start3dButton', '3D 空间 should be the last mode entry: ' + entries.join(','));
+  assert(document.getElementById('start3dButton').tagName === 'A', '3D entry should stay a link (no 2D engine load)');
+  checks.push('入口顺序：2D 单打第一，3D 空间最后（仍是链接）');
+
   // 点「单打模式」：这一下会被 boot.js 拦下来，加载完成后重放
   document.getElementById('singlePlayerButton').click();
   const started = Date.now();

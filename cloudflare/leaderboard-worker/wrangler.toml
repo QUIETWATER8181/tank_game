@@ -1,0 +1,25 @@
+name = "steel-journey-leaderboard"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+# D1 已创建（2026-12-22，APAC）；重建/换账号时先运行 `npx wrangler d1 create steel-journey-leaderboard` 并替换下面的 database_id。
+[[d1_databases]]
+binding = "DB"
+database_name = "steel-journey-leaderboard"
+database_id = "bf13a2eb-3535-46bc-8b49-88638c9a8928"
+
+# 每天 UTC 16:00 = 北京时间次日 00:00，结算前一天并生成待领奖励。
+[triggers]
+crons = ["0 16 * * *"]
+
+[[routes]]
+pattern = "sj-leaderboard.quietwater-ds.xyz"
+custom_domain = true
+
+[vars]
+ALLOWED_ORIGIN = "https://quietwater8181.github.io"
+
+# 管理员公告/评论审核口令不要写在这里；部署前运行：
+#   npx wrangler secret put ADMIN_TOKEN
+# 本地联调可用 tools/leaderboard-local-server.js --admin-token=...

@@ -195,6 +195,7 @@
 
     updateEnemy: function (game, enemy, deltaTime) {
       if (enemy.wreck) { return; }
+      if (enemy.isDrone) { return; }
       var player = game.player;
       var mode = enemy.mode;
       var dx = player.x - enemy.x;
@@ -207,18 +208,17 @@
       var targetAngle;
       var fireTarget;
       var moved = false;
-      var slowEndlessAI = game.selectedMode === "endless" && game.endlessLevel <= 10;
-      var reactionTime = slowEndlessAI ? Math.max(mode.reactionTime, TankGame.Config.modes.normal.reactionTime) : mode.reactionTime;
-      if ((enemy.isElite && (enemy.eliteState === "charging_prepare" || enemy.eliteState === "charging")) || enemy.specialMovementLocked) {
+      var reactionTime = mode.reactionTime;
+      if (enemy.stunTimer > 0) {
+        enemy.stunTimer = Math.max(0, enemy.stunTimer - deltaTime);
         enemy.fireCooldown = Math.max(0, enemy.fireCooldown - deltaTime);
         enemy.hitFlash = Math.max(0, enemy.hitFlash - deltaTime);
         return;
       }
-      if (slowEndlessAI) {
-        if (!enemy.endlessReactionAdjusted) {
-          enemy.reactionTimer = reactionTime * (0.7 + Math.random() * 0.5);
-          enemy.endlessReactionAdjusted = true;
-        }
+      if (enemy.specialMovementLocked || enemy.winterFrozen) {
+        enemy.fireCooldown = Math.max(0, enemy.fireCooldown - deltaTime);
+        enemy.hitFlash = Math.max(0, enemy.hitFlash - deltaTime);
+        return;
       }
       enemy.jammedTimer = Math.max(0, (enemy.jammedTimer || 0) - deltaTime);
       if (enemy.jammedTimer > 0) {

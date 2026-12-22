@@ -6,6 +6,7 @@
 
   var TankGame = window.TankGame = window.TankGame || {};
   var Config = TankGame.Config;
+  var Rework = TankGame.ReworkConfig || (typeof require === "function" ? require("./rework-config.js") : null);
   var Game = TankGame.Game;
 
   Game.prototype.saveShopData = function () {
@@ -48,7 +49,16 @@
     cost = this.getShopCost(category, id);
     if (this.parts < cost) { return { ok: false, reason: "parts", cost: cost }; }
     this.parts -= cost;
-    if (category === "skins") { this.shopData.skins[id] = true; this.shopData.equippedSkin = id; }
+    if (category === "skins") {
+      this.shopData.skins[id] = true;
+      var character = Rework.characters.find(function (item) { return item.skins.indexOf(id) !== -1; });
+      if (character) {
+        this.shopData.equippedCharacter = character.id;
+        if (!this.shopData.equippedSkins) { this.shopData.equippedSkins = {}; }
+        this.shopData.equippedSkins[character.id] = id;
+      }
+      this.shopData.equippedSkin = id;
+    }
     else { this.shopData[category][id] = level + 1; }
     this.saveParts();
     this.saveShopData();
@@ -75,7 +85,49 @@
     };
   };
 
-  Game.prototype.equipSkin = function (id) {
+  Game.prototype.equipSkin = function (id, characterId) {
+    if (!this.shopData.skins[id]) { return false; }
+    var character = Rework.characters.find(function (item) {
+      return item.skins.indexOf(id) !== -1 && (!characterId || item.id === characterId);
+    });
+    if (!character) { return false; }
+    if (!this.shopData.equippedSkins) { this.shopData.equippedSkins = {}; }
+    this.shopData.equippedCharacter = character.id;
+    this.shopData.equippedSkins[character.id] = id;
+    this.shopData.equippedSkin = id;
+    this.saveShopData();
+    return true;
+  };
+
+  Game.prototype.equipCharacter = function (characterId) {
+    var character = Rework.characters.find(function (item) { return item.id === characterId; });
+    if (!character) { return false; }
+    if (!this.shopData.equippedSkins) { this.shopData.equippedSkins = {}; }
+    var skinId = this.shopData.equippedSkins[characterId];
+    if (!skinId || !this.shopData.skins[skinId] || character.skins.indexOf(skinId) === -1) {
+      skinId = character.skins.indexOf("default") !== -1 ? "default" : character.skins[0];
+      this.shopData.equippedSkins[characterId] = skinId;
+    }
+    this.shopData.equippedCharacter = characterId;
+    this.shopData.equippedSkin = skinId;
+    this.saveShopData();
+    return true;
+  };
+
+  Game.prototype.getCharacterSkins = function (characterId) {
+    var character = Rework.characters.find(function (item) { return item.id === characterId; });
+    if (!character) { return []; }
+    return character.skins.map(function (skinId) {
+      return Config.shop.skins.find(function (item) { return item.id === skinId; }) || null;
+    }).filter(Boolean);
+  };
+
+  Game.prototype.getSkinCharacter = function (skinId) {
+    var character = Rework.characters.find(function (item) { return item.skins.indexOf(skinId) !== -1; });
+    return character ? character.id : null;
+  };
+
+  Game.prototype.equipSkinLegacy = function (id) {
     if (this.shopData.skins[id]) { this.shopData.equippedSkin = id; this.saveShopData(); return true; }
     return false;
   };

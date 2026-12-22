@@ -1,7 +1,8 @@
 // 2D 引擎的按需加载器。
 //
-// 为什么要有它：落地页（index.html）的主按钮是「开始游戏 → mode3d.html」，
-// 而 2D 引擎那 19 个脚本（约 727 KB、gzip 约 171 KB）只有真的去玩 2D 才需要。
+// 为什么要有它：落地页（index.html）的主按钮是 2D「单打模式」（2026-12-18 用户拍板先玩 2D），
+// 但 3D 空间入口是 <a href="mode3d.html">，看 3D 的人不该为 2D 付下载。
+// 2D 引擎的脚本仍然只在玩家真的点 2D 按钮时才拉——
 // 以前它们全是 defer 加载，等于每个来看 3D 的人先替 2D 付一次下载与解析。
 // 现在：HTML 只引这一个文件（约 3 KB），玩家一碰 2D 的按钮才把引擎拉下来，
 // 拉完自动重放那次点击——对他来说只是「点了之后多等半秒」。
@@ -19,6 +20,8 @@
   // 顺序 = 旧 index.html 的脚本顺序。
   var FILES = [
     "js/config.js",
+    "js/rework-config.js",
+    "js/rework-rules.js",
     "js/view.js",
     "js/quality.js",
     "js/audio.js",
@@ -36,30 +39,38 @@
     "js/boss.js",
     "js/multiplayer.js",
     "js/field-skills.js",
+    "js/rework-traps.js",
+    "js/rework-economy.js",
+    "js/rework-leaderboard.js",
     "js/main.js"
   ];
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "b353ad3c",
+    "js/config.js": "f30cc04a",
+    "js/rework-config.js": "f692884a",
+    "js/rework-rules.js": "f06d9e60",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
-    "js/audio.js": "0d4e238f",
+    "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",
     "js/collision.js": "b0306051",
-    "js/entities.js": "e00b6a98",
+    "js/entities.js": "d817307f",
     "js/cinematic.js": "d1665e54",
-    "js/map.js": "858feb69",
+    "js/map.js": "83feff53",
     "js/battlefield.js": "deb574ad",
-    "js/ai.js": "45deff26",
-    "js/effects.js": "447eda6f",
-    "js/game.js": "ce953141",
-    "js/shop.js": "5f38843b",
-    "js/result.js": "163d3434",
-    "js/boss.js": "8c73cbc7",
+    "js/ai.js": "43126e02",
+    "js/effects.js": "c2ad9c70",
+    "js/game.js": "9c8d0f3b",
+    "js/shop.js": "870efb04",
+    "js/result.js": "73dd1668",
+    "js/boss.js": "6aa181fd",
     "js/multiplayer.js": "61cd2c98",
-    "js/field-skills.js": "84f4c2d3",
-    "js/main.js": "13fb152c"
+    "js/field-skills.js": "c0e3d363",
+    "js/rework-traps.js": "65eb18c9",
+    "js/rework-economy.js": "b8ac8696",
+    "js/rework-leaderboard.js": "0089ce88",
+    "js/main.js": "dc870060"
   };
   // @generated-end
 

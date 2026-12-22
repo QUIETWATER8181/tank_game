@@ -46,19 +46,22 @@ assert.strictEqual(game.redeemGiftCode(" QUIETWATER ").amount, 10000);
 assert.strictEqual(game.parts, 20000);
 assert.strictEqual(game.redeemGiftCode("wrong-code").reason, "invalid");
 
-assert.strictEqual(game.getPartsReward("normal", 500, false), 50);
-assert.strictEqual(game.getPartsReward("normal", 500, true), 80);
-assert.strictEqual(game.getPartsReward("challenge", 600, false), 600);
-assert.strictEqual(game.getPartsReward("challenge", 600, true), 6000);
-assert.strictEqual(game.getPartsReward("endless", 1000, false), 20);
-assert.strictEqual(game.getPartsReward("brave", 150, false), 10);
+assert.strictEqual(game.getPartsReward("normal", 500, false), 0);
+assert.strictEqual(game.getPartsReward("normal", 500, true), 53, "普通通关 = 3 + 分数/10");
+assert.strictEqual(game.getPartsReward("challenge", 600, false), 0);
+assert.strictEqual(game.getPartsReward("challenge", 600, true), 300, "挑战 +10/+50/+240 与分数脱钩");
+assert.strictEqual(game.getPartsReward("endless", 1000, false), 5, "无尽分数/200");
+assert.strictEqual(game.getPartsReward("brave", 150, false), 0, "勇者零件只看已通过关");
 
 game.setMode("normal");
 game.parts = 0;
 game.score = 500;
-assert.strictEqual(game.settleParts(false), 50, "失败也应发放普通模式零件");
-assert.strictEqual(game.parts, 50);
+assert.strictEqual(game.settleParts(false), 0, "普通模式失败不再发放零件");
+assert.strictEqual(game.parts, 0);
 assert.strictEqual(game.settleParts(false), 0, "同一局重复结算不能重复发放");
+assert.strictEqual(game.settleParts(true), 53, "普通通关才发放 3 + 分数/10");
+assert.strictEqual(game.parts, 53);
+assert.strictEqual(game.settleParts(true), 0, "同一局不能重复发放通关零件");
 
 game.parts = 10000;
 game.shopData = game.loadShopData();
@@ -196,7 +199,7 @@ endlessFailure.score = 1000;
 endlessFailure.player.alive = false;
 endlessFailure.updatePlayerLifeCycle(0.016);
 assert.strictEqual(endlessFailure.state, TankGame.Config.states.DEFEAT);
-assert.strictEqual(endlessFailure.parts, 20, "无尽模式最终失败也应结算零件");
+assert.strictEqual(endlessFailure.parts, 5, "无尽最终失败按分数/200 结算");
 
 var braveFailure = createGame();
 braveFailure.setMode("brave");
@@ -206,6 +209,6 @@ braveFailure.score = 150;
 braveFailure.player.alive = false;
 braveFailure.updatePlayerLifeCycle(0.016);
 assert.strictEqual(braveFailure.state, TankGame.Config.states.DEFEAT);
-assert.strictEqual(braveFailure.parts, 10, "勇者行动最终失败也应结算零件");
+assert.strictEqual(braveFailure.parts, 0, "勇者失败时分数仅供观赏，未过关不发零件");
 
 console.log("Parts and shop tests: PASS");

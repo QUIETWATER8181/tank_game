@@ -377,36 +377,19 @@ check("等级护盾环不被压扁", function () {
   assertIsotropic(ring.matrix, "等级护盾");
 });
 
-check("场地技能站点：插画立起来，底座仍贴地", function () {
-  var context = makeContext("field-site");
-  context.scale(1, K);
-  var site = { left: 300, top: 200, width: 180, height: 180, centerX: 390, centerY: 290, theme: "undyingTotem" };
+check("场地技能斩击：世界坐标绘制；旧 3×3 站点已移除", function () {
+  var context = makeContext("field-slash");
   var fakeGame = {
-    fieldSite: site,
-    getFieldSkill: function () { return { id: "undyingTotem", color: "#72cfff", label: "亡者图腾" }; }
+    fieldSlashes: [{ x: 100, y: 200, angle: 0, length: 360, halfWidth: 90, life: 0.28, maxLife: 0.28 }]
   };
-  TankGame.Game.prototype.drawFieldSite.call(fakeGame, context);
-
-  var plate = findCall(context, "fillRect", function (call) {
-    return Math.abs(call.args[0] - site.left) < 0.001 && Math.abs(call.args[1] - site.top) < 0.001;
+  TankGame.Game.prototype.drawFieldSlashes.call(fakeGame, context);
+  var slashEnd = findCall(context, "lineTo", function (call) {
+    return Math.abs(call.args[0] - 460) < 0.001 && Math.abs(call.args[1] - 200) < 0.001;
   });
-  assert.ok(plate, "应有贴地底座");
-  assertGroundSquashed(plate.matrix, K, "站点底座");
-
-  var panel = findCall(context, "fillRect", function (call) {
-    return Math.abs(call.args[0]) < 0.001 && Math.abs(call.args[1]) < 0.001 &&
-      Math.abs(call.args[2] - site.width) < 0.001 && Math.abs(call.args[3] - site.height) < 0.001;
-  });
-  assert.ok(panel, "应有立牌插画");
-  assertIsotropic(panel.matrix, "站点插画");
-
-  var label = findCall(context, "fillText", function (call) { return call.args[0] === "亡者图腾"; });
-  assert.ok(label, "应有站点标题");
-  assertIsotropic(label.matrix, "站点标题");
-
-  // 立牌底边应压在站点南沿（世界坐标 → 屏幕 y）
-  var bottom = applyMatrix(panel.matrix, 0, site.height);
-  assertClose(bottom.y, (site.top + site.height) * K, "插画底边应落在站点南沿", 0.5);
+  assert.ok(slashEnd, "密命王牌斩击应沿炮口方向延伸到配置长度");
+  assert.strictEqual(TankGame.Game.prototype.drawFieldSite, undefined, "旧 3×3 场地站点绘制已移除");
+  assert.strictEqual(typeof TankGame.Game.prototype.activateFieldSkill, "function");
+  assert.strictEqual(typeof TankGame.Game.prototype.drawFieldOverlay, "function");
 });
 
 check("地面类特效（迫击炮预警圈）保持压扁", function () {

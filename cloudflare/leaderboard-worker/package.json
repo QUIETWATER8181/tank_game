@@ -1,0 +1,5 @@
+{
+  "name": "steel-journey-leaderboard-worker",
+  "private": true,
+  "type": "module"
+}

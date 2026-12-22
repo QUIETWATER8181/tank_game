@@ -125,28 +125,33 @@ function prepareBossScenario(modeId) {
     { column: 5, row: 1, kind: "W" }
   ]);
   game.player = TankGame.Entities.createTank(400, 100, "player");
-  var boss = new TankGame.Entities.BossEnemy(100, 100, ["leap"]);
+  var boss = new TankGame.Entities.BossEnemy(100, 100, ["charge"]);
   boss.mode = game.getEnemyMode(game.getActiveLevelConfig());
-  boss.health = 100;
-  boss.maxHealth = 100;
+  boss.baseHealth = 100;
+  boss.baseDamage = 20;
   TankGame.AI.initialize(boss, 0, boss.mode);
   game.makeBossEnemy(boss);
-  boss.aiState = TankGame.AI.states.CHASE;
-  boss.path = [];
-  boss.pathIndex = 0;
+  boss.boss_skills = ["charge"];
+  boss.skill_states = { charge: { state: "ready", timer: 0, phase: "ready" } };
   boss.active_skill = null;
-  boss.skillDecisionTimer = 0;
-  boss.skill_states.leap.state = "ready";
-  boss.skill_states.leap.phase = "ready";
+  boss.skillDecisionTimer = 99;
   game.enemies = [boss];
   return { game: game, boss: boss };
 }
 
 ["endless", "brave"].forEach(function (modeId) {
   var scenario = prepareBossScenario(modeId);
-  scenario.game.updateBossSmartLeap(scenario.boss, 0.01);
-  assert.strictEqual(scenario.boss.active_skill, "leap", modeId + " boss should prioritize leap at a brick wall");
-  assert.strictEqual(scenario.boss.bossLeapIntent, "chase");
+  assert.strictEqual(scenario.game.startBossSkill(scenario.boss, "charge"), true, modeId + " BOSS 可发动重装冲撞");
+  for (var warnStep = 0; warnStep < 20; warnStep += 1) {
+    scenario.game.updateActiveBossSkill(scenario.boss, 0.05);
+  }
+  assert.strictEqual(scenario.boss.skill_states.charge.phase, "charging");
+  for (var chargeStep = 0; chargeStep < 40; chargeStep += 1) {
+    scenario.game.updateActiveBossSkill(scenario.boss, 0.05);
+    if (scenario.boss.skill_states.charge.phase === "recovery") { break; }
+  }
+  assert.ok(scenario.boss.x < 180, modeId + " 冲撞必须被墙挡住");
+  assert.strictEqual(scenario.boss.skill_states.charge.phase, "recovery");
 });
 
 console.log("Enemy wall fire tests: PASS");

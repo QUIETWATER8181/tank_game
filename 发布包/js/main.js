@@ -87,6 +87,7 @@ window.__steel2dBoot = function () {
   var rewardTitle = document.getElementById("rewardTitle");
   var rewardSummary = document.getElementById("rewardSummary");
   var rewardOptions = document.getElementById("rewardOptions");
+  var blastExtractButton = document.getElementById("blastExtractButton");
   var levelClearSummary = document.getElementById("levelClearSummary");
   var levelProgress = document.getElementById("levelProgress");
   var nextLevelButton = document.getElementById("nextLevelButton");
@@ -124,9 +125,17 @@ window.__steel2dBoot = function () {
   var shopCloseButton = document.getElementById("shopCloseButton");
   var shopTabs = document.getElementById("shopTabs");
   var shopItems = document.getElementById("shopItems");
+  var economySummary = document.getElementById("economySummary");
   var shopStatus = document.getElementById("shopStatus");
   var shopPartsValue = document.getElementById("shopPartsValue");
-  var shopCategory = "upgrades";
+  var shopCategory = "refit";
+  var lastLeaderboardRevision = 0;
+  var plazaUi = {
+    comments: Object.create(null),
+    adminToken: readPlazaAdminToken(),
+    adminVerified: false,
+    adminChecking: false
+  };
   var resumeButton = document.getElementById("resumeButton");
   var pauseRestartButton = document.getElementById("pauseRestartButton");
   var pauseMenuButton = document.getElementById("pauseMenuButton");
@@ -193,15 +202,16 @@ window.__steel2dBoot = function () {
     defeatPanel.hidden = state !== Config.states.DEFEAT;
     victoryPanel.classList.toggle("online-result-active", game.selectedMode === "online");
     defeatPanel.classList.toggle("online-result-active", game.selectedMode === "online");
-    levelHud.hidden = ["challenge", "endless", "brave"].indexOf(game.selectedMode) === -1;
-    fieldSkillHud.hidden = game.selectedMode !== "endless";
-    crystalHud.hidden = game.selectedMode !== "endless";
+    levelHud.hidden = ["challenge", "endless", "brave", "blast"].indexOf(game.selectedMode) === -1;
+    var activeFieldSkill = game.getActiveFieldSkill ? game.getActiveFieldSkill() : null;
+    fieldSkillHud.hidden = !activeFieldSkill;
+    crystalHud.hidden = !activeFieldSkill;
     fieldSkillValue.textContent = game.getFieldSkillLabel ? game.getFieldSkillLabel() : "--";
-    crystalValue.textContent = String(game.fieldCrystalCount || 0);
-    levelValue.textContent = game.selectedMode === "endless" ? "第 " + game.endlessLevel + " 关" :
+    crystalValue.textContent = Math.floor(game.fieldEnergy || 0) + "%";
+    levelValue.textContent = (game.selectedMode === "endless" || game.selectedMode === "blast") ? "第 " + game.endlessLevel + " 关" :
       (game.selectedMode === "brave" ? "第 " + game.braveLevel + " 关" : game.challengeLevel + " / " + game.maxChallengeLevel);
     countdownLabel.textContent = game.selectedMode === "challenge" ? "第 " + game.challengeLevel + " 关 · 准备战斗" :
-      (game.selectedMode === "endless" ? "无尽模式 · 第 " + game.endlessLevel + " 关" :
+      ((game.selectedMode === "endless" || game.selectedMode === "blast") ? (game.mode.label + " · 第 " + game.endlessLevel + " 关") :
         (game.selectedMode === "brave" ? "勇者行动 · 第 " + game.braveLevel + " 关" : "准备战斗"));
     pauseButton.hidden = game.selectedMode === "online";
     pauseButton.disabled = game.selectedMode === "online" || (state !== Config.states.PLAYING && state !== Config.states.PAUSED);
@@ -260,19 +270,30 @@ window.__steel2dBoot = function () {
     renderShop();
     updateRecordSummary();
     if (state === Config.states.REWARD) {
-      rewardEyebrow.textContent = game.rewardStage === "permanent" ? "每两关一次 · 永久效果" : "每关一次 · 基础数值或临时增益";
-      rewardTitle.textContent = game.rewardStage === "permanent" ? "选择一项永久效果" : "选择一项强化";
+      if (game.getEffectiveContract && game.getEffectiveContract() === "blast") {
+        rewardEyebrow.textContent = "爆破契约 · 本局奖励暂存";
+        rewardTitle.textContent = game.canExtractBlastContract() ? "环境已肃清 · 可立即撤离" : "选择强化，或继续深入下一环境";
+        rewardSummary.textContent = "第 " + game.rewardLevel + " 关完成 · 当前分数 " + game.score + " · 撤离可得 " + Math.floor(game.score / 100) + " 零件（中途死亡全部失去）";
+      } else {
+        rewardEyebrow.textContent = game.rewardStage === "permanent" ? "每两关一次 · 永久效果" : "每关一次 · 基础数值或临时增益";
+        rewardTitle.textContent = game.rewardStage === "permanent" ? "选择一项永久效果" : "选择一项强化";
         rewardSummary.textContent = "第 " + game.rewardLevel + " 关完成 · 获得零件 +" + (game.partsReward || 0) + " · 随机三选一";
+      }
       rewardOptions.innerHTML = game.rewardOptions.map(function (reward, index) {
         var level = game.endlessPermanent[reward.id] || 0;
         var detail = reward.id === "maxHealth" ? "+" + game.getEndlessRewardAmount(reward.id, game.rewardLevel) + " 生命上限" : reward.id === "attack" ? "+" + game.getEndlessRewardAmount(reward.id, game.rewardLevel) + " 攻击力" : reward.id === "splitBullet" ? "选择后发射 " + (level + 2) + " 颗子弹，每颗 70% 伤害" : reward.id === "explosive" ? "碎片伤害 " + Math.round((0.25 + level * 0.05) * 100) + "%" : reward.id === "speed" ? "移速提升 " + (40 + level * 5) + "%" : reward.id === "supportCall" ? "支援冷却 " + game.getSupportCooldown().toFixed(1) + " 秒" : reward.description;
         return "<button class=\"reward-option\" type=\"button\" data-reward-index=\"" + index + "\"><strong>" + reward.label + "</strong><span>" + detail + "</span>" + (level ? "<em>Lv." + level + "</em>" : "") + "</button>";
       }).join("");
     }
+    if (blastExtractButton) {
+      var canExtract = state === Config.states.REWARD && game.canExtractBlastContract && game.canExtractBlastContract();
+      blastExtractButton.hidden = !canExtract;
+      blastExtractButton.textContent = canExtract ? "立即撤离 · 领取 " + Math.floor(game.score / 100) + " 零件" : "爆破契约 · 立即撤离";
+    }
     if (state === Config.states.LEVEL_CLEAR) {
       if (game.selectedMode === "brave") {
         levelClearEyebrow.textContent = "勇者行动 · BOSS 已击破";
-        levelClearSummary.textContent = "第 " + game.resultLevel + " 关已突破 · 获得零件 +" + (game.partsReward || 0) + " · 下一关对应无尽第 " + ((game.braveLevel + 1) * 10) + " 关";
+        levelClearSummary.textContent = "第 " + game.resultLevel + " 关已突破 · 获得零件 +" + (game.partsReward || 0) + " · 下一关对应无尽第 " + ((game.braveLevel + 1) * 6) + " 关";
         nextLevelButton.textContent = "挑战第 " + (game.braveLevel + 1) + " 关";
         levelClearWarning.textContent = "下一关重新补满生命，失败后从第一关重新开始";
         levelProgress.innerHTML = "<span class=\"level-step is-complete\">" + game.braveLevel + "</span><i></i><span class=\"level-step is-next\">" + (game.braveLevel + 1) + "</span>";
@@ -321,23 +342,678 @@ window.__steel2dBoot = function () {
   }
 
   function renderShop() {
-    var categories = Config.shop.categories;
-    var items = Config.shop[shopCategory] || [];
+    var Rework = TankGame.ReworkConfig;
+    var refitCategory = Rework.economy.refit.category;
+    var leaderboardConnection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : { remote: false, online: true, lastSyncAt: 0 };
+    var leaderboardRemote = Boolean(leaderboardConnection.remote);
+    if (shopCategory === "plaza" && !leaderboardRemote) { shopCategory = "refit"; }
+    var categories = [refitCategory];
+    if (leaderboardRemote) { categories.push({ id: "plaza", label: "战报广场" }); }
+    categories = categories.concat(Config.shop.categories);
     shopTabs.innerHTML = categories.map(function (category) {
       return '<button class="shop-tab ' + (category.id === shopCategory ? "is-active" : "") + '" type="button" data-shop-category="' + category.id + '">' + category.label + '</button>';
     }).join("");
+    if (economySummary) {
+      economySummary.classList.toggle("is-plaza", shopCategory === "plaza");
+      if (shopCategory === "refit") {
+        var summary = game.getEconomySummary();
+        var idleMinutes = Math.floor(summary.idle.progressMs / 60000);
+        var leaderboard = summary.leaderboard;
+        var leaderboardRankText = leaderboard.rank ? (leaderboardRemote ? "全服第 " : "无尽第 ") + leaderboard.rank + " 名" : "暂无排名";
+        var leaderboardSync = leaderboardRemote ? leaderboardSyncText(leaderboardConnection) : "";
+        economySummary.hidden = false;
+        economySummary.innerHTML =
+          '<div class="economy-line"><strong>挂机</strong><span>' + idleMinutes + " / " + (summary.idle.maxHours * 60) + " 分钟 · 可领 " + summary.idle.parts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-idle" ' + (summary.idle.parts <= 0 ? "disabled" : "") + '>领取挂机</button></div>' +
+          '<div class="economy-line"><strong>今日战斗</strong><span>' + summary.daily.countedMinutes + " / " + summary.daily.maxMinutes + " 分钟 · 可领 " + summary.daily.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-daily" ' + (summary.daily.claimableParts <= 0 ? "disabled" : "") + '>领取今日</button></div>' +
+          '<div class="economy-line"><strong>累计战斗</strong><span>' + summary.lifetime.hours + " 小时 · 可领 " + summary.lifetime.claimableParts + ' 零件</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-lifetime" ' + (summary.lifetime.claimableParts <= 0 ? "disabled" : "") + '>领取累计</button></div>' +
+          '<div class="economy-line"><strong id="leaderboardTitle">' + (leaderboardRemote ? "全服排行榜" : "本机排行榜") + '</strong><span id="leaderboardRankSummary">' + leaderboardRankText + " · 待领每日奖励 " + summary.leaderboardPendingParts + " 零件" + leaderboardSync + '</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="claim-leaderboard" ' + (summary.leaderboardPendingParts <= 0 ? "disabled" : "") + '>领取榜单</button></div>' +
+          (leaderboardRemote ? '<div class="economy-line leaderboard-nickname-line"><strong>车长昵称</strong><span class="leaderboard-nickname-field"><input id="leaderboardNicknameInput" type="text" maxlength="' + Rework.economy.leaderboard.nicknameMaxLength + '" value="' + escapeHtml(game.economyData.profile.nickname) + '" aria-label="车长昵称" autocomplete="off"><button type="button" class="secondary-button economy-claim-button" data-economy-action="save-nickname">保存昵称</button></span></div><div id="leaderboardBoard" class="leaderboard-board">' + leaderboardBoardMarkup() + '</div><div class="economy-line leaderboard-plaza-entry"><strong>每日战报广场</strong><span>战报卡 · 点赞 · 简短评论 · 管理员公告</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="open-plaza">进入广场</button></div>' : '');
+      } else if (shopCategory === "plaza") {
+        economySummary.hidden = false;
+        economySummary.innerHTML = plazaMarkup();
+      } else {
+        economySummary.hidden = true;
+        economySummary.innerHTML = "";
+      }
+    }
+    if (shopCategory === "plaza") {
+      shopItems.hidden = true;
+      shopItems.innerHTML = "";
+      return;
+    }
+    shopItems.hidden = false;
+    if (shopCategory === "refit") {
+      shopItems.innerHTML = game.getRefitItems().map(function (item) {
+        var action = item.cost === null ? "已满级" : (item.level === 0 ? "解锁 " + item.cost + " 零件" : "升级 " + item.cost + " 零件");
+        var statusText = item.kind === "fieldSkill" ? (item.level === 0 ? "未解锁 · 0 / " + item.maxLevel : "已解锁 · Lv." + item.level + " / " + item.maxLevel) : "Lv." + item.level + " / " + item.maxLevel;
+        return '<article class="shop-item refit-item"><span class="shop-item-glyph">⚙</span><div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + statusText + '</span><small>坦克改装 · 数值暂定</small></div><button class="shop-buy-button" type="button" data-refit-id="' + item.id + '" aria-label="改装 ' + item.label + '" ' + (item.cost === null ? "disabled" : "") + '>' + action + '</button></article>';
+      }).join("");
+      return;
+    }
+    if (shopCategory === "skins") {
+      var characterId = game.shopData.equippedCharacter || "standard";
+      var characters = Rework.characters;
+      var skinItems = game.getCharacterSkins(characterId);
+      var picker = '<label class="skin-character-picker"><span>坦克角色</span><select id="skinCharacterSelect">' + characters.map(function (character) {
+        return '<option value="' + character.id + '" ' + (character.id === characterId ? "selected" : "") + '>' + character.label + '</option>';
+      }).join("") + '</select><small>' + ((game.getCharacter(characterId) || {}).description || "") + '</small></label>';
+      shopItems.innerHTML = picker + skinItems.map(function (item) {
+        var owned = Boolean(game.shopData.skins[item.id]);
+        var equipped = game.shopData.equippedSkin === item.id && game.shopData.equippedCharacter === characterId;
+        var action = equipped ? "已装备" : (owned ? "装备" : (item.price + " 零件"));
+        var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
+        return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (owned ? "已解锁" : "未解锁") + '</span><small>角色皮肤 · 纯数值加成待定（当前 0）</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" aria-label="皮肤 ' + item.label + '" ' + (equipped ? "disabled" : "") + '>' + action + '</button></article>';
+      }).join("");
+      return;
+    }
+    var items = Config.shop[shopCategory] || [];
     shopItems.innerHTML = items.map(function (item) {
       var level = game.getShopLevel(shopCategory, item.id);
-      var owned = shopCategory === "skins" ? Boolean(game.shopData.skins[item.id]) : level > 0;
-      var equipped = shopCategory === "skins" && game.shopData.equippedSkin === item.id;
-      var capped = shopCategory === "skins" ? owned : level >= item.maxLevel;
+      var capped = level >= item.maxLevel;
       var available = ["boosts", "items"].indexOf(shopCategory) === -1 || game.isShopItemAvailable(shopCategory, item.id);
-      var action = shopCategory === "skins" ? (equipped ? "已装备" : (owned ? "装备" : (item.price + " 零件"))) : (!available ? "切换模式" : (capped ? "已满级" : (game.getShopCost(shopCategory, item.id) + " 零件")));
+      var action = !available ? "切换模式" : (capped ? "已满级" : (game.getShopCost(shopCategory, item.id) + " 零件"));
       var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
       var modeText = item.allowedModes ? "适用：" + item.allowedModes.map(function (modeId) { return Config.modes[modeId].label.replace("模式", ""); }).join(" / ") : "适用：所有模式";
-      var disabled = !available || (shopCategory !== "skins" && capped) || (shopCategory === "skins" && equipped);
-      return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (shopCategory === "skins" ? (owned ? "已解锁" : "未解锁") : (level ? "持有 " + level + " / " + item.maxLevel : "未购买")) + '</span><small>' + modeText + '</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" title="普通点击购买 1 次；按住 Shift 点击可尽可能多购买" aria-label="购买 ' + item.label + '" ' + (disabled ? "disabled" : "") + '>' + action + '</button></article>';
+      var disabled = !available || capped;
+      return '<article class="shop-item">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (level ? "持有 " + level + " / " + item.maxLevel : "未购买") + '</span><small>' + modeText + '</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" title="普通点击购买 1 次；按住 Shift 点击可尽可能多购买" aria-label="购买 ' + item.label + '" ' + (disabled ? "disabled" : "") + '>' + action + '</button></article>';
     }).join("");
+  }
+
+  function escapeHtml(value) {
+    return String(value === undefined || value === null ? "" : value).replace(/[&<>"']/g, function (character) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
+    });
+  }
+
+  function leaderboardSyncText(connection) {
+    if (!connection || !connection.remote) { return ""; }
+    if (!connection.online) { return connection.lastSyncAt ? " · 离线 · 使用缓存" : " · 正在同步…"; }
+    if (!connection.lastSyncAt) { return " · 正在同步…"; }
+    var date = new Date(connection.lastSyncAt);
+    return " · 已同步 " + String(date.getHours()).padStart(2, "0") + ":" +
+      String(date.getMinutes()).padStart(2, "0") + ":" + String(date.getSeconds()).padStart(2, "0");
+  }
+
+  function leaderboardBoardMarkup() {
+    var connection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : null;
+    if (!connection || !connection.remote) { return ""; }
+    var top = game.getLeaderboardTop(5) || [];
+    var rows = top.length ? top.map(function (entry) {
+      var isMe = entry.id === game.economyData.profile.playerId;
+      return '<li class="leaderboard-row' + (isMe ? " is-me" : "") + '"><span class="leaderboard-rank">#' + entry.rank +
+        '</span><span class="leaderboard-name">' + escapeHtml(entry.name) + '</span><strong class="leaderboard-score">' +
+        String(entry.score).padStart(4, "0") + '</strong></li>';
+    }).join("") : '<li class="leaderboard-empty">' + (connection.online ? "今日暂无成绩，来抢第一" : "等待全服数据…") + '</li>';
+    return '<div class="leaderboard-board-head"><strong>全服榜 · 今日无尽</strong><span>' +
+      leaderboardSyncText(connection).replace(/^ · /, "") + '</span></div><ol class="leaderboard-rows">' + rows + '</ol>';
+  }
+
+  function readPlazaAdminToken() {
+    try {
+      return window.sessionStorage.getItem(TankGame.ReworkConfig.economy.leaderboard.plaza.adminSessionStorageKey) || "";
+    } catch (error) { return ""; }
+  }
+
+  function writePlazaAdminToken(token) {
+    try {
+      var key = TankGame.ReworkConfig.economy.leaderboard.plaza.adminSessionStorageKey;
+      if (token) { window.sessionStorage.setItem(key, token); }
+      else { window.sessionStorage.removeItem(key); }
+    } catch (error) { /* 隐私模式/存储不可用，仅保留内存态 */ }
+  }
+
+  function plazaConfig() {
+    return TankGame.ReworkConfig.economy.leaderboard.plaza;
+  }
+
+  function plazaReasonText(reason) {
+    var labels = {
+      network: "网络不可用",
+      unauthorized: "管理员口令无效",
+      admin_unconfigured: "服务端尚未配置管理员口令",
+      rate: "操作太快，请稍后再试",
+      blocked: "内容包含不允许的词",
+      too_long: "内容过长",
+      empty: "内容不能为空",
+      forbidden: "只能删除自己的评论",
+      report_not_found: "该战报已不存在",
+      not_found: "内容不存在或已删除",
+      pending: "操作进行中",
+      invalid_day: "日期无效",
+      invalid_sort: "排序方式无效",
+      mock: "当前是离线本机模式"
+    };
+    return labels[reason] || String(reason || "未知错误");
+  }
+
+  function formatPlazaClock(timestamp) {
+    var value = Number(timestamp);
+    if (!value) { return "--:--"; }
+    var date = new Date(value + 8 * 3600000);
+    return String(date.getUTCHours()).padStart(2, "0") + ":" + String(date.getUTCMinutes()).padStart(2, "0");
+  }
+
+  function formatPlazaDateTime(timestamp) {
+    var value = Number(timestamp);
+    if (!value) { return ""; }
+    var date = new Date(value + 8 * 3600000);
+    return String(date.getUTCMonth() + 1).padStart(2, "0") + "-" + String(date.getUTCDate()).padStart(2, "0") + " " + formatPlazaClock(value);
+  }
+
+  function plazaKey(dayKey, targetId) {
+    return String(dayKey || "") + "|" + String(targetId || "");
+  }
+
+  function plazaEditing() {
+    var root = document.getElementById("plazaRoot");
+    var active = document.activeElement;
+    return Boolean(root && active && root.contains(active) && /^(INPUT|TEXTAREA)$/.test(active.tagName));
+  }
+
+  function renderPlazaNow() {
+    if (shopCategory !== "plaza" || shopPanel.hidden || !economySummary) { return; }
+    economySummary.hidden = false;
+    economySummary.innerHTML = plazaMarkup();
+  }
+
+  function plazaMarkup() {
+    var connection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : { remote: false, online: true, lastSyncAt: 0 };
+    var plaza = game.getPlazaData ? game.getPlazaData() : null;
+    var view = game.getPlazaView ? game.getPlazaView() : { sort: "rank" };
+    var sort = view.sort || "rank";
+    var cfg = plazaConfig();
+    var html = '<div id="plazaRoot" class="plaza-root">';
+    html += '<div class="plaza-head"><div><strong>每日战报广场</strong><small>' +
+      (plaza ? escapeHtml(plaza.dayKey) + " · " + (plaza.dayKey === plaza.today ? "今日" : "历史战报") : "正在同步…") +
+      '</small></div><div class="plaza-head-actions"><span class="plaza-sync">' +
+      escapeHtml(leaderboardSyncText(connection).replace(/^ · /, "") || "已连接") +
+      '</span><button type="button" class="plaza-mini-button" data-plaza-action="refresh">刷新</button></div></div>';
+
+    var days = plaza && Array.isArray(plaza.days) ? plaza.days.slice() : [];
+    if (plaza && plaza.dayKey && !days.some(function (day) { return day.dayKey === plaza.dayKey; })) {
+      days.unshift({ dayKey: plaza.dayKey, players: plaza.total || 0, settled: false });
+    }
+    var dayOptions = days.length ? days.map(function (day) {
+      var isToday = plaza && day.dayKey === plaza.today;
+      var label = (isToday ? "今日 · " : "") + day.dayKey + "（" + day.players + " 人" + (day.settled ? " · 已结算" : "") + "）";
+      return '<option value="' + escapeHtml(isToday ? "" : day.dayKey) + '"' +
+        (plaza && day.dayKey === plaza.dayKey ? " selected" : "") + '>' + escapeHtml(label) + '</option>';
+    }).join("") : '<option value="">等待同步…</option>';
+    var sortLabels = { rank: "按名次", likes: "按点赞", new: "最新成绩" };
+    html += '<div class="plaza-toolbar"><label class="plaza-day-picker"><span>战报日期</span><select id="plazaDaySelect">' +
+      dayOptions + '</select></label><div class="plaza-sorts" role="group" aria-label="战报排序">' +
+      (cfg.sortModes || []).map(function (mode) {
+        return '<button type="button" class="plaza-sort-button' + (sort === mode ? " is-active" : "") +
+          '" data-plaza-sort="' + mode + '">' + (sortLabels[mode] || mode) + '</button>';
+      }).join("") + '</div><span class="plaza-total">' +
+      (plaza ? "共 " + plaza.total + " 份战报" : "") + '</span></div>';
+    if (connection.plazaError) {
+      html += '<p class="plaza-warning">广场同步失败：' + escapeHtml(plazaReasonText(connection.plazaError)) +
+        '。' + (plaza ? "当前显示上次缓存。" : "") + '</p>';
+    }
+    html += plazaAnnouncementsMarkup(plaza);
+    html += plazaAdminMarkup();
+    html += plazaCardsMarkup(plaza, connection);
+    html += '</div>';
+    return html;
+  }
+
+  function plazaAnnouncementsMarkup(plaza) {
+    if (!plaza || !Array.isArray(plaza.announcements) || !plaza.announcements.length) { return ""; }
+    var items = plaza.announcements.map(function (announcement) {
+      var actions = "";
+      if (plazaUi.adminVerified) {
+        actions = '<span class="plaza-announcement-actions">' +
+          '<button type="button" class="plaza-mini-button" data-plaza-admin-action="announcement" data-announcement-id="' +
+          announcement.id + '" data-announcement-action="' + (announcement.pinned ? "unpin" : "pin") + '">' +
+          (announcement.pinned ? "取消置顶" : "置顶") + '</button>' +
+          '<button type="button" class="plaza-mini-button is-danger" data-plaza-admin-action="announcement" data-announcement-id="' +
+          announcement.id + '" data-announcement-action="delete">删除</button></span>';
+      }
+      return '<article class="plaza-announcement' + (announcement.pinned ? " is-pinned" : "") + '">' +
+        '<div class="plaza-announcement-meta"><span class="plaza-badge' + (announcement.pinned ? " is-pinned" : "") + '">' +
+        (announcement.pinned ? "置顶公告" : "公告") + '</span><span>' + formatPlazaDateTime(announcement.createdAt) +
+        '</span>' + actions + '</div><p>' + escapeHtml(announcement.content) + '</p></article>';
+    }).join("");
+    return '<section class="plaza-announcements" aria-label="管理员公告">' + items + '</section>';
+  }
+
+  function plazaAdminMarkup() {
+    var cfg = plazaConfig();
+    if (!plazaUi.adminVerified) {
+      return '<form class="plaza-admin plaza-admin-login" data-plaza-form="admin-login">' +
+        '<label for="plazaAdminTokenInput">管理员</label>' +
+        '<input id="plazaAdminTokenInput" type="password" maxlength="200" autocomplete="off" placeholder="输入管理员口令（仅本次会话）">' +
+        '<button type="submit" class="plaza-mini-button" ' + (plazaUi.adminChecking ? "disabled" : "") + '>' +
+        (plazaUi.adminChecking ? "验证中…" : "验证口令") + '</button>' +
+        (plazaUi.adminToken ? '<small>已保存本次会话口令，点验证启用管理。</small>' : "") + '</form>';
+    }
+    return '<div class="plaza-admin plaza-admin-panel"><div class="plaza-admin-bar"><strong>管理员模式</strong>' +
+      '<span>公告 · 置顶 · 评论审核</span><button type="button" class="plaza-mini-button" data-plaza-action="admin-logout">退出管理</button></div>' +
+      '<form class="plaza-announcement-form" data-plaza-form="announcement">' +
+      '<textarea id="plazaAnnouncementInput" maxlength="' + cfg.announcementMaxLength + '" rows="2" placeholder="发布公告（最多 ' +
+      cfg.announcementMaxLength + ' 字，新公告默认置顶）"></textarea>' +
+      '<button type="submit" class="plaza-primary-button">发布公告</button></form></div>';
+  }
+
+  function plazaCardsMarkup(plaza, connection) {
+    if (!plaza) {
+      return '<div class="leaderboard-empty plaza-loading">' + (connection && connection.plazaError ? "战报广场暂时离线。" : "正在读取每日战报…") + '</div>';
+    }
+    if (!plaza.entries.length) {
+      return '<div class="leaderboard-empty plaza-empty">' +
+        (connection && connection.online ? "这一天还没有战报。完成一局无尽模式，留下第一份记录。" : "暂时离线，且没有这一天的缓存。") +
+        '</div>';
+    }
+    var playerId = game.economyData.profile.playerId;
+    return '<ol id="plazaCards" class="plaza-cards">' + plaza.entries.map(function (entry) {
+      var isMe = entry.id === playerId;
+      var key = plazaKey(plaza.dayKey, entry.id);
+      var commentState = plazaUi.comments[key];
+      var isOpen = Boolean(commentState && commentState.open);
+      return '<li class="plaza-card' + (isMe ? " is-me" : "") + '" data-plaza-card="' + escapeHtml(entry.id) + '">' +
+        '<div class="plaza-card-head"><span class="plaza-rank">#' + entry.rank + '</span>' +
+        '<div class="plaza-card-main"><strong class="plaza-card-name">' + escapeHtml(entry.name) +
+        (isMe ? ' <em>我</em>' : "") + '</strong><span class="plaza-card-meta">' +
+        (entry.level > 0 ? "第 " + entry.level + " 关" : "关卡未记录") + " · " + formatPlazaClock(entry.updatedAt) +
+        '</span></div><strong class="plaza-card-score">' + String(entry.score).padStart(4, "0") + '</strong></div>' +
+        '<div class="plaza-card-actions">' +
+        '<button type="button" class="plaza-action-button' + (entry.likedByMe ? " is-liked" : "") +
+        '" data-plaza-action="like" data-plaza-target="' + escapeHtml(entry.id) + '" aria-pressed="' +
+        (entry.likedByMe ? "true" : "false") + '" aria-label="' + (entry.likedByMe ? "取消点赞" : "点赞") + '">' +
+        (entry.likedByMe ? "♥" : "♡") + " " + entry.likeCount + '</button>' +
+        '<button type="button" class="plaza-action-button" data-plaza-action="toggle-comments" data-plaza-target="' +
+        escapeHtml(entry.id) + '" aria-expanded="' + (isOpen ? "true" : "false") + '">评论 ' + entry.commentCount + '</button>' +
+        (isMe ? '<span class="plaza-card-flag">我的战报</span>' : "") + '</div>' +
+        (isOpen ? plazaCommentsMarkup(key, entry) : "") + '</li>';
+    }).join("") + '</ol>';
+  }
+
+  function plazaCommentsMarkup(key, entry) {
+    var state = plazaUi.comments[key] || { loading: false, loaded: false, items: [], error: null };
+    var cfg = plazaConfig();
+    var html = '<div class="plaza-comments">';
+    if (state.loading) {
+      html += '<p class="plaza-comments-state">评论读取中…</p>';
+    } else if (state.error) {
+      html += '<p class="plaza-comments-state">评论读取失败：' + escapeHtml(plazaReasonText(state.error)) +
+        ' <button type="button" class="plaza-link-button" data-plaza-action="reload-comments" data-plaza-target="' +
+        escapeHtml(entry.id) + '">重试</button></p>';
+    } else if (!state.items.length) {
+      html += '<p class="plaza-comments-state">还没有评论，来说一句。</p>';
+    } else {
+      html += '<div class="plaza-comment-list">' + state.items.map(plazaCommentMarkup).join("") + '</div>';
+    }
+    html += '<form class="plaza-comment-form" data-plaza-form="comment" data-plaza-target="' + escapeHtml(entry.id) + '">' +
+      '<input name="plazaComment" type="text" maxlength="' + cfg.commentMaxLength +
+      '" placeholder="简短评论（最多 ' + cfg.commentMaxLength + ' 字）" aria-label="评论 ' + escapeHtml(entry.name) +
+      ' 的战报" autocomplete="off"><button type="submit" class="plaza-mini-button">发送</button></form></div>';
+    return html;
+  }
+
+  function plazaCommentMarkup(comment) {
+    var mine = comment.authorId === game.economyData.profile.playerId;
+    var actions = "";
+    if (plazaUi.adminVerified) {
+      actions += comment.hidden ?
+        '<button type="button" class="plaza-link-button" data-plaza-admin-action="comment" data-comment-id="' + comment.id + '" data-comment-action="unhide">恢复</button>' :
+        '<button type="button" class="plaza-link-button" data-plaza-admin-action="comment" data-comment-id="' + comment.id + '" data-comment-action="hide">屏蔽</button>';
+      actions += '<button type="button" class="plaza-link-button is-danger" data-plaza-admin-action="comment" data-comment-id="' +
+        comment.id + '" data-comment-action="delete">删除</button>';
+    } else if (mine) {
+      actions += '<button type="button" class="plaza-link-button" data-plaza-action="delete-comment" data-comment-id="' +
+        comment.id + '">删除</button>';
+    }
+    return '<article class="plaza-comment' + (comment.hidden ? " is-hidden" : "") + '">' +
+      '<div class="plaza-comment-meta"><strong>' + escapeHtml(comment.name) + '</strong><span>' +
+      formatPlazaClock(comment.createdAt) + '</span></div><p>' + escapeHtml(comment.content) + '</p>' +
+      '<div class="plaza-comment-actions">' + (comment.hidden ? '<span class="plaza-badge is-hidden">已屏蔽</span>' : "") +
+      actions + '</div></article>';
+  }
+
+  function loadPlazaComments(targetId, force) {
+    var plaza = game.getPlazaData ? game.getPlazaData() : null;
+    if (!plaza) { return; }
+    var key = plazaKey(plaza.dayKey, targetId);
+    var state = plazaUi.comments[key];
+    if (!state) {
+      state = { open: true, loading: false, loaded: false, items: [], error: null };
+      plazaUi.comments[key] = state;
+    }
+    if (!force && (state.loading || state.loaded)) { return; }
+    state.loading = true;
+    state.error = null;
+    if (shopCategory === "plaza") { renderPlazaNow(); }
+    game.getPlazaComments(plaza.dayKey, targetId, {
+      includeHidden: plazaUi.adminVerified, adminToken: plazaUi.adminToken
+    }).then(function (result) {
+      state.loading = false;
+      if (result.ok) {
+        state.loaded = true;
+        state.items = result.comments || [];
+        state.error = null;
+      } else {
+        state.loaded = false;
+        state.error = result.reason || "network";
+      }
+      if (shopCategory === "plaza") { renderPlazaNow(); }
+    });
+  }
+
+  function togglePlazaComments(targetId) {
+    var plaza = game.getPlazaData ? game.getPlazaData() : null;
+    if (!plaza) { return; }
+    var key = plazaKey(plaza.dayKey, targetId);
+    var state = plazaUi.comments[key];
+    if (!state) {
+      state = { open: false, loading: false, loaded: false, items: [], error: null };
+      plazaUi.comments[key] = state;
+    }
+    state.open = !state.open;
+    if (state.open) { loadPlazaComments(targetId, true); }
+    else { renderPlazaNow(); }
+  }
+
+  function clearPlazaAdminSession() {
+    plazaUi.adminToken = "";
+    plazaUi.adminVerified = false;
+    plazaUi.adminChecking = false;
+    writePlazaAdminToken("");
+  }
+
+  function reloadOpenPlazaComments() {
+    Object.keys(plazaUi.comments).forEach(function (key) {
+      var state = plazaUi.comments[key];
+      if (!state || !state.open) { return; }
+      var parts = key.split("|");
+      if (parts.length !== 2) { return; }
+      state.loaded = false;
+      loadPlazaComments(parts[1], true);
+    });
+  }
+
+  function handlePlazaAdminFailure(result) {
+    if (result && (result.reason === "unauthorized" || result.status === 401)) {
+      clearPlazaAdminSession();
+      shopStatus.textContent = "管理员口令无效，已退出管理员模式";
+      reloadOpenPlazaComments();
+    } else if (result && result.reason === "admin_unconfigured") {
+      shopStatus.textContent = "服务端尚未配置管理员口令（ADMIN_TOKEN）";
+    } else {
+      shopStatus.textContent = "管理员操作失败：" + plazaReasonText(result && result.reason);
+    }
+  }
+
+  function ensurePlazaAdminVerified() {
+    if (!plazaUi.adminToken || plazaUi.adminVerified || plazaUi.adminChecking || !game.verifyPlazaAdmin) { return; }
+    plazaUi.adminChecking = true;
+    if (shopCategory === "plaza") { renderPlazaNow(); }
+    game.verifyPlazaAdmin(plazaUi.adminToken).then(function (result) {
+      plazaUi.adminChecking = false;
+      if (result.ok) {
+        plazaUi.adminVerified = true;
+        reloadOpenPlazaComments();
+      } else if (result.reason === "unauthorized" || result.status === 401) {
+        clearPlazaAdminSession();
+      }
+      if (shopCategory === "plaza") { renderPlazaNow(); }
+    });
+  }
+
+  function openPlazaView() {
+    if (!game.isLeaderboardRemote || !game.isLeaderboardRemote()) { return; }
+    if (shopCategory === "plaza") { renderPlazaNow(); }
+    ensurePlazaAdminVerified();
+    if (game.refreshPlaza) { game.refreshPlaza({ force: true }); }
+  }
+
+  function refreshPlazaView(force) {
+    if (!game.refreshPlaza) { return; }
+    shopStatus.textContent = "正在刷新战报广场…";
+    game.refreshPlaza({ force: Boolean(force) }).then(function (result) {
+      if (shopCategory !== "plaza") { return; }
+      shopStatus.textContent = result.ok ? "战报广场已刷新" :
+        (result.reason === "mock" ? "当前为离线本机模式" : "广场同步失败：" + plazaReasonText(result.reason));
+      renderPlazaNow();
+    });
+  }
+
+  function handlePlazaClick(button) {
+    if (button.dataset.plazaSort) {
+      game.setPlazaView({ sort: button.dataset.plazaSort }).then(function (result) {
+        if (!result.ok) { shopStatus.textContent = "切换排序失败：" + plazaReasonText(result.reason); }
+        renderPlazaNow();
+      });
+      renderPlazaNow();
+      return true;
+    }
+    var action = button.dataset.plazaAction;
+    if (action === "refresh") { refreshPlazaView(true); return true; }
+    if (action === "admin-logout") {
+      clearPlazaAdminSession();
+      shopStatus.textContent = "已退出管理员模式";
+      reloadOpenPlazaComments();
+      renderPlazaNow();
+      return true;
+    }
+    if (action === "like") {
+      var plaza = game.getPlazaData ? game.getPlazaData() : null;
+      if (!plaza) { return true; }
+      game.togglePlazaLike({ dayKey: plaza.dayKey, targetId: button.dataset.plazaTarget }).then(function (result) {
+        if (!result.ok && result.reason !== "pending") {
+          shopStatus.textContent = "点赞失败：" + plazaReasonText(result.reason);
+          renderPlazaNow();
+        }
+      });
+      return true;
+    }
+    if (action === "toggle-comments") {
+      togglePlazaComments(button.dataset.plazaTarget);
+      return true;
+    }
+    if (action === "reload-comments") {
+      loadPlazaComments(button.dataset.plazaTarget, true);
+      return true;
+    }
+    if (action === "delete-comment") {
+      var card = button.closest("[data-plaza-card]");
+      var targetId = card ? card.dataset.plazaCard : "";
+      shopStatus.textContent = "正在删除评论…";
+      game.deletePlazaComment({ commentId: Number(button.dataset.commentId) }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = "评论已删除";
+          loadPlazaComments(targetId, true);
+          game.refreshPlaza({ force: true });
+        } else {
+          shopStatus.textContent = "删除失败：" + plazaReasonText(result.reason);
+        }
+        renderPlazaNow();
+      });
+      return true;
+    }
+    var adminAction = button.dataset.plazaAdminAction;
+    if (adminAction === "comment") {
+      var adminCard = button.closest("[data-plaza-card]");
+      var adminTargetId = adminCard ? adminCard.dataset.plazaCard : "";
+      var commentAction = button.dataset.commentAction;
+      game.adminModeratePlazaComment(plazaUi.adminToken, {
+        action: commentAction, commentId: Number(button.dataset.commentId)
+      }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = commentAction === "hide" ? "评论已屏蔽" :
+            (commentAction === "unhide" ? "评论已恢复" : "评论已删除");
+          loadPlazaComments(adminTargetId, true);
+          game.refreshPlaza({ force: true });
+        } else {
+          handlePlazaAdminFailure(result);
+        }
+        renderPlazaNow();
+      });
+      return true;
+    }
+    if (adminAction === "announcement") {
+      var announcementAction = button.dataset.announcementAction;
+      game.adminManagePlazaAnnouncement(plazaUi.adminToken, {
+        action: announcementAction, id: Number(button.dataset.announcementId)
+      }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = announcementAction === "pin" ? "公告已置顶" :
+            (announcementAction === "unpin" ? "公告已取消置顶" : "公告已删除");
+          game.refreshPlaza({ force: true });
+        } else {
+          handlePlazaAdminFailure(result);
+        }
+        renderPlazaNow();
+      });
+      return true;
+    }
+    return false;
+  }
+
+  function submitPlazaForm(form) {
+    var formType = form.dataset.plazaForm;
+    if (formType === "comment") {
+      var targetId = form.dataset.plazaTarget;
+      var input = form.querySelector('input[name="plazaComment"]');
+      var content = input ? input.value : "";
+      var submitButton = form.querySelector('button[type="submit"]');
+      if (submitButton) { submitButton.disabled = true; }
+      var plaza = game.getPlazaData ? game.getPlazaData() : null;
+      if (!plaza) { return; }
+      shopStatus.textContent = "正在发布评论…";
+      game.postPlazaComment({ dayKey: plaza.dayKey, targetId: targetId, content: content }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = "评论已发布";
+          loadPlazaComments(targetId, true);
+          game.refreshPlaza({ force: true });
+        } else {
+          shopStatus.textContent = "评论失败：" + plazaReasonText(result.reason);
+          if (input) { input.value = content; }
+          if (submitButton) { submitButton.disabled = false; }
+        }
+      });
+      return;
+    }
+    if (formType === "announcement") {
+      var textarea = form.querySelector("#plazaAnnouncementInput");
+      var announcementText = textarea ? textarea.value : "";
+      var publishButton = form.querySelector('button[type="submit"]');
+      if (publishButton) { publishButton.disabled = true; }
+      shopStatus.textContent = "正在发布公告…";
+      game.adminManagePlazaAnnouncement(plazaUi.adminToken, {
+        action: "create", content: announcementText, pinned: true
+      }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = "公告已发布并置顶";
+          game.refreshPlaza({ force: true });
+          renderPlazaNow();
+        } else {
+          handlePlazaAdminFailure(result);
+          if (!plazaUi.adminVerified) { renderPlazaNow(); }
+          else if (publishButton) { publishButton.disabled = false; }
+        }
+      });
+      return;
+    }
+    if (formType === "admin-login") {
+      var tokenInput = document.getElementById("plazaAdminTokenInput");
+      var token = tokenInput ? tokenInput.value.trim() : "";
+      if (!token) { shopStatus.textContent = "请输入管理员口令"; return; }
+      plazaUi.adminChecking = true;
+      renderPlazaNow();
+      game.verifyPlazaAdmin(token).then(function (result) {
+        plazaUi.adminChecking = false;
+        if (result.ok) {
+          plazaUi.adminToken = token;
+          writePlazaAdminToken(token);
+          plazaUi.adminVerified = true;
+          shopStatus.textContent = "管理员模式已开启";
+          reloadOpenPlazaComments();
+          game.refreshPlaza({ force: true });
+        } else if (result.reason === "admin_unconfigured") {
+          shopStatus.textContent = "服务端尚未配置管理员口令（ADMIN_TOKEN）";
+        } else {
+          shopStatus.textContent = "管理员口令无效";
+        }
+        renderPlazaNow();
+      });
+    }
+  }
+
+  function refreshLeaderboardUi() {
+    if (!economySummary || economySummary.hidden || !game.getLeaderboardConnection) { return; }
+    if (shopCategory === "plaza") {
+      if (!plazaEditing()) { renderPlazaNow(); }
+      return;
+    }
+    if (shopCategory !== "refit") { return; }
+    var summary = game.getEconomySummary();
+    var connection = game.getLeaderboardConnection();
+    var titleEl = document.getElementById("leaderboardTitle");
+    var rankEl = document.getElementById("leaderboardRankSummary");
+    var claimButton = economySummary.querySelector('[data-economy-action="claim-leaderboard"]');
+    var boardEl = document.getElementById("leaderboardBoard");
+    if (titleEl) { titleEl.textContent = connection.remote ? "全服排行榜" : "本机排行榜"; }
+    if (rankEl) {
+      var rankText = summary.leaderboard.rank ? (connection.remote ? "全服第 " : "无尽第 ") + summary.leaderboard.rank + " 名" : "暂无排名";
+      rankEl.textContent = rankText + " · 待领每日奖励 " + summary.leaderboardPendingParts + " 零件" +
+        (connection.remote ? leaderboardSyncText(connection) : "");
+    }
+    if (claimButton) { claimButton.disabled = summary.leaderboardPendingParts <= 0; }
+    if (boardEl) { boardEl.innerHTML = leaderboardBoardMarkup(); }
+  }
+
+  function showEconomyClaimResult(claimed) {
+    if (claimed && claimed.ok) {
+      shopStatus.textContent = "已领取 " + claimed.parts + " 零件" + (claimed.label ? " · " + claimed.label : "");
+    } else if (claimed && claimed.reason === "network") {
+      shopStatus.textContent = "全服榜暂时离线，奖励尚未领取";
+    } else if (claimed && claimed.reason === "pending") {
+      shopStatus.textContent = "奖励正在领取中";
+    } else {
+      shopStatus.textContent = "暂无可领取奖励";
+    }
+  }
+
+  function runEconomyAction(action) {
+    if (action === "open-plaza") {
+      shopCategory = "plaza";
+      shopStatus.textContent = "每日战报广场";
+      renderShop();
+      openPlazaView();
+      return;
+    }
+    if (action === "save-nickname") {
+      var nicknameInput = document.getElementById("leaderboardNicknameInput");
+      var saved = game.saveLeaderboardNickname(nicknameInput ? nicknameInput.value : "");
+      if (saved && typeof saved.then === "function") {
+        shopStatus.textContent = "正在保存昵称…";
+        saved.then(function (result) {
+          shopStatus.textContent = result.ok ? "昵称已保存：" + result.nickname :
+            (result.localSaved ? "昵称已本地保存，联网后生效" : "昵称不能为空");
+          refreshLeaderboardUi();
+        });
+      } else {
+        shopStatus.textContent = saved.ok ? "昵称已保存：" + saved.nickname : "昵称不能为空";
+        refreshLeaderboardUi();
+      }
+      return;
+    }
+    var claimed = action === "claim-idle" ? game.claimIdleReward() :
+      (action === "claim-daily" ? game.claimDailyBattleParts() :
+        (action === "claim-lifetime" ? game.claimLifetimeBattleParts() : game.claimLeaderboardReward()));
+    if (claimed && typeof claimed.then === "function") {
+      shopStatus.textContent = "正在领取奖励…";
+      claimed.then(function (result) {
+        showEconomyClaimResult(result);
+        renderShop();
+        syncInterface();
+      });
+    } else {
+      showEconomyClaimResult(claimed);
+      renderShop();
+      syncInterface();
+    }
   }
 
   function getVolumeColor(volume) {
@@ -529,6 +1205,7 @@ window.__steel2dBoot = function () {
     game.openShop();
     shopStatus.textContent = "选择一项商品";
     syncInterface();
+    if (shopCategory === "plaza") { openPlazaView(); }
     shopCloseButton.focus();
   });
 
@@ -539,8 +1216,58 @@ window.__steel2dBoot = function () {
     shopCategory = tab.dataset.shopCategory;
     shopStatus.textContent = "选择一项商品";
     renderShop();
+    if (shopCategory === "plaza") { openPlazaView(); }
   });
+  if (economySummary) {
+    economySummary.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-economy-action]");
+      if (button) { runEconomyAction(button.dataset.economyAction); return; }
+      var plazaButton = event.target.closest("[data-plaza-action], [data-plaza-sort], [data-plaza-admin-action]");
+      if (plazaButton) { handlePlazaClick(plazaButton); }
+    });
+    economySummary.addEventListener("submit", function (event) {
+      var form = event.target.closest("form[data-plaza-form]");
+      if (!form) { return; }
+      event.preventDefault();
+      submitPlazaForm(form);
+    });
+    economySummary.addEventListener("change", function (event) {
+      if (!event.target || event.target.id !== "plazaDaySelect") { return; }
+      var selectedDay = event.target.value;
+      shopStatus.textContent = "正在读取战报…";
+      game.setPlazaView({ dayKey: selectedDay }).then(function (result) {
+        if (result.ok) {
+          shopStatus.textContent = selectedDay ? "已切换到 " + selectedDay : "已切换到今日战报";
+        } else {
+          shopStatus.textContent = "读取战报失败：" + plazaReasonText(result.reason);
+        }
+        renderPlazaNow();
+      });
+    });
+  }
   shopItems.addEventListener("click", function (event) {
+    var economyButton = event.target.closest("[data-economy-action]");
+    var refitButton = event.target.closest("[data-refit-id]");
+    var refitItem;
+    var refitResult;
+    if (economyButton) {
+      runEconomyAction(economyButton.dataset.economyAction);
+      return;
+    }
+    if (refitButton) {
+      refitItem = game.getRefitItem(refitButton.dataset.refitId);
+      refitResult = game.purchaseRefitItem(refitButton.dataset.refitId);
+      if (refitResult.ok) {
+        shopStatus.textContent = (refitResult.level === 1 && refitItem && refitItem.kind === "fieldSkill" ? "已永久解锁 " : "已升级 ") + (refitItem ? refitItem.label : "改装") + " · Lv." + refitResult.level;
+      } else if (refitResult.reason === "parts") {
+        shopStatus.textContent = "零件不足，还需要 " + (refitResult.cost - game.parts) + " 零件";
+      } else {
+        shopStatus.textContent = refitResult.reason === "max" ? "已达到上限" : "无法改装";
+      }
+      renderShop();
+      syncInterface();
+      return;
+    }
     var button = event.target.closest("[data-shop-id]");
     var item;
     var result;
@@ -548,7 +1275,7 @@ window.__steel2dBoot = function () {
     if (!button) { return; }
     item = game.getShopItem(shopCategory, button.dataset.shopId);
     if (shopCategory === "skins" && game.shopData.skins[button.dataset.shopId]) {
-      game.equipSkin(button.dataset.shopId);
+      game.equipSkin(button.dataset.shopId, game.shopData.equippedCharacter);
       shopStatus.textContent = "已装备 " + item.label;
     } else {
       result = event.shiftKey ? game.purchaseShopItemMax(shopCategory, button.dataset.shopId) : game.purchaseShopItem(shopCategory, button.dataset.shopId);
@@ -560,6 +1287,13 @@ window.__steel2dBoot = function () {
         shopStatus.textContent = result.ok ? "已获得 " + item.label : (result.reason === "parts" ? "零件不足，还需要 " + ((result.nextCost !== undefined ? result.nextCost : result.cost) - game.parts) + " 零件" : (result.reason === "exclusive" ? "炸弹、迫击炮、红色子弹只能三选一" : (result.reason === "mode" ? "当前模式不可使用该商品" : "该商品已达到上限")));
       }
     }
+    renderShop();
+    syncInterface();
+  });
+  shopItems.addEventListener("change", function (event) {
+    if (!event.target || event.target.id !== "skinCharacterSelect") { return; }
+    game.equipCharacter(event.target.value);
+    shopStatus.textContent = "已切换坦克角色：" + (game.getCharacter(event.target.value) || {}).label;
     renderShop();
     syncInterface();
   });
@@ -616,6 +1350,14 @@ window.__steel2dBoot = function () {
     syncInterface();
     canvas.focus();
   });
+  if (blastExtractButton) {
+    blastExtractButton.addEventListener("click", function () {
+      if (!game.canExtractBlastContract || !game.canExtractBlastContract()) { return; }
+      game.extractBlastContract();
+      syncInterface();
+      canvas.focus();
+    });
+  }
 
   nextLevelButton.addEventListener("click", function () {
     if (game.selectedMode === "brave") { game.startNextBraveLevel(); } else { game.startNextChallengeLevel(); }
@@ -1093,6 +1835,14 @@ window.__steel2dBoot = function () {
       toggleView();
     }
 
+    var fieldSkillKey = TankGame.ReworkConfig && TankGame.ReworkConfig.controls.fieldSkillKey;
+    if (event.code === fieldSkillKey && !event.repeat && game.state === Config.states.PLAYING &&
+        game.selectedMode !== "online" && !/^(INPUT|TEXTAREA|SELECT)$/.test(event.target && event.target.tagName)) {
+      event.preventDefault();
+      if (game.activateFieldSkill()) { syncInterface(); }
+      return;
+    }
+
     if (event.code === "KeyR" && game.state !== Config.states.MENU) {
       game.reset();
       syncInterface();
@@ -1169,21 +1919,21 @@ window.__steel2dBoot = function () {
       lastCountdownDisplay = countdownDisplay;
     }
     countdownLabel.textContent = game.selectedMode === "challenge" ? "第 " + game.challengeLevel + " 关 · 准备战斗" :
-      (game.selectedMode === "endless" ? "无尽模式 · 第 " + game.endlessLevel + " 关" :
+      ((game.selectedMode === "endless" || game.selectedMode === "blast") ? (game.mode.label + " · 第 " + game.endlessLevel + " 关") :
         (game.selectedMode === "brave" ? "勇者行动 · 第 " + game.braveLevel + " 关" : "准备战斗"));
-    levelValue.textContent = game.selectedMode === "endless" ? "第 " + game.endlessLevel + " 关" :
+    levelValue.textContent = (game.selectedMode === "endless" || game.selectedMode === "blast") ? "第 " + game.endlessLevel + " 关" :
       (game.selectedMode === "brave" ? "第 " + game.braveLevel + " 关" : game.challengeLevel + " / " + game.maxChallengeLevel);
     modeValue.textContent = game.selectedMode === "online" ? "野战" : (game.selectedMode === "challenge" ? "挑战" :
-      (game.selectedMode === "endless" ? "无尽" : (game.selectedMode === "brave" ? "勇者" : "普通")));
+      (game.selectedMode === "endless" ? "无尽" : (game.selectedMode === "brave" ? "勇者" : (game.selectedMode === "blast" ? "爆破" : "普通"))));
     var displayedLives = game.selectedMode === "brave" ? game.braveRevives : game.lives;
     if (game.selectedMode === "endless") { displayedLives += game.endlessFieldRevives || 0; }
     livesValue.textContent = String(displayedLives);
     fieldSkillValue.textContent = game.getFieldSkillLabel ? game.getFieldSkillLabel() : "--";
-    crystalValue.textContent = String(game.fieldCrystalCount || 0);
+    crystalValue.textContent = Math.floor(game.fieldEnergy || 0) + "%";
     healthValue.textContent = String(Math.max(0, game.player.health));
     healthHud.classList.toggle("is-warning", game.player.health > 30 && game.player.health <= 60);
     healthHud.classList.toggle("is-danger", game.player.health <= 30);
-    enemyValue.textContent = String(game.enemies.filter(function (enemy) { return enemy.alive; }).length);
+    enemyValue.textContent = String(game.enemies.filter(function (enemy) { return enemy.alive && !enemy.isDrone; }).length);
     scoreValue.textContent = String(game.score).padStart(4, "0");
     comboValue.textContent = game.comboCount > 1 ? game.comboCount + "x" : "--";
     comboHud.classList.toggle("is-active", game.comboCount > 1);
@@ -1210,6 +1960,10 @@ window.__steel2dBoot = function () {
       powerValue.textContent = "分裂弹 " + (game.endlessPermanent.splitBullet + 1) + "发";
     } else {
       powerValue.textContent = "--";
+    }
+    if (game.leaderboardRevision && game.leaderboardRevision !== lastLeaderboardRevision) {
+      lastLeaderboardRevision = game.leaderboardRevision;
+      if (!shopPanel.hidden && (shopCategory === "refit" || shopCategory === "plaza")) { refreshLeaderboardUi(); }
     }
     if (TankGame.Quality) { TankGame.Quality.sample(performance.now() - frameStart, currentTime); }
     requestAnimationFrame(frame);

@@ -181,7 +181,9 @@
       options = options || {};
       var baseSeed = Number.isFinite(Number(options.seed)) ? Number(options.seed) >>> 0 : 1;
       var level = Math.max(1, Math.floor(Number(options.level) || 1));
-      var bossMap = Boolean(options.bossMap || options.mode === "brave" || (options.mode === "endless" && level % 10 === 0));
+      var bossMap = Boolean(options.bossMap || options.mode === "brave" ||
+        ((options.mode === "endless" || options.mode === "blast") && level % 6 === 0) ||
+        (options.mode === "challenge" && level === 3));
       var result = null;
       for (var attempt = 0; attempt < 8; attempt += 1) {
         result = this.generate(baseSeed, level, attempt, false, bossMap);
@@ -211,7 +213,14 @@
         { column: columns - 9, row: centerRow },
         { column: 9, row: rows - 5 },
         { column: columns - 10, row: rows - 5 },
-        { column: centerColumn - 7, row: 8 }
+        { column: centerColumn - 7, row: 8 },
+        { column: centerColumn + 7, row: 8 },
+        { column: 18, row: 12 },
+        { column: columns - 19, row: 12 },
+        { column: 20, row: 26 },
+        { column: columns - 21, row: 26 },
+        { column: 20, row: 58 },
+        { column: columns - 21, row: 58 }
       ];
       var bossCell = { column: centerColumn, row: centerRow };
       var anchors = [playerCell, bossCell].concat(enemyCells);
@@ -565,7 +574,7 @@
       if (!skipObstacles) {
         var obstacles = bounds ? this.queryObstacles(worldMap, bounds.left, bounds.top, bounds.right, bounds.bottom) : worldMap.obstacles;
         obstacles.forEach(function (obstacle) {
-          if (obstacle.kind !== "W") { self.drawObstacle(context, obstacle, worldMap); }
+          if (obstacle.kind !== "W" && obstacle.kind !== "C") { self.drawObstacle(context, obstacle, worldMap); }
         });
       }
       this.drawFirePatches(context, worldMap, bounds);

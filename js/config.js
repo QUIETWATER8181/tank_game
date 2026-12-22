@@ -134,6 +134,15 @@
         pathInterval: 0.38, fireCooldown: 1.05, aimError: 0.035,
         strafeChance: 0.62, preferredRange: 350
       }),
+      // 爆破契约：沿用无尽的环境循环，但零件与撤离规则由 ReworkConfig.contracts.blast 接管。
+      blast: Object.freeze({
+        id: "blast", label: "爆破契约", lives: 1,
+        enemyCount: 5, enemyHealth: 60, enemyDamage: 20,
+        enemySpeed: 102, enemyTurnSpeed: 2.3,
+        detectionRange: 1120, attackRange: 700, reactionTime: 0.18,
+        pathInterval: 0.38, fireCooldown: 1.05, aimError: 0.035,
+        strafeChance: 0.62, preferredRange: 350
+      }),
       brave: Object.freeze({
         id: "brave", label: "勇者行动", lives: 1,
         enemyCount: 1, enemyHealth: 60, enemyDamage: 20,

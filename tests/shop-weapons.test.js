@@ -206,7 +206,7 @@ redWallBullet.redBullet = true;
 redWallBullet.speed = 600;
 redGame.updateBullet(redWallBullet, 0.1);
 assert.strictEqual(redGame.worldMap.obstacles.length, 0);
-assert.strictEqual(redGame.score, 10);
+assert.strictEqual(redGame.score, 0, "击破墙壁不再加分");
 
 var wallGame = createGame("endless");
 wallGame.start();
@@ -214,13 +214,13 @@ wallGame.worldMap = makeMap([{ column: 5, row: 2, kind: "B" }, { column: 5, row:
 wallGame.score = 0;
 wallGame.detonatePlayerBomb({ x: 350, y: 150, damage: 1, explosionRadius: 80, playerBomb: true, bossBomb: true });
 assert.strictEqual(wallGame.worldMap.obstacles.length, 0);
-assert.strictEqual(wallGame.score, 20);
+assert.strictEqual(wallGame.score, 0, "爆破清墙不再加分");
 
 wallGame.worldMap = makeMap([{ column: 5, row: 2, kind: "B" }, { column: 5, row: 3, kind: "B" }]);
 wallGame.score = 0;
 wallGame.detonatePlayerBomb({ x: 350, y: 150, damage: 1, explosionRadius: 92, playerMortar: true, bossBomb: true });
 assert.strictEqual(wallGame.worldMap.obstacles.length, 0);
-assert.strictEqual(wallGame.score, 20);
+assert.strictEqual(wallGame.score, 0, "迫击炮清墙不再加分");
 
 wallGame.worldMap = makeMap([{ column: 5, row: 2, kind: "B" }]);
 wallGame.player.x = 250;
@@ -236,7 +236,7 @@ wallGame.score = 0;
 wallGame.movePlayerSafely(wallGame.player, 0, 80, 250, 150);
 assert.strictEqual(wallGame.worldMap.obstacles.length, 0);
 assert.strictEqual(wallGame.player.x, 330);
-assert.strictEqual(wallGame.score, 10);
+assert.strictEqual(wallGame.score, 0, "泥头车清墙不再加分");
 assert.strictEqual(ramTarget.health, 80);
 
 var mudGame = createGame("endless");

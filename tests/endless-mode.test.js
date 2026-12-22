@@ -6,8 +6,9 @@ var path = require("path");
 global.window = global;
 global.Image = function () { this.onload = null; this.onerror = null; };
 global.localStorage = {
-  getItem: function () { return null; },
-  setItem: function () {}
+  _data: Object.create(null),
+  getItem: function (key) { return this._data[key] || null; },
+  setItem: function (key, value) { this._data[key] = String(value); }
 };
 
 var root = path.resolve(__dirname, "..");
@@ -17,21 +18,29 @@ var root = path.resolve(__dirname, "..");
 TankGame.Audio = {
   play: function () {},
   playBurning: function () { return {}; },
-  stopAllBurning: function () {}
+  stopAllBurning: function () {},
+  stopCinematicAudio: function () {},
+  setMusicTrack: function () {}
 };
 require(path.join(root, "js", "game.js"));
 require(path.join(root, "js", "shop.js"));
 require(path.join(root, "js", "result.js"));
 require(path.join(root, "js", "boss.js"));
+require(path.join(root, "js", "field-skills.js"));
 
 function createGame() {
-  var canvas = { getContext: function () { return {}; } };
+  var canvas = { width: 1440, height: 900, getContext: function () { return {}; } };
   var input = {
-    pointer: { down: false, inside: false },
+    pointer: { down: false, inside: false, pressed: false, x: 0, y: 0 },
     isDown: function () { return false; },
-    reset: function () {}
+    reset: function () {},
+    setCamera: function () {}
   };
   return new TankGame.Game(canvas, input);
+}
+
+function near(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) < 0.000001, (message || "数值不符") + "：" + actual + " vs " + expected);
 }
 
 function reward(id) {
@@ -39,335 +48,179 @@ function reward(id) {
     .find(function (item) { return item.id === id; });
 }
 
-var markGame = createGame();
-markGame.setMode("endless");
-markGame.start();
-markGame.state = TankGame.Config.states.PLAYING;
-markGame.worldMap.obstacles = [];
-var markedNear = TankGame.Entities.createTank(180, 180, "enemy");
-var markedFar = TankGame.Entities.createTank(900, 500, "enemy");
-markedNear.visualScale = 1;
-markedFar.visualScale = 1.1;
-markGame.enemies = [markedNear, markedFar];
-assert.strictEqual(markGame.markedTarget, null);
-markGame.input.pointer.x = markedNear.x;
-markGame.input.pointer.y = markedNear.y;
-markGame.input.pointer.pressed = true;
-markGame.updateTargetMark();
-assert.strictEqual(markGame.markedTarget, null);
-assert.strictEqual(markGame.input.pointer.pressed, false);
-markGame.endlessPermanent.tracking = 1;
-markGame.input.pointer.pressed = true;
-markGame.updateTargetMark();
-assert.strictEqual(markGame.markedTarget, markedNear);
-assert.strictEqual(markGame.input.pointer.pressed, false);
-markGame.markTargetAt(markedFar.x, markedFar.y);
-assert.strictEqual(markGame.markedTarget, markedFar);
-markGame.markTargetAt(markedFar.x, markedFar.y);
-assert.strictEqual(markGame.markedTarget, null);
-markGame.markTargetAt(markedNear.x, markedNear.y);
-markGame.markTargetAt(20, 20);
-assert.strictEqual(markGame.markedTarget, markedNear);
-markGame.markedTarget = markedNear;
-markedNear.alive = false;
-markGame.updateTargetMark();
-assert.strictEqual(markGame.markedTarget, null);
+function setLevel(game, level) {
+  game.endlessLevel = level;
+  game.resetWorld(true);
+  game.state = TankGame.Config.states.PLAYING;
+}
 
-markGame.player.x = 100;
-markGame.player.y = 100;
-markGame.player.turretAngle = 0;
-markGame.player.trackingTime = 2;
-markedNear.alive = true;
-markedNear.x = 180;
-markedNear.y = 100;
-markedFar.alive = true;
-markedFar.x = 1000;
-markedFar.y = 500;
-markGame.markedTarget = markedFar;
-markGame.bullets = [];
-markGame.fire(markGame.player);
-var markedTrackingBullet = markGame.bullets[0];
-var markedTrackingAngle = markedTrackingBullet.angle;
-markGame.updateBullet(markedTrackingBullet, 0.01);
-assert.ok(markedTrackingBullet.angle > markedTrackingAngle);
-markedFar.alive = false;
-markGame.updateTargetMark();
-assert.strictEqual(markGame.markedTarget, null);
-var unmarkedTrackingBullet = TankGame.Entities.createBullet(100, 100, 0, "player");
-unmarkedTrackingBullet.trackingRemaining = 2;
-markGame.updateBullet(unmarkedTrackingBullet, 0.01);
-assert.strictEqual(unmarkedTrackingBullet.angle, 0);
+function assertNormals(game, count, health, damage, speed, reaction, fire, aim, strafe) {
+  var normals = game.enemies.filter(function (enemy) { return enemy.spawnRole === "normal"; });
+  assert.strictEqual(normals.length, count);
+  normals.forEach(function (enemy) {
+    assert.strictEqual(enemy.health, health);
+    assert.strictEqual(enemy.maxHealth, health);
+    assert.strictEqual(enemy.bulletDamage, damage);
+    assert.strictEqual(enemy.radius, 23);
+    if (speed !== undefined) {
+      near(enemy.mode.enemySpeed, speed);
+      near(enemy.mode.reactionTime, reaction);
+      near(enemy.mode.fireCooldown, fire);
+      near(enemy.mode.aimError, aim);
+      near(enemy.mode.strafeChance, strafe);
+    }
+  });
+  return normals;
+}
 
-var splitReward = reward("splitBullet");
-assert.ok(splitReward);
-assert.strictEqual(splitReward.maxLevel, 4);
-assert.strictEqual(reward("explosive").maxLevel, 6);
-assert.strictEqual(reward("speed").maxLevel, 5);
-assert.strictEqual(reward("rearShot").maxLevel, 5);
-assert.strictEqual(reward("supportCall").maxLevel, 9);
-markGame.endlessPermanent.splitBullet = 0;
-assert.strictEqual(markGame.createRewardOptions([splitReward], 3).length, 1);
-markGame.applyEndlessReward(splitReward);
-assert.strictEqual(markGame.endlessPermanent.splitBullet, 1);
-markGame.player.turretAngle = 0;
-markGame.bullets = [];
-markGame.fire(markGame.player);
-assert.strictEqual(markGame.bullets.length, 2);
-assert.ok(markGame.bullets.every(function (splitBullet) { return splitBullet.trackingRemaining === 0; }));
-assert.ok(Math.abs(markGame.bullets[0].angle + 5 * Math.PI / 180) < 0.000001);
-assert.ok(Math.abs(markGame.bullets[1].angle - 5 * Math.PI / 180) < 0.000001);
-assert.strictEqual(markGame.bullets[0].damage, markGame.player.bulletDamage * 0.7);
-assert.strictEqual(markGame.bullets[1].speed, markGame.bullets[0].speed);
-markGame.endlessPermanent.splitBullet = 4;
-assert.strictEqual(markGame.createRewardOptions([splitReward], 3).length, 0);
-markedFar.alive = true;
-markGame.markedTarget = markedFar;
-markGame.bullets = [];
-markGame.fire(markGame.player);
-assert.strictEqual(markGame.bullets.length, 5);
-assert.ok(Math.abs(markGame.bullets[0].angle + 15 * Math.PI / 180) < 0.000001);
-assert.ok(Math.abs(markGame.bullets[4].angle - 15 * Math.PI / 180) < 0.000001);
-var splitAnglesBeforeTracking = markGame.bullets.map(function (splitBullet) { return splitBullet.angle; });
-markGame.bullets.forEach(function (splitBullet) { markGame.updateBullet(splitBullet, 0.01); });
-assert.ok(markGame.bullets.every(function (splitBullet, index) {
-  return splitBullet.angle > splitAnglesBeforeTracking[index] && splitBullet.trackingRemaining < 2;
-}));
-
-var normalMarkGame = createGame();
-normalMarkGame.start();
-normalMarkGame.state = TankGame.Config.states.PLAYING;
-var normalTarget = TankGame.Entities.createTank(200, 200, "enemy");
-normalMarkGame.enemies = [normalTarget];
-assert.strictEqual(normalMarkGame.markTargetAt(200, 200), null);
-assert.strictEqual(normalMarkGame.markedTarget, null);
-normalMarkGame.endlessPermanent.splitBullet = 4;
-normalMarkGame.player.turretAngle = 0;
-normalMarkGame.bullets = [];
-normalMarkGame.fire(normalMarkGame.player);
-assert.strictEqual(normalMarkGame.bullets.length, 1);
-
-var challengeSplitGame = createGame();
-challengeSplitGame.setMode("challenge");
-challengeSplitGame.start();
-challengeSplitGame.state = TankGame.Config.states.PLAYING;
-challengeSplitGame.endlessPermanent.splitBullet = 4;
-challengeSplitGame.player.turretAngle = 0;
-challengeSplitGame.bullets = [];
-challengeSplitGame.fire(challengeSplitGame.player);
-assert.strictEqual(challengeSplitGame.bullets.length, 1);
-
+// 开局：第 1 层第 1 关，4 个普通敌坦；不再进旧 FIELD_ROLL，也不再随机塞炮台。
 var game = createGame();
 game.setMode("endless");
 game.start();
 assert.strictEqual(game.selectedMode, "endless");
+assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.strictEqual(game.lives, 1);
-assert.strictEqual(game.enemies.length, 3);
 assert.strictEqual(game.player.maxHealth, 125);
 assert.strictEqual(game.player.health, 125);
 assert.strictEqual(game.player.bulletDamage, 30);
-assert.ok(game.enemies.every(function (enemy) {
-  return enemy.health === Math.round(45 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 12;
-}));
-assert.strictEqual(game.enemies[0].mode.reactionTime, 0.261);
+assert.strictEqual(game.enemies.length, 4);
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite || enemy.isBoss || enemy.isTurret; }).length, 0);
+assertNormals(game, 4, 100, 20, 86.7, 0.261, 1.5225, 0.056, 0.62);
+assert.strictEqual(game.activeEnvironmentId, "futureTech");
+assert.strictEqual(game.endlessFieldSkill, null, "开局没有场地技能，必须永久解锁");
+assert.strictEqual(game.getFieldSkillLabel(), "--");
+assert.strictEqual(game.fieldEnergy, 0);
+assert.strictEqual(game.fieldSite, null, "旧 3×3 场地站点已移除");
 assert.strictEqual(game.getEndlessRewardAmount("maxHealth", 1), 18);
 assert.strictEqual(game.getEndlessRewardAmount("attack", 1), 8);
 
+// 能量：上限 100、每 10s +1%、击破 +10%、受击 +2%、能量罐 +20%/+1 分。
+game.state = TankGame.Config.states.PLAYING;
+game.fieldEnergy = 0;
+game.updateFieldSkills(10.01);
+assert.strictEqual(game.fieldEnergy, 1);
+game.addEnergy(50);
+assert.strictEqual(game.fieldEnergy, 51);
+game.addEnergy(100);
+assert.strictEqual(game.fieldEnergy, 100, "超出上限浪费");
+game.fieldEnergy = 0;
+var healthBeforeHit = game.player.health;
+assert.strictEqual(game.damagePlayerFromSpecial(5, game.player.x - 80, game.player.y), true);
+assert.strictEqual(game.player.health, healthBeforeHit - 5);
+assert.strictEqual(game.fieldEnergy, 2, "直接受击 +2%");
+game.registerPlayerDamage(false);
+assert.strictEqual(game.fieldEnergy, 2, "持续伤害不触发受击回能");
+var energyTarget = TankGame.Entities.createTank(300, 300, "enemy");
+energyTarget.health = 1; energyTarget.maxHealth = 1; energyTarget.bulletDamage = 20;
+game.registerEnemyKill(energyTarget);
+assert.strictEqual(game.score, 3, "普通坦克 +3 分");
+assert.strictEqual(game.fieldEnergy, 12, "击破 +10%");
+var canScore = game.score;
+game.collectEnergyCan({ x: game.player.x, y: game.player.y });
+assert.strictEqual(game.fieldEnergy, 32, "能量罐 +20%");
+assert.strictEqual(game.score, canScore + 1, "能量罐 +1 分");
+game.fieldEnergy = 95;
+game.collectEnergyCan({ x: game.player.x, y: game.player.y });
+assert.strictEqual(game.fieldEnergy, 100);
+
+// 跨关保留：同一环境内进入下一关能量不清零；旧 3×3/十关重抽不恢复。
+game.unlockFieldSkill("mechanicalAscension");
+assert.strictEqual(game.getFieldSkillLabel(), "机械飞升");
+game.state = TankGame.Config.states.PLAYING;
+game.fieldEnergy = 50;
+game.score = 0;
 game.completeLevel();
 assert.strictEqual(game.state, TankGame.Config.states.REWARD);
 assert.strictEqual(game.rewardLevel, 1);
-assert.ok(game.rewardOptions.some(function (option) { return option.id === "maxHealth" || option.id === "repair"; }));
+assert.strictEqual(game.partsTotalReward, 1, "第 1 关通过 +1 零件，不加旧过关分");
+assert.strictEqual(game.score, 0, "过关分已取消");
 game.rewardOptions = [reward("maxHealth")];
 game.chooseEndlessReward(0);
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.strictEqual(game.endlessLevel, 2);
+assert.strictEqual(game.endlessBaseStats.maxHealth, 143);
 assert.strictEqual(game.player.maxHealth, 143);
 assert.strictEqual(game.player.health, 143);
-assert.strictEqual(game.enemies.length, 3);
-assert.ok(game.enemies.every(function (enemy) {
-  return enemy.health === Math.round(50 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 14;
-}));
+assert.strictEqual(game.activeEnvironmentId, "futureTech");
+assert.strictEqual(game.fieldEnergy, 50, "同环境跨关能量保留");
+assert.strictEqual(game.endlessFieldSkill, "mechanicalAscension");
 
-game.state = TankGame.Config.states.REWARD;
-game.rewardLevel = 2;
-game.rewardOptions = [reward("attack")];
-game.chooseEndlessReward(0);
-assert.strictEqual(game.endlessBaseStats.attack, 39);
-
-game.endlessTemp.shield = true;
-game.endlessTemp.rapid = true;
-game.endlessTemp.perspective = true;
-game.resetWorld(true);
-assert.strictEqual(game.player.levelShield, true);
-assert.strictEqual(game.player.levelRapid, true);
-assert.strictEqual(game.player.levelPerspective, true);
-assert.strictEqual(game.player.shieldTimer, 0);
-assert.strictEqual(game.player.shieldCharges, 3);
-assert.strictEqual(game.player.rapidTimer, 0);
-assert.strictEqual(game.player.perspectiveTimer, 0);
-game.player.health = 40;
-game.player.alive = true;
-var shieldBullet = TankGame.Entities.createBullet(game.player.x - 40, game.player.y, 0, "enemy");
-shieldBullet.previousX = game.player.x - 40;
-shieldBullet.previousY = game.player.y;
-shieldBullet.x = game.player.x;
-shieldBullet.y = game.player.y;
-game.updateBullet(shieldBullet, 0.01);
-assert.strictEqual(game.player.health, 40);
-assert.strictEqual(game.player.shieldCharges, 2);
-
-game.endlessTemp = { repair: true, shield: false, rapid: false, perspective: false };
-game.resetWorld(true);
-game.player.health = 50;
-var repairBullet = TankGame.Entities.createBullet(game.player.x - 40, game.player.y, 0, "enemy");
-repairBullet.previousX = game.player.x - 40;
-repairBullet.previousY = game.player.y;
-repairBullet.x = game.player.x;
-repairBullet.y = game.player.y;
-game.updateBullet(repairBullet, 0.01);
-assert.strictEqual(game.player.health, 82);
-assert.strictEqual(game.player.levelRepair, false);
-
-game.applyEndlessReward(reward("perspective"));
-assert.strictEqual(game.endlessNextTemp.perspective, true);
-
-game.state = TankGame.Config.states.PLAYING;
-game.completeLevel();
-assert.strictEqual(game.rewardLevel, 2);
-assert.strictEqual(game.rewardStage, "primary");
-game.rewardOptions = [reward("fireRate")];
-game.chooseEndlessReward(0);
-assert.strictEqual(game.state, TankGame.Config.states.REWARD);
-assert.strictEqual(game.rewardStage, "permanent");
-assert.strictEqual(game.rewardOptions.length, 3);
-game.rewardOptions = [reward("tracking")];
-game.chooseEndlessReward(0);
-assert.strictEqual(game.endlessPermanent.tracking, 1);
-assert.strictEqual(game.player.trackingTime, 2);
-assert.strictEqual(game.endlessLevel, 3);
-
-game.state = TankGame.Config.states.PLAYING;
-game.endlessPermanent.tracking = 7;
-game.resetWorld(true);
-assert.strictEqual(game.player.trackingTime, 5);
-assert.strictEqual(game.createRewardOptions([reward("explosive")], 3).length, 1);
-game.endlessPermanent.explosive = 1;
-assert.strictEqual(game.getExplosiveDamageMultiplier(), 0.25);
-assert.strictEqual(game.createRewardOptions([reward("explosive")], 3).length, 1);
-game.endlessPermanent.explosive = 6;
-assert.strictEqual(game.getExplosiveDamageMultiplier(), 0.5);
-assert.strictEqual(game.createRewardOptions([reward("explosive")], 3).length, 0);
-game.endlessPermanent.jammer = 21;
-assert.strictEqual(game.getJammerCooldown(), 6);
-game.jammerTimer = 0;
-game.updateJammer(0);
-assert.ok(game.enemies.every(function (enemy) { return enemy.jammedTimer === 0.65; }));
-assert.strictEqual(game.createRewardOptions([reward("jammer")], 3).length, 0);
-
-game.endlessPermanent.voidWalker = 3;
-game.resetWorld(true);
-assert.strictEqual(game.player.wallTimeLimit, 5.2);
-game.player.wallTime = 2.4;
-game.updateVoidWalker(0.5);
-assert.strictEqual(game.player.wallTime, 2.4);
-
-game.endlessPermanent.speed = 1;
-game.resetWorld(true);
-assert.strictEqual(game.player.moveSpeedMultiplier, 1.4);
-game.endlessPermanent.speed = 5;
-game.resetWorld(true);
-assert.strictEqual(game.player.moveSpeedMultiplier, 1.6);
-
-game.endlessPermanent.frontStep = 1;
-game.player.turretAngle = 0;
-game.bullets = [];
-game.frontStepTrails = [];
-var trailStartX = game.player.x;
-game.fire(game.player);
-assert.strictEqual(game.frontStepTrails.length, 5);
-assert.strictEqual(game.player.x, trailStartX + 48);
-assert.ok(game.frontStepTrails.every(function (trail) {
-  return trail.x >= trailStartX && trail.x < game.player.x && trail.y === game.player.y && trail.life > 0;
-}));
-game.updateFrontStepTrails(1);
-assert.strictEqual(game.frontStepTrails.length, 0);
-game.frontStepTrails = [];
-game.spawnFrontStepTrails([{ x: 100, y: 100 }, { x: 148, y: 148 }], 0, Math.PI / 4);
-assert.ok(game.frontStepTrails.every(function (trail) {
-  return Math.abs((trail.x - 100) - (trail.y - 100)) < 0.000001;
-}));
-
-game.endlessPermanent.rearShot = 5;
-game.resetWorld(true);
-game.worldMap.obstacles = [];
-game.bullets = [];
-game.rearGuards = [];
-game.rearGuardCooldown = 0;
-game.player.turretAngle = 0;
-game.fire(game.player);
-assert.strictEqual(game.rearGuards.length, 1);
-assert.strictEqual(game.rearGuards[0].remaining, 5);
-assert.strictEqual(game.rearGuards[0].maxDistance, 100);
-assert.ok(Math.abs(game.rearGuards[0].size * game.rearGuards[0].size - 34 * 34 * 2) < 0.000001);
-game.updateRearGuards(1);
-var guard = game.rearGuards[0];
-var guardBullet = TankGame.Entities.createBullet(guard.x - 20, guard.y, 0, "enemy");
-guardBullet.previousX = guard.x - 20;
-guardBullet.previousY = guard.y;
-game.updateBullet(guardBullet, 0.05);
-assert.strictEqual(guardBullet.alive, false);
-assert.strictEqual(guard.remaining, 4);
-
-game.endlessPermanent.supportCall = 1;
-game.resetWorld(true);
-game.supportTimer = 0;
-game.supportAircraft = [];
-game.updateSupportAircraft(1 / 60);
-assert.strictEqual(game.supportAircraft.length, 1);
-assert.strictEqual(game.getSupportCooldown(), 20);
-game.endlessPermanent.supportCall = 9;
-assert.strictEqual(game.getSupportCooldown(), 2);
-for (var supportFrame = 0; supportFrame < 240; supportFrame += 1) { game.updateSupportAircraft(1 / 60); }
-assert.ok(game.supplies.some(function (supply) { return supply.support && supply.airborne; }));
-
-game.endlessLevel = 11;
-game.resetWorld(true);
-assert.ok(game.enemies.every(function (enemy) {
-  return enemy.health === Math.round(154 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 77;
-}));
-assert.strictEqual(game.enemies[0].mode.reactionTime, 0.18);
-
-game.endlessLevel = 4;
-game.resetWorld(true);
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 0);
-
-game.endlessLevel = 5;
-game.resetWorld(true);
-var elite = game.enemies.find(function (enemy) { return enemy.isElite; });
-var normalEnemies = game.enemies.filter(function (enemy) { return !enemy.isElite; });
-assert.ok(elite);
+// 各层实际生成值：第 2 层起成长，6 层封顶，9 层起数量封顶。
+setLevel(game, 7);
+assert.strictEqual(game.activeEnvironmentId, "ancientRuins");
+assert.strictEqual(game.fieldEnergy, 0, "换环境能量清零");
 assert.strictEqual(game.enemies.length, 5);
-assert.strictEqual(normalEnemies.length, 4);
-assert.ok(normalEnemies.every(function (enemy) {
-  return enemy.health === Math.round(65 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.maxHealth === Math.round(65 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 20 && enemy.radius === 23;
-}));
-assert.strictEqual(elite.health, 130);
-assert.strictEqual(elite.maxHealth, 130);
-assert.strictEqual(elite.bulletDamage, 25);
-assert.strictEqual(elite.radius, 23 * 1.1);
-assert.strictEqual(elite.visualScale, 1.1);
-assert.strictEqual(elite.mode.enemySpeed, normalEnemies[0].mode.enemySpeed);
-assert.strictEqual(elite.mode.fireCooldown, normalEnemies[0].mode.fireCooldown);
-assert.strictEqual(elite.eliteState, "idle");
+assertNormals(game, 5, 115, 25, 91.8, 0.234, 1.3797, 0.04935, 0.668);
+setLevel(game, 13);
+assert.strictEqual(game.enemies.length, 6);
+assertNormals(game, 6, 130, 30, 96.9, 0.207, 1.2369, 0.0427, 0.716);
+setLevel(game, 31);
+assert.strictEqual(game.enemies.length, 9);
+assertNormals(game, 9, 175, 45, 112.2, 0.126, 0.8085, 0.02275, 0.86);
+setLevel(game, 37);
+assert.strictEqual(game.enemies.length, 10);
+assertNormals(game, 10, 190, 50, 112.2, 0.126, 0.8085, 0.02275, 0.86);
+setLevel(game, 49);
+assert.strictEqual(game.enemies.length, 12);
+assertNormals(game, 12, 220, 60, 112.2, 0.126, 0.8085, 0.02275, 0.86);
 
+// 每层配额：第 1 关无额外单位；第 2 关普通精英；第 3–5 关普通+环境精英；第 6 关再加环境 BOSS。
+setLevel(game, 2);
+assert.strictEqual(game.enemies.length, 5);
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 1);
+assert.strictEqual(game.enemies.find(function (enemy) { return enemy.isElite; }).eliteVariant, "normal");
+setLevel(game, 3);
+assert.strictEqual(game.enemies.length, 6);
+var normalElite = game.enemies.find(function (enemy) { return enemy.spawnRole === "normalElite"; });
+var environmentElite = game.enemies.find(function (enemy) { return enemy.spawnRole === "environmentElite"; });
+assert.ok(normalElite && environmentElite, "普通精英和环境精英同场");
+assert.strictEqual(normalElite.eliteVariant, "normal");
+assert.strictEqual(environmentElite.eliteVariant, "environment");
+assert.strictEqual(environmentElite.environmentId, game.activeEnvironmentId);
+[normalElite, environmentElite].forEach(function (elite) {
+  assert.strictEqual(elite.health, 250);
+  assert.strictEqual(elite.maxHealth, 250);
+  assert.strictEqual(elite.bulletDamage, 20);
+  assert.strictEqual(elite.radius, 23);
+  assert.strictEqual(elite.visualScale, 1.1);
+  assert.strictEqual(elite.mode.enemySpeed, normalElite.mode.enemySpeed);
+  assert.strictEqual(elite.mode.fireCooldown, normalElite.mode.fireCooldown);
+  assert.strictEqual(elite.eliteState, "idle");
+});
+setLevel(game, 6);
+assert.strictEqual(game.enemies.length, 7);
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 2);
+var boss = game.findLevelBoss();
+assert.ok(boss instanceof TankGame.Entities.BossEnemy);
+assert.strictEqual(boss.health, 800);
+assert.strictEqual(boss.maxHealth, 800);
+assert.strictEqual(boss.bulletDamage, 35);
+assert.strictEqual(boss.bossShieldCharges, 2);
+assert.strictEqual(boss.radius, 31.05);
+assert.strictEqual(boss.visualScale, 1.35);
+assert.strictEqual(boss.boss_skills.length, 3);
+assert.strictEqual(new Set(boss.boss_skills).size, 3);
+assert.ok(boss.boss_skills.every(function (skill) { return TankGame.ReworkConfig.bossTank.skillPool.indexOf(skill) !== -1; }));
+assert.strictEqual(game.worldMap.isBossMap, true);
+setLevel(game, 36);
+assert.strictEqual(game.enemies.length, 12, "第 6 层第 6 关：9 普通 + 2 精英 + BOSS");
+var layerSixBoss = game.findLevelBoss();
+assert.strictEqual(layerSixBoss.health, 1400);
+assert.strictEqual(layerSixBoss.bulletDamage, 79);
+assert.strictEqual(layerSixBoss.bossShieldCharges, 2);
+
+// 精英：HP×2.5、伤害×1、环形齐射 16 发 ×25%、608 速、场上最多 32 发。
+setLevel(game, 3);
+var elite = game.enemies.find(function (enemy) { return enemy.spawnRole === "normalElite"; });
 game.bullets = [];
-game.updateEliteBurst(elite, 8);
+elite.burstTimer = 0.01;
+game.updateEliteEnemies(0.02);
 assert.strictEqual(game.bullets.length, 16);
 assert.ok(game.bullets.every(function (bullet) {
-  return bullet.eliteBurst && bullet.team === "enemy" && bullet.damage === 6 &&
-    bullet.speed === TankGame.Config.bulletSpeed * 0.8;
+  return bullet.eliteBurst && bullet.team === "enemy" && bullet.damage === 5 && bullet.speed === 608 && bullet.sourceEnemy === elite;
 }));
-for (var burstIndex = 0; burstIndex < game.bullets.length; burstIndex += 1) {
-  assert.ok(Math.abs(game.bullets[burstIndex].angle - Math.PI * 2 * burstIndex / 16) < 0.000001);
+for (var burstIndex = 0; burstIndex < 16; burstIndex += 1) {
+  near(game.bullets[burstIndex].angle, Math.PI * 2 * burstIndex / 16);
 }
 game.bullets = Array.from({ length: 28 }, function () {
   var bullet = TankGame.Entities.createBullet(0, 0, 0, "enemy");
@@ -375,473 +228,101 @@ game.bullets = Array.from({ length: 28 }, function () {
   return bullet;
 });
 game.spawnEliteBurst(elite);
-assert.strictEqual(game.bullets.length, 28);
+assert.strictEqual(game.bullets.length, 28, "加入后超过 32 发则本次不发射");
 
-elite.chargeCooldown = 0;
-elite.x = 300;
-elite.y = 450;
-game.player.x = 500;
-game.player.y = 450;
-game.worldMap.obstacles = [{ x: 400, y: 390, width: 60, height: 120, kind: "#" }];
-game.updateEliteCharge(elite, 0);
-assert.strictEqual(elite.eliteState, "charging_prepare");
-game.updateEliteCharge(elite, 1.8);
-assert.strictEqual(elite.eliteState, "charging");
-game.moveEliteCharge(elite, 1);
-assert.strictEqual(elite.eliteState, "cooldown");
-assert.ok(elite.x > 300 && elite.x < 400);
-elite.eliteState = "idle";
-elite.chargeCooldown = 0;
-game.worldMap.obstacles = [];
-game.updateEliteCharge(elite, 0);
-assert.strictEqual(elite.eliteState, "charging_prepare");
-var preparingX = elite.x;
-var preparingY = elite.y;
+// 首次低于 60% 血量：2s 空挡（不移动/不攻击、齐射与爆裂弹计时暂停），随后 50/50 切换武器。
 game.bullets = [];
-TankGame.AI.updateEnemy(game, elite, 0.5);
-assert.strictEqual(elite.x, preparingX);
-assert.strictEqual(elite.y, preparingY);
+elite.health = elite.maxHealth * 0.59;
+elite.burstTimer = 5;
+elite.bounceTimer = 20;
+game.updateEliteEnemies(0.01);
+assert.strictEqual(elite.eliteSwitchTriggered, true);
+assert.ok(Math.abs(elite.eliteSwitchDelay - 1.99) < 0.000001);
+assert.strictEqual(elite.specialMovementLocked, true);
+assert.strictEqual(elite.burstTimer, 5, "空挡期间齐射计时暂停");
+assert.strictEqual(elite.bounceTimer, 20, "空挡期间爆裂弹计时暂停");
+var lockedX = elite.x;
+var lockedY = elite.y;
+TankGame.AI.updateEnemy(game, elite, 1.5);
+assert.strictEqual(elite.x, lockedX);
+assert.strictEqual(elite.y, lockedY);
 assert.strictEqual(game.bullets.length, 0);
-game.player.x = elite.x + 200;
-game.player.y = elite.y;
-game.updateEliteCharge(elite, 1);
-assert.strictEqual(elite.eliteState, "charging_prepare");
-assert.strictEqual(elite.chargeAngle, 0);
-game.updateEliteCharge(elite, 0.8);
-assert.strictEqual(elite.eliteState, "charging");
-
-game.player.x = 500;
-game.player.y = 450;
-game.player.health = game.player.maxHealth;
-game.player.invulnerable = 0;
-game.player.levelShield = false;
-game.player.shieldTimer = 0;
-elite.x = 300;
-elite.y = 450;
-elite.chargeAngle = 0;
-elite.chargeRemaining = 420;
-elite.chargeHitPlayer = false;
-normalEnemies[0].x = 400;
-normalEnemies[0].y = 450;
-game.moveEliteCharge(elite, 1);
-assert.ok(Math.abs(elite.x - 720) < 0.000001);
-assert.strictEqual(game.player.health, game.player.maxHealth - elite.bulletDamage);
-assert.strictEqual(elite.eliteState, "cooldown");
-assert.strictEqual(elite.chargeCooldown, 10);
-game.updateEliteCharge(elite, 9.9);
-assert.strictEqual(elite.eliteState, "cooldown");
-game.updateEliteCharge(elite, 0.1);
-assert.strictEqual(elite.eliteState, "idle");
-
-game.endlessLevel = 15;
-game.resetWorld(true);
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 1);
-
-[
-  { level: 1, health: 45, damage: 12, count: 3, speed: 0.85, reaction: 1.45, fire: 1.45, aim: 1.6, strafe: 0.2 },
-  { level: 2, health: 50, damage: 14, count: 3, speed: 0.85, reaction: 1.45, fire: 1.45, aim: 1.6, strafe: 0.2 },
-  { level: 3, health: 55, damage: 16, count: 4, speed: 0.9, reaction: 1.3, fire: 1.3, aim: 1.35, strafe: 0.35 },
-  { level: 4, health: 60, damage: 18, count: 4, speed: 0.9, reaction: 1.3, fire: 1.3, aim: 1.35, strafe: 0.35 },
-  { level: 5, health: 65, damage: 20, count: 5, speed: 0.9, reaction: 1.3, fire: 1.3, aim: 1.35, strafe: 0.35 },
-  { level: 8, health: 80, damage: 26, count: 5, speed: 0.95, reaction: 1.15, fire: 1.15, aim: 1.15, strafe: 0.5 },
-  { level: 9, health: 85, damage: 28, count: 5, speed: 1, reaction: 1, fire: 1, aim: 1, strafe: 0.62 },
-  { level: 10, health: 145, damage: 71, count: 5, speed: 1, reaction: 1, fire: 1, aim: 1, strafe: 0.62 },
-  { level: 11, health: 154, damage: 77, count: 6, speed: 1, reaction: 1, fire: 1, aim: 1, strafe: 0.62 },
-  { level: 20, health: 355, damage: 201 },
-  { level: 30, health: 849, damage: 482 }
-].forEach(function (expected) {
-  game.endlessLevel = expected.level;
-  var levelConfig = game.getEndlessLevelConfig();
-  assert.strictEqual(levelConfig.enemyHealth, expected.health);
-  assert.strictEqual(levelConfig.enemyDamage, expected.damage);
-  if (expected.count) {
-    assert.strictEqual(levelConfig.enemyCount, expected.count);
-    assert.strictEqual(levelConfig.speedScale, expected.speed);
-    assert.strictEqual(levelConfig.reactionScale, expected.reaction);
-    assert.strictEqual(levelConfig.fireScale, expected.fire);
-    assert.strictEqual(levelConfig.aimScale, expected.aim);
-    assert.strictEqual(levelConfig.strafeChance, expected.strafe);
-  }
-});
-
-game.endlessLevel = 1;
-game.resetWorld(true);
-game.enemies.forEach(function (enemy, index) {
-  enemy.x = game.camera.x + 200 + index * 100;
-  enemy.y = game.camera.y + 200;
-  enemy.aiState = TankGame.AI.states.ATTACK;
-  enemy.fireCooldown = 0;
-});
-assert.strictEqual(game.canEnemyFire(game.enemies[0]), true);
-assert.strictEqual(game.canEnemyFire(game.enemies[1]), true);
-assert.strictEqual(game.canEnemyFire(game.enemies[2]), false);
-game.enemies[0].x = game.camera.x - 1;
-assert.strictEqual(game.canEnemyFire(game.enemies[0]), Boolean(game.enemies[0].isTurret));
-var activeAttackersBeforeThird = game.enemies.slice(0, 2).filter(function (enemy) {
-  return enemy.alive && (enemy.isTurret || game.isEnemyInCameraView(enemy)) &&
-    enemy.aiState === TankGame.AI.states.ATTACK && enemy.fireCooldown <= 0;
-}).length;
-assert.strictEqual(game.canEnemyFire(game.enemies[2]), activeAttackersBeforeThird < 2);
-assert.strictEqual(game.supplyTimer, 4);
-game.player.health = 60;
-game.supplies = [];
-game.spawnSupply();
-assert.strictEqual(game.supplies.length, 1);
-assert.strictEqual(game.supplies[0].type, "repair");
-assert.strictEqual(game.earlyRepairSupplyPending, false);
-
-game.endlessLevel = 9;
-game.resetWorld(true);
-game.enemies.forEach(function (enemy, index) {
-  enemy.x = game.camera.x + 200 + index * 100;
-  enemy.y = game.camera.y + 200;
-  enemy.aiState = TankGame.AI.states.ATTACK;
-  enemy.fireCooldown = 0;
-});
-assert.ok(game.enemies.every(function (enemy) { return game.canEnemyFire(enemy); }));
-
-game.endlessLevel = 10;
-game.resetWorld(true);
-var boss = game.enemies.find(function (enemy) { return enemy.isBoss; });
-var bossNormals = game.enemies.filter(function (enemy) { return !enemy.isBoss; });
-assert.ok(boss instanceof TankGame.Entities.BossEnemy);
-assert.strictEqual(game.enemies.length, 5);
-assert.strictEqual(bossNormals.length, 4);
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 0);
-assert.ok(bossNormals.every(function (enemy) {
-  return enemy.health === Math.round(145 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.maxHealth === Math.round(145 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 71 && enemy.radius === 23;
-}));
-assert.strictEqual(boss.health, 435);
-assert.strictEqual(boss.maxHealth, 435);
-assert.strictEqual(boss.bulletDamage, 89);
-assert.strictEqual(boss.radius, 23 * 1.1);
-assert.strictEqual(boss.visualScale, 1.1);
-assert.strictEqual(boss.bossShieldCharges, 1);
-assert.strictEqual(boss.boss_skills.length, 3);
-assert.strictEqual(new Set(boss.boss_skills).size, 3);
-assert.ok(boss.boss_skills.every(function (skill) {
-  return ["gatling", "bomb", "leap", "laser", "clone"].indexOf(skill) !== -1 &&
-    boss.skill_states[skill].state === "ready";
-}));
-assert.strictEqual(boss.active_skill, null);
-assert.strictEqual(boss.mode.enemySpeed, bossNormals[0].mode.enemySpeed);
-assert.strictEqual(boss.mode.fireCooldown, bossNormals[0].mode.fireCooldown);
-assert.strictEqual(game.getBossSkillLevel(), 1);
-assert.strictEqual(game.getBossSkillConfig("gatling").cooldown, 25);
-assert.strictEqual(game.getBossSkillConfig("bomb").radius, 80);
-assert.strictEqual(game.getBossSkillConfig("bomb").range, 420);
-assert.strictEqual(game.getBossSkillConfig("leap").maximumDistance, 280);
-assert.strictEqual(game.getBossSkillConfig("leap").dodgeChance, 1);
-assert.strictEqual(game.getBossSkillConfig("laser").charge, 3);
-assert.strictEqual(game.getBossSkillConfig("laser").damageMultiplier, 1.75);
-assert.strictEqual(game.getBossSkillConfig("clone").duration, 10);
-
-game.bullets = [];
-game.updateBossBurst(boss, 7);
-assert.strictEqual(game.bullets.length, 18);
-assert.ok(game.bullets.every(function (bullet) {
-  return bullet.bossBurst && bullet.team === "enemy" && bullet.damage === 22 &&
-    bullet.speed === TankGame.Config.bulletSpeed * 0.8;
-}));
-for (var bossBurstIndex = 0; bossBurstIndex < game.bullets.length; bossBurstIndex += 1) {
-  assert.ok(Math.abs(game.bullets[bossBurstIndex].angle - Math.PI * 2 * bossBurstIndex / 18) < 0.000001);
-}
-
-game.fire(boss);
-var bossShot = game.bullets[game.bullets.length - 1];
-bossShot.bossBurst = false;
-game.bossLasers.push({ sourceEnemy: boss, life: 0.24, maxLife: 0.24 });
-game.deactivateBossThreats(boss);
-assert.strictEqual(game.bullets.filter(function (bullet) { return bullet.sourceEnemy === boss && bullet.alive; }).length, 0);
-assert.strictEqual(game.bossLasers.filter(function (laser) { return laser.sourceEnemy === boss; }).length, 0);
-boss.alive = false;
-assert.strictEqual(game.startBossSkill(boss, boss.boss_skills[0]), false);
-boss.alive = true;
-
-game.bullets = [];
-game.worldMap.obstacles = [];
-boss.bodyAngle = 0;
-boss.x = 500;
-boss.y = 450;
-var bossShieldBullet = TankGame.Entities.createBullet(570, 450, Math.PI, "player");
-bossShieldBullet.previousX = 570;
-bossShieldBullet.x = 500;
-bossShieldBullet.y = 450;
-game.updateBullet(bossShieldBullet, 0);
-assert.strictEqual(boss.bossShieldCharges, 0);
-assert.strictEqual(boss.health, boss.maxHealth);
-
-boss.bossChargeCooldown = 0;
-game.player.x = 800;
-game.player.y = 450;
-game.worldMap.obstacles = [{ x: 650, y: 390, width: 60, height: 120, kind: "#" }];
-game.updateBossCharge(boss, 0);
-assert.strictEqual(boss.bossState, "charging_prepare");
-game.updateBossCharge(boss, 1.5);
-assert.strictEqual(boss.bossState, "charging");
-game.moveBossCharge(boss, 1);
-assert.strictEqual(boss.bossState, "cooldown");
-assert.ok(boss.x > 500 && boss.x < 650);
-boss.bossState = "idle";
-game.worldMap.obstacles = [];
-boss.bossChargeCooldown = 0;
-game.updateBossCharge(boss, 0);
-assert.strictEqual(boss.bossState, "charging_prepare");
-game.player.x = boss.x + 250;
-game.player.y = boss.y;
-game.updateBossCharge(boss, 1.5);
-assert.strictEqual(boss.bossState, "charging");
-game.worldMap.obstacles = [];
-game.player.x = 700;
-game.player.y = 450;
-game.player.health = game.player.maxHealth;
-game.player.invulnerable = 0;
-game.player.frontShieldCharges = 0;
-game.player.levelShield = false;
-game.player.shieldTimer = 0;
-boss.x = 500;
-boss.y = 450;
-boss.bossChargeAngle = 0;
-boss.bossChargeRemaining = 420;
-boss.bossChargeHitPlayer = false;
-game.moveBossCharge(boss, 1);
-assert.strictEqual(game.player.health, game.player.maxHealth - boss.bulletDamage);
-assert.strictEqual(boss.bossState, "cooldown");
-assert.strictEqual(boss.bossChargeCooldown, 10);
-
-function setBossSkills(skills) {
-  boss.boss_skills = skills.slice();
-  boss.skill_states = {};
-  skills.forEach(function (skill) {
-    boss.skill_states[skill] = { state: "ready", timer: 0, phase: "ready" };
-  });
-  boss.active_skill = null;
-}
-
-setBossSkills(["gatling", "bomb", "laser"]);
-assert.strictEqual(game.startBossSkill(boss, "gatling"), true);
-assert.strictEqual(game.startBossSkill(boss, "bomb"), false);
-assert.strictEqual(boss.skill_states.gatling.state, "casting");
-game.updateActiveBossSkill(boss, 2);
-assert.strictEqual(boss.skill_states.gatling.phase, "effect");
-assert.strictEqual(game.getEnemyFireCooldown(boss, boss.mode), boss.mode.fireCooldown * 0.22);
-game.updateActiveBossSkill(boss, 6);
-assert.strictEqual(boss.skill_states.gatling.state, "cooldown");
-assert.strictEqual(boss.skill_states.gatling.timer, 25);
-
-assert.strictEqual(game.startBossSkill(boss, "bomb"), true);
-game.updateActiveBossSkill(boss, 0.5);
-assert.strictEqual(boss.skill_states.bomb.phase, "effect");
-game.bullets = [];
-game.fire(boss);
-assert.strictEqual(game.bullets[0].bossBomb, true);
-var bossBombDamage = Math.max(1, Math.round(boss.bulletDamage * 1.25));
-assert.strictEqual(game.bullets[0].damage, bossBombDamage);
-assert.strictEqual(game.bullets[0].radius, 9);
-game.player.x = game.bullets[0].x + 20;
-game.player.y = game.bullets[0].y;
-game.player.health = game.player.maxHealth;
-TankGame.Effects.reset();
-game.detonateBossBomb(game.bullets[0]);
-assert.strictEqual(game.player.health, game.player.maxHealth - bossBombDamage);
-assert.ok(TankGame.Effects.particles.length >= 120);
-game.detonateBossBomb(game.bullets[0]);
-assert.strictEqual(game.player.health, game.player.maxHealth - bossBombDamage);
-game.updateActiveBossSkill(boss, 10);
-assert.strictEqual(boss.skill_states.bomb.state, "cooldown");
-assert.strictEqual(boss.skill_states.bomb.timer, 18);
-
-boss.active_skill = null;
-boss.skill_states.laser.state = "ready";
-game.player.x = boss.x + 300;
-game.player.y = boss.y;
-game.player.health = game.player.maxHealth;
-assert.strictEqual(game.startBossSkill(boss, "laser"), true);
-game.updateActiveBossSkill(boss, 3);
-assert.strictEqual(boss.skill_states.laser.phase, "fire_delay");
-game.updateActiveBossSkill(boss, 0.5);
-assert.strictEqual(boss.skill_states.laser.state, "cooldown");
-assert.strictEqual(boss.skill_states.laser.timer, 32);
-assert.strictEqual(game.bossLasers.length, 1);
-assert.strictEqual(game.player.health, 0);
-assert.strictEqual(game.player.alive, false);
-game.player.alive = true;
-game.player.health = game.player.maxHealth;
-
-setBossSkills(["leap", "clone", "gatling"]);
-game.worldMap.obstacles = [];
-var leapStartX = boss.x;
-var leapStartY = boss.y;
-assert.strictEqual(game.startBossSkill(boss, "leap"), true);
-game.updateActiveBossSkill(boss, 0.2);
-assert.ok(boss.leapHeight > 0);
-game.updateActiveBossSkill(boss, 0.25);
-assert.strictEqual(boss.skill_states.leap.state, "cooldown");
-assert.strictEqual(boss.skill_states.leap.timer, 3);
-assert.ok(Math.hypot(boss.x - leapStartX, boss.y - leapStartY) <= game.getBossSkillConfig("leap").maximumDistance + 0.000001);
-
-boss.x = 500;
-boss.y = 450;
-boss.aiState = TankGame.AI.states.CHASE;
-boss.path = [];
-boss.pathIndex = 0;
-boss.active_skill = null;
-boss.skill_states.leap.state = "ready";
-boss.skill_states.leap.phase = "ready";
-game.player.x = 900;
-game.player.y = 450;
-game.worldMap.obstacles = [{ x: 680, y: 390, width: 60, height: 120, kind: "#" }];
-assert.strictEqual(game.isBossChaseBlocked(boss), true);
-assert.strictEqual(game.startBossSkill(boss, "leap"), true);
-assert.strictEqual(boss.bossLeapIntent, "chase");
-game.updateActiveBossSkill(boss, 0.45);
-
-boss.active_skill = null;
-boss.skill_states.leap.state = "ready";
-boss.skill_states.leap.phase = "ready";
-game.worldMap.obstacles = [];
 var originalRandom = Math.random;
-Math.random = function () { return 0.999999; };
-var threatBullet = TankGame.Entities.createBullet(boss.x - 100, boss.y, 0, "player");
-game.bullets = [threatBullet];
-game.updateBossSmartLeap(boss, 0.01);
-Math.random = originalRandom;
-assert.strictEqual(boss.active_skill, "leap");
-assert.strictEqual(boss.bossLeapIntent, "dodge");
-game.updateActiveBossSkill(boss, 0.45);
-
-boss.x = 300;
-boss.y = 300;
-boss.health = boss.maxHealth;
-boss.active_skill = null;
-boss.skill_states.leap.state = "ready";
-boss.skill_states.leap.phase = "ready";
-game.player.x = 1000;
-game.player.y = 600;
-game.worldMap.obstacles = [{ x: 600, y: 350, width: 60, height: 300, kind: "#" }];
-game.bullets = [];
-game.updateBossSmartLeap(boss, 0.01);
-assert.strictEqual(boss.active_skill, "leap");
-assert.strictEqual(boss.bossLeapIntent, "pursuit");
-var pursuitTargetDistance = Math.hypot(
-  boss.skill_states.leap.targetX - boss.x,
-  boss.skill_states.leap.targetY - boss.y
-);
-assert.ok(pursuitTargetDistance >= 210 && pursuitTargetDistance <= 280.000001);
-assert.strictEqual(TankGame.Map.circleCollides(game.worldMap, {
-  x: boss.skill_states.leap.targetX,
-  y: boss.skill_states.leap.targetY,
-  radius: boss.radius
-}), false);
-game.updateActiveBossSkill(boss, 0.45);
-
-boss.x = 700;
-boss.y = 450;
-boss.health = boss.maxHealth - 1;
-boss.active_skill = null;
-boss.skill_states.leap.state = "ready";
-boss.skill_states.leap.phase = "ready";
-boss.bossLeapRepositionTimer = 0;
-game.player.x = 850;
-game.player.y = 450;
-game.worldMap.obstacles = [];
-game.bullets = [];
 Math.random = function () { return 0.1; };
-game.updateBossSmartLeap(boss, 0.01);
+game.updateEliteEnemies(2.01);
 Math.random = originalRandom;
-assert.strictEqual(boss.active_skill, "leap");
-assert.strictEqual(boss.bossLeapIntent, "reposition");
-var repositionTargetDistance = Math.hypot(
-  boss.skill_states.leap.targetX - boss.x,
-  boss.skill_states.leap.targetY - boss.y
-);
-assert.ok(repositionTargetDistance >= 30 && repositionTargetDistance <= 280.000001);
-game.updateActiveBossSkill(boss, 0.45);
-assert.strictEqual(boss.skill_states.leap.state, "cooldown");
-game.updateBossSmartLeap(boss, 0.01);
-assert.strictEqual(boss.active_skill, null);
-
-boss.active_skill = null;
-boss.skill_states.clone.state = "ready";
-game.bossCloneTrails = [];
-var enemyCountBeforeClone = game.enemies.length;
-assert.strictEqual(game.startBossSkill(boss, "clone"), true);
-var clone = game.enemies.find(function (enemy) { return enemy.isBossClone; });
-assert.strictEqual(game.enemies.length, enemyCountBeforeClone + 1);
-assert.ok(clone);
-assert.strictEqual(clone.health, 1);
-assert.strictEqual(clone.bulletDamage, Math.round(boss.bulletDamage * 0.5));
-assert.strictEqual(clone.cloneLifetime, 10);
-assert.deepStrictEqual(clone.boss_skills, ["leap", "gatling"]);
-assert.strictEqual(clone.skill_states.clone, undefined);
-assert.strictEqual(game.bossCloneTrails.length, 1);
-var cloneTrail = game.bossCloneTrails[0];
-assert.strictEqual(cloneTrail.points.length, 14);
-assert.strictEqual(cloneTrail.life, 0.6);
-assert.strictEqual(cloneTrail.maxLife, 0.6);
-assert.strictEqual(cloneTrail.startColor, "#ffd700");
-assert.strictEqual(cloneTrail.endColor, "#c77dff");
-assert.deepStrictEqual(cloneTrail.points[0], { x: boss.x, y: boss.y, progress: 0 });
-assert.ok(Math.abs(cloneTrail.points[13].x - clone.x) < 0.000001);
-assert.ok(Math.abs(cloneTrail.points[13].y - clone.y) < 0.000001);
-assert.strictEqual(cloneTrail.points[13].progress, 1);
-game.updateBossCloneTrails(0.3);
-assert.ok(Math.abs(game.bossCloneTrails[0].life - 0.3) < 0.000001);
-game.updateBossCloneTrails(0.3);
-assert.strictEqual(game.bossCloneTrails.length, 0);
-assert.strictEqual(game.startBossSkill(clone, "clone"), false);
-assert.strictEqual(game.startBossSkill(clone, "gatling"), true);
-game.updateActiveBossSkill(clone, 2);
-assert.strictEqual(clone.skill_states.gatling.phase, "effect");
-assert.strictEqual(game.getEnemyFireCooldown(clone, clone.mode), clone.mode.fireCooldown * 0.22);
-game.fire(clone);
-var cloneBullet = game.bullets[game.bullets.length - 1];
-assert.strictEqual(cloneBullet.sourceEnemy, clone);
-boss.alive = false;
-game.updateBossEnemies(0);
-assert.strictEqual(clone.alive, false);
-assert.strictEqual(cloneBullet.alive, false);
-boss.alive = true;
-game.updateBossEnemies(10);
-assert.strictEqual(clone.alive, false);
-assert.strictEqual(boss.skill_states.clone.state, "cooldown");
-assert.strictEqual(boss.skill_states.clone.timer, 22);
-
-game.endlessLevel = 20;
-game.resetWorld(true);
-var levelTwentyBoss = game.enemies.find(function (enemy) { return enemy.isBoss; });
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isBoss; }).length, 1);
-assert.strictEqual(game.enemies.filter(function (enemy) { return !enemy.isBoss; }).length, 7);
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 0);
-assert.strictEqual(levelTwentyBoss.health, 1065);
-assert.strictEqual(levelTwentyBoss.maxHealth, 1065);
-assert.strictEqual(levelTwentyBoss.bulletDamage, 251);
-assert.ok(game.enemies.filter(function (enemy) { return !enemy.isBoss; }).every(function (enemy) {
-  return enemy.health === Math.round(355 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.maxHealth === Math.round(355 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1)) && enemy.bulletDamage === 201;
-}));
-assert.strictEqual(game.getBossSkillLevel(), 2);
-assert.strictEqual(game.getBossSkillConfig("gatling").cooldown, 24.8);
-assert.strictEqual(game.getBossSkillConfig("bomb").radius, 85);
-assert.strictEqual(game.getBossSkillConfig("bomb").range, 480);
-assert.strictEqual(game.getBossSkillConfig("leap").maximumDistance, 320);
-assert.strictEqual(game.getBossSkillConfig("laser").damageMultiplier, 1.8);
-assert.strictEqual(game.getBossSkillConfig("clone").duration, 11);
-game.endlessLevel = 50;
-assert.strictEqual(game.getBossSkillConfig("leap").maximumDistance, 440);
-game.endlessLevel = 100;
-assert.strictEqual(game.getBossSkillConfig("leap").maximumDistance, 440);
-game.endlessLevel = 20;
-
+assert.strictEqual(elite.eliteSwitchDelay, 0);
+assert.strictEqual(elite.eliteWeapon, "bomb");
+assert.strictEqual(elite.specialMovementLocked, false);
 game.bullets = [];
-game.endlessPermanent.explosive = 1;
-game.player.bulletDamage = 50;
-game.spawnFragments(300, 300, 50);
-assert.strictEqual(game.bullets.length, 8);
-assert.ok(game.bullets.every(function (fragment) {
-  return fragment.fragment && fragment.damage === 12.5 && fragment.armingTime === 0.1 &&
-    fragment.speed === TankGame.Config.bulletSpeed && fragment.lifetime === TankGame.Config.bulletLifetime * 0.6;
-}));
+elite.turretAngle = 0;
+game.fire(elite);
+assert.strictEqual(game.bullets.length, 1);
+var eliteBomb = game.bullets[0];
+assert.strictEqual(eliteBomb.eliteBomb, true);
+assert.strictEqual(eliteBomb.bossBomb, true);
+assert.strictEqual(eliteBomb.speed, 440);
+assert.strictEqual(eliteBomb.explosionRadius, 90);
+assert.strictEqual(eliteBomb.damage, 25);
 
+elite.eliteWeapon = "mortar";
+elite.x = 500; elite.y = 450;
+game.player.x = 800; game.player.y = 450;
+game.player.alive = true;
+game.bullets = [];
+game.mortarWarnings = [];
+game.fire(elite);
+assert.strictEqual(game.mortarWarnings.length, 1);
+var eliteWarning = game.mortarWarnings[0];
+assert.strictEqual(eliteWarning.radius, 90);
+assert.strictEqual(eliteWarning.explosionRadius, 100);
+assert.strictEqual(eliteWarning.damage, 25);
+assert.strictEqual(eliteWarning.flightSpeed, 440);
+assert.strictEqual(eliteWarning.timer, 0.7);
+game.updateMortarWarnings(0.7);
+assert.strictEqual(game.bullets.length, 1);
+var eliteMortar = game.bullets[0];
+near(eliteMortar.flightDuration, Math.hypot(eliteWarning.x - eliteMortar.startX, eliteWarning.y - eliteMortar.startY) / 440, 0.001);
+
+// 弹射爆裂弹：1→8→8 分裂、成长伤害、寿命/半径/速度与单精英 + 全局预算。
+game.bounceBullets = [];
+var largeBall = game.spawnEliteBounce(elite, "large");
+assert.ok(largeBall);
+assert.deepStrictEqual(
+  { radius: largeBall.radius, speed: largeBall.speed, damage: largeBall.damage, life: largeBall.life },
+  { radius: 26, speed: 260, damage: 50, life: 6 }
+);
+assert.strictEqual(game.spawnEliteBounce(elite, "large"), null, "单精英最多 1 颗大球");
+game.handleEliteBounceImpact(largeBall, false);
+assert.strictEqual(game.bounceBullets.length, 8);
+assert.ok(game.bounceBullets.every(function (ball) {
+  return ball.tier === "medium" && ball.radius === 14 && ball.speed === 300 && ball.damage === 30 && ball.life === 5;
+}));
+var firstMedium = game.bounceBullets[0];
+game.handleEliteBounceImpact(firstMedium, true);
+assert.strictEqual(game.bounceBullets.filter(function (ball) { return ball.tier === "small"; }).length, 8);
+assert.ok(game.bounceBullets.filter(function (ball) { return ball.tier === "small"; }).every(function (ball) {
+  return ball.radius === 7 && ball.speed === 340 && ball.damage === 10 && ball.life === 4 && ball.maxWallBounces === 1;
+}));
+game.bounceBullets = [];
+for (var mediumIndex = 0; mediumIndex < 20; mediumIndex += 1) { game.spawnEliteBounce(elite, "medium"); }
+assert.strictEqual(game.bounceBullets.length, 16, "单精英中球最多 16");
+game.bounceBullets = [];
+for (var smallIndex = 0; smallIndex < 80; smallIndex += 1) { game.spawnEliteBounce(elite, "small"); }
+assert.strictEqual(game.bounceBullets.length, 64, "单精英小球最多 64");
+game.bounceBullets = [];
+var owners = [{ baseDamage: 20 }, { baseDamage: 20 }, { baseDamage: 20 }];
+owners.forEach(function (owner) {
+  for (var index = 0; index < 20; index += 1) { game.spawnEliteBounce(owner, "medium"); }
+});
+assert.strictEqual(game.bounceBullets.length, 32, "全局中球预算 32，超出移除最早");
+game.bounceBullets = [];
+for (var largeOwnerIndex = 0; largeOwnerIndex < 12; largeOwnerIndex += 1) {
+  game.spawnEliteBounce({ baseDamage: 20 }, "large");
+}
+assert.strictEqual(game.bounceBullets.length, 9, "全局大球预算 9");
+
+// 重置新一局：永久构筑、关卡、能量、临时状态清空；基础玩家数值恢复。
 game.start();
 assert.strictEqual(game.endlessLevel, 1);
 assert.deepStrictEqual(game.endlessPermanent, {});
@@ -849,6 +330,8 @@ assert.deepStrictEqual(game.endlessBaseStats, { maxHealth: 125, attack: 30, fire
 assert.strictEqual(game.player.maxHealth, 125);
 assert.strictEqual(game.player.bulletDamage, 30);
 assert.strictEqual(game.player.trackingTime, 0);
+assert.strictEqual(game.fieldEnergy, 0);
+assert.strictEqual(game.endlessStagesCleared, 0);
 
 var sanitized = game.sanitizeRecords({ endless: { highScore: "900", bestTime: null } });
 assert.deepStrictEqual(sanitized.endless, { highScore: 900, bestTime: null });

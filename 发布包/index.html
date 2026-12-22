@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
+  <!-- M4 全服排行榜：留空 = 本机 mock；部署 Cloudflare Worker 后填它的 origin（无尾斜杠）。 -->
+  <meta name="steel-leaderboard-endpoint" content="https://sj-leaderboard.quietwater-ds.xyz">
   <title>钢铁征途 坦克大战</title>
-  <link rel="stylesheet" href="css/style.css?v=23db3663">
+  <link rel="stylesheet" href="css/style.css?v=1de9d04f">
   <!-- 精灵图不再首屏 preload：2D 引擎本身是按需加载的（js/boot.js），
        图跟着引擎一起在玩家真的点 2D 时才拉，由 boot.js 注入同样的 preload 链接。 -->
 </head>
@@ -54,7 +56,10 @@
         <div class="hud-item"><span>模式</span><strong id="modeValue">普通</strong></div>
         <div id="levelHud" class="hud-item" hidden><span>关卡</span><strong id="levelValue">1 / 3</strong></div>
         <div id="fieldSkillHud" class="hud-item field-skill-hud" hidden><span>场地技能</span><strong id="fieldSkillValue">--</strong></div>
-        <div id="crystalHud" class="hud-item crystal-hud" hidden><span>能源</span><strong id="crystalValue">0</strong></div>
+        <div id="crystalHud" class="hud-item crystal-hud" hidden>
+          <span class="energy-hud-label"><svg class="energy-can-hud-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3h8l1.2 2.4v13.2L16 21H8l-1.2-2.4V5.4Z" fill="#263a46" stroke="#d7e8ef" stroke-width="1.4"/><rect x="8.4" y="7.5" width="7.2" height="9" rx="2.2" fill="#06212b" stroke="#7cecff" stroke-width="1.2"/><path d="M12.7 8.7 9.9 13h1.7l-.9 3.2 3-4.6h-1.8Z" fill="#fff4b5"/><path d="M8 4.5h8" stroke="#a9c3cf" stroke-width="1.4"/></svg>能量</span>
+          <strong id="crystalValue">0%</strong>
+        </div>
         <div class="hud-item"><span>命数</span><strong id="livesValue">2</strong></div>
         <div class="hud-item"><span>生命</span><strong id="healthValue">100</strong></div>
         <div class="hud-item"><span>敌军</span><strong id="enemyValue">--</strong></div>
@@ -175,10 +180,15 @@
         <div class="mode-section" aria-labelledby="modeSectionTitle">
           <p id="modeSectionTitle" class="mode-section-title">选择模式</p>
           <div class="mode-entry-selector" role="group" aria-label="选择模式">
-            <a id="start3dButton" class="mode-entry" href="mode3d.html" style="text-decoration:none;border-color:#b7ce92">
-              <span class="mode-entry-copy"><strong>开始游戏</strong><span>3D 空间 · 搭建 / 策略 / 战斗（开发中）</span></span>
+            <!-- 2026-12-18 用户拍板：先玩 2D 再看 3D。单打模式（2D）是主入口，3D 空间排最后。
+                 3D 入口是 <a href>，boot.js 不拦它，不会为看 3D 的人加载 2D 引擎。 -->
+            <button id="singlePlayerButton" class="mode-entry single-entry single-entry-primary" type="button" title="打开单打模式" aria-label="打开单打模式" aria-controls="singleModePanel">
+              <span class="mode-entry-copy">
+                <strong>单打模式</strong>
+                <span>普通 / 挑战 / 无尽 / 勇者行动 · 2D 坦克大战</span>
+              </span>
               <span class="mode-entry-arrow" aria-hidden="true">➡</span>
-            </a>
+            </button>
             <button id="onlineButton" class="mode-entry online-entry" type="button" title="打开联机模式" aria-label="打开联机模式">
               <span class="mode-entry-copy">
                 <strong>联机模式</strong>
@@ -186,13 +196,10 @@
               </span>
               <span class="mode-entry-arrow" aria-hidden="true">➡</span>
             </button>
-            <button id="singlePlayerButton" class="mode-entry single-entry" type="button" title="打开单打模式" aria-label="打开单打模式" aria-controls="singleModePanel">
-              <span class="mode-entry-copy">
-                <strong>单打模式</strong>
-                <span>普通 / 挑战 / 无尽 / 勇者行动</span>
-              </span>
+            <a id="start3dButton" class="mode-entry three-d-entry" href="mode3d.html" style="text-decoration:none">
+              <span class="mode-entry-copy"><strong>3D 空间</strong><span>搭建 / 策略 / 战斗（开发中）</span></span>
               <span class="mode-entry-arrow" aria-hidden="true">➡</span>
-            </button>
+            </a>
           </div>
         </div>
         <div class="controls" aria-label="操作方式">
@@ -210,7 +217,7 @@
         <button id="singleBackButton" class="online-back-button" type="button" title="返回主菜单" aria-label="返回主菜单">←</button>
         <p class="eyebrow">选择玩法</p>
         <h2>单打模式</h2>
-        <p class="single-copy">四种单打玩法，共用零件与商店进度。</p>
+        <p class="single-copy">五种单打玩法，共用零件与商店进度。</p>
         <div id="singleModeSelector" class="mode-selector single-mode-selector" role="radiogroup" aria-label="单打玩法">
           <button class="mode-option is-selected" type="button" data-mode="normal" role="radio" aria-checked="true">
             <strong>普通模式</strong>
@@ -226,7 +233,11 @@
           </button>
           <button class="mode-option brave-option" type="button" data-mode="brave" role="radio" aria-checked="false">
             <strong>勇者行动</strong>
-            <span>单挑 BOSS · 每关跨越 10 层强度</span>
+            <span>单挑 BOSS · 每关对应无尽第 6 层强度</span>
+          </button>
+          <button class="mode-option blast-option" type="button" data-mode="blast" role="radio" aria-checked="false">
+            <strong>爆破契约</strong>
+            <span>环境末关可撤离 · 撤离按分数/100 · 中途死亡失去本局奖励</span>
           </button>
         </div>
         <button id="startButton" class="primary-button" type="button">进入战场</button>
@@ -281,6 +292,7 @@
             </div>
           </header>
           <nav id="shopTabs" class="shop-tabs" aria-label="商店栏目"></nav>
+          <div id="economySummary" class="economy-summary" hidden></div>
           <p id="shopStatus" class="shop-status" aria-live="polite">选择一项商品</p>
           <div id="shopItems" class="shop-items"></div>
         </div>
@@ -354,6 +366,7 @@
         <h2 id="rewardTitle">选择一项强化</h2>
         <p id="rewardSummary" class="level-clear-summary">第 1 关完成</p>
         <div id="rewardOptions" class="reward-options"></div>
+        <button id="blastExtractButton" class="primary-button" type="button" hidden>爆破契约 · 立即撤离</button>
       </section>
 
       <section id="levelClearPanel" class="overlay-panel level-clear-panel" hidden>
@@ -418,6 +431,6 @@
 
   <!-- 2D 引擎（19 个脚本，约 727 KB）不再首屏加载：js/boot.js 在玩家第一次碰 2D 按钮时
        按原顺序拉下来并启动，然后重放那次点击。想直接进引擎（探针 / 控制台）就 await __steel2d.load()。 -->
-  <script defer src="js/boot.js?v=0ff391f5"></script>
+  <script defer src="js/boot.js?v=a87264df"></script>
 </body>
 </html>

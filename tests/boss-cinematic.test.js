@@ -55,7 +55,7 @@ function prepareLevel(game, level) {
 
 var game = createGame();
 
-[10, 20, 30].forEach(function (level) {
+[6, 12, 18, 24, 30, 36].forEach(function (level) {
   prepareLevel(game, level);
   assert.strictEqual(game.state, TankGame.Config.states.CINEMATIC, "Boss level " + level + " must start cinematic");
   assert.strictEqual(game.countdown, 0);
@@ -70,17 +70,18 @@ var game = createGame();
   }), "Boss theme must begin before cinematic sound effects");
 });
 
-prepareLevel(game, 11);
+prepareLevel(game, 7);
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.strictEqual(game.countdown, 3);
 assert.strictEqual(game.cinematic, null);
-assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.bossBackgroundMusic]);
+assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.backgroundMusic],
+  "非 BOSS 关不再播放 BOSS 音乐（精英不配 BOSS 主题）");
 
-prepareLevel(game, 9);
+prepareLevel(game, 8);
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.backgroundMusic]);
 
-prepareLevel(game, 10);
+prepareLevel(game, 6);
 var boss = game.findLevelBoss();
 var bossFireCooldown = boss.fireCooldown;
 var initialView = game.cinematic.getCameraView();
@@ -135,12 +136,7 @@ assert.strictEqual(boss.x, game.worldMap.bossArena.centerX);
 assert.strictEqual(boss.y, game.worldMap.bossArena.centerY);
 assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "cinematic"; }).slice(-1)[0], ["cinematic", "stop"]);
 assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "play"; }).slice(-1)[0], ["play", "go"]);
-assert.strictEqual(game.bossWarParticleFade, 0, "Boss war particles must start fully transparent");
-game.updateBossBattleEffects(1.25);
-assert.strictEqual(game.bossWarParticleFade, 0, "Boss war particles keep their existing entry delay");
-game.updateBossBattleEffects(0.6);
-assert.ok(game.bossWarParticleFade > 0 && game.bossWarParticleFade < 1, "Boss war particles must fade in");
-game.updateBossBattleEffects(0.6);
-assert.strictEqual(game.bossWarParticleFade, 1, "Boss war particle fade-in must complete");
+assert.doesNotThrow(function () { game.updateBossBattleEffects(1.25); }, "新 BOSS 不再依赖旧战场粒子系统");
+assert.strictEqual(game.findLevelBoss().bossPhase, 1);
 
 console.log("Boss cinematic tests: PASS");

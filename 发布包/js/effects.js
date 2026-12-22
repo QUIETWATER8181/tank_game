@@ -321,6 +321,36 @@
       clampParticleCount(this.particles);
     },
 
+    // M5 能量罐拾取：把一小束带电光点沿磁力方向拉向玩家，光点自带速度拖尾。
+    magnetPickup: function (x, y, targetX, targetY, color, count) {
+      if (!isFinite(targetX) || !isFinite(targetY)) { return; }
+      var dx = targetX - x;
+      var dy = targetY - y;
+      var angle = Math.atan2(dy, dx);
+      var distance = Math.max(48, Math.hypot(dx, dy));
+      var total = Math.max(1, Math.round(count || 9));
+      for (var index = 0; index < total; index += 1) {
+        var spread = randomRange(-0.16, 0.16);
+        var life = randomRange(0.24, 0.34);
+        var speed = distance / (life * 0.9) * randomRange(0.86, 1.08);
+        this.particles.push({
+          kind: "spark",
+          x: x + randomRange(-5, 5),
+          y: y + randomRange(-5, 5),
+          vx: Math.cos(angle + spread) * speed,
+          vy: Math.sin(angle + spread) * speed,
+          life: life,
+          maxLife: life,
+          size: randomRange(1.7, 3.1),
+          sizeEnd: 0.7,
+          color: color || "#7ff4ff",
+          drag: 1.012,
+          gravity: 0
+        });
+      }
+      clampParticleCount(this.particles);
+    },
+
     // 碎块：带旋转和重力，落地前会翻滚
     debris: function (x, y, count, scale) {
       var total = Math.max(1, Math.round(count || 5));

@@ -3,6 +3,9 @@
 
   var TankGame = window.TankGame = window.TankGame || {};
   var Config = TankGame.Config;
+  var Rework = TankGame.ReworkConfig || (typeof require === "function" ? require("./rework-config.js") : null);
+  var Rules = TankGame.ReworkRules || (typeof require === "function" ? require("./rework-rules.js") : null);
+  if (!Rework || !Rules) { throw new Error("《无尽重装》规则模块未加载"); }
 
   function Game(canvas, input) {
     this.canvas = canvas;
@@ -45,12 +48,26 @@
     this.airSupportTimer = 45;
     this.supportAircraftImage = null;
     this.bossLasers = [];
+    this.bounceBullets = [];
+    this.traps = [];
+    this.energyCans = [];
+    this.trapProjectiles = [];
+    this.contract = null;
+    this.activeEnvironmentId = null;
+    this.challengeEnvironmentId = null;
+    this.environmentOverride = null;
+    this._levelHasBoss = false;
     this.markedTarget = null;
     this.score = 0;
     this.parts = this.loadParts();
     this.partsReward = 0;
     this.partsTotalReward = 0;
     this.partsGrantedTotal = 0;
+    this.challengeStagesCleared = 0;
+    this.endlessStagesCleared = 0;
+    this.braveStagesCleared = 0;
+    this.blastExtracted = false;
+    this.blastExtractionAvailable = false;
     this.shopData = this.loadShopData();
     this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
     this.shopHealingTimer = 10;
@@ -121,6 +138,7 @@
     this.rewardOptions = [];
     this.rewardStage = null;
     this.rewardLevel = 0;
+    this.activeEnvironmentId = null;
   };
 
   Game.prototype.setMode = function (modeId) {
@@ -128,12 +146,19 @@
       this.selectedMode = modeId;
       this.mode = Config.modes[modeId];
       this.challengeLevel = 1;
+      this.challengeEnvironmentId = null;
+      this.activeEnvironmentId = null;
       this.braveLevel = 1;
       this.braveRevives = 0;
       this.braveLevelDamaged = false;
       this.braveReviveParticles = [];
       this.resetEndlessRun();
       this.lastCompletedLevel = 0;
+      this.challengeStagesCleared = 0;
+      this.endlessStagesCleared = 0;
+      this.braveStagesCleared = 0;
+      this.blastExtracted = false;
+      this.blastExtractionAvailable = false;
       this.markedTarget = null;
       this.updateLevelMusic();
     }
@@ -221,7 +246,7 @@
 
   Game.prototype.loadShopData = function () {
     var parsed;
-    var data = { upgrades: { health: 0, attack: 0, speed: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default" };
+    var data = { upgrades: { health: 0, attack: 0, speed: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
     try {
       parsed = JSON.parse(window.localStorage.getItem("xpz-tank-shop")) || {};
       ["upgrades", "boosts", "items"].forEach(function (category) {
@@ -231,7 +256,31 @@
         });
       });
       if (parsed.skins) { Object.keys(parsed.skins).forEach(function (id) { if (parsed.skins[id] === true) { data.skins[id] = true; } }); }
-      if (parsed.equippedSkin && data.skins[parsed.equippedSkin]) { data.equippedSkin = parsed.equippedSkin; }
+      var legacySkin = parsed.equippedSkin && data.skins[parsed.equippedSkin] ? parsed.equippedSkin : null;
+      var characters = Rework.characters || [];
+      var characterForSkin = function (skinId) {
+        var found = characters.find(function (character) { return character.skins.indexOf(skinId) !== -1; });
+        return found ? found.id : "standard";
+      };
+      if (parsed.equippedCharacter && characters.some(function (character) { return character.id === parsed.equippedCharacter; })) {
+        data.equippedCharacter = parsed.equippedCharacter;
+      } else if (legacySkin) {
+        data.equippedCharacter = characterForSkin(legacySkin);
+      }
+      if (parsed.equippedSkins && typeof parsed.equippedSkins === "object") {
+        characters.forEach(function (character) {
+          var skinId = parsed.equippedSkins[character.id];
+          if (skinId && data.skins[skinId] && character.skins.indexOf(skinId) !== -1) { data.equippedSkins[character.id] = skinId; }
+        });
+      }
+      if (legacySkin) {
+        var legacyCharacter = characterForSkin(legacySkin);
+        if (!parsed.equippedSkins || !parsed.equippedSkins[legacyCharacter]) { data.equippedSkins[legacyCharacter] = legacySkin; }
+      }
+      characters.forEach(function (character) {
+        if (!data.skins[data.equippedSkins[character.id]]) { data.equippedSkins[character.id] = "default"; }
+      });
+      data.equippedSkin = data.equippedSkins[data.equippedCharacter] || legacySkin || "default";
     } catch (error) { }
     data.upgrades.speed = Math.min(20, data.upgrades.speed);
     data.items.airSupport = Math.min(30, data.items.airSupport || 0);
@@ -248,50 +297,30 @@
   };
 
   Game.prototype.getChallengeLevelConfig = function () {
-    return Config.modes.challenge.levels[this.challengeLevel - 1];
+    return Rules.getChallengeLevelConfig(this.challengeLevel);
   };
 
   Game.prototype.getEndlessLevelConfig = function (levelOverride) {
-    var level = levelOverride || this.endlessLevel;
-    var enemyCount;
-    var baseHealth;
-    var baseDamage;
-    var multiplier = 1;
-    if (level <= 2) {
-      enemyCount = 3;
-      baseHealth = 45 + (level - 1) * 5;
-      baseDamage = 12 + (level - 1) * 2;
-    } else if (level <= 4) {
-      enemyCount = 4;
-      baseHealth = 45 + (level - 1) * 5;
-      baseDamage = 12 + (level - 1) * 2;
-    } else if (level <= 10) {
-      enemyCount = 5;
-      baseHealth = level <= 9 ? 45 + (level - 1) * 5 : Config.modes.endless.enemyHealth + (level - 1) * (5 + Math.floor(level / 3));
-      baseDamage = level <= 9 ? 12 + (level - 1) * 2 : Config.modes.endless.enemyDamage + (level - 1) * (3 + Math.floor(level / 5));
-    } else {
-      enemyCount = level >= 20 ? 8 : (level >= 15 ? 7 : 6);
-      baseHealth = Config.modes.endless.enemyHealth + (level - 1) * (5 + Math.floor(level / 3));
-      baseDamage = Config.modes.endless.enemyDamage + (level - 1) * (3 + Math.floor(level / 5));
+    return Rules.getEndlessLevelConfig(levelOverride || this.endlessLevel);
+  };
+
+  Game.prototype.selectLevelEnvironment = function () {
+    if (this.environmentOverride) { return this.environmentOverride; }
+    if (this.selectedMode === "endless" || this.selectedMode === "blast") {
+      return Rules.getEndlessEnvironmentId(this.endlessLevel);
     }
-    for (var k = 1; k <= Math.floor(level / 10); k += 1) {
-      multiplier *= 1 + (10 * k) / 100;
+    if (this.selectedMode === "challenge") {
+      if (!this.challengeEnvironmentId) {
+        var environments = Rework.environments;
+        this.challengeEnvironmentId = environments[Math.floor(Math.random() * environments.length)].id;
+      }
+      return this.challengeEnvironmentId;
     }
-    var early = level <= 2 ? { speed: 0.85, reaction: 1.45, fire: 1.45, aim: 1.6, strafe: 0.2 } :
-      (level <= 5 ? { speed: 0.9, reaction: 1.3, fire: 1.3, aim: 1.35, strafe: 0.35 } :
-        (level <= 8 ? { speed: 0.95, reaction: 1.15, fire: 1.15, aim: 1.15, strafe: 0.5 } :
-          { speed: 1, reaction: 1, fire: 1, aim: 1, strafe: Config.modes.endless.strafeChance }));
-    return {
-      level: level,
-      enemyCount: enemyCount,
-      enemyHealth: Math.floor(baseHealth * multiplier),
-      enemyDamage: Math.floor(baseDamage * multiplier),
-      speedScale: early.speed,
-      reactionScale: early.reaction,
-      fireScale: early.fire,
-      aimScale: early.aim,
-      strafeChance: early.strafe
-    };
+    return null;
+  };
+
+  Game.prototype.getActiveEnvironment = function () {
+    return this.activeEnvironmentId ? Rules.getEnvironment(this.activeEnvironmentId) : null;
   };
 
   Game.prototype.isEnemyInCameraView = function (enemy) {
@@ -331,20 +360,22 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     if (this.selectedMode === "challenge") { return this.getChallengeLevelConfig(); }
     if (this.selectedMode === "endless") { return this.getEndlessLevelConfig(); }
     if (this.selectedMode === "brave") {
-      return Object.assign({}, this.getEndlessLevelConfig(this.braveLevel * 10), { enemyCount: 1 });
+      return Object.assign({}, this.getEndlessLevelConfig(this.braveLevel * Rework.endless.levelsPerEnvironment));
     }
+    if (this.selectedMode === "blast") { return this.getEndlessLevelConfig(); }
+    if (this.selectedMode === "normal") { return Rules.getNormalConfig(); }
     return null;
   };
 
   Game.prototype.getMapLevel = function () {
-    if (this.selectedMode === "endless") { return this.endlessLevel; }
+    if (this.selectedMode === "endless" || this.selectedMode === "blast") { return this.endlessLevel; }
     if (this.selectedMode === "brave") { return this.braveLevel * 10; }
     if (this.selectedMode === "challenge") { return this.challengeLevel; }
     return 1;
   };
 
   Game.prototype.getMapSeed = function () {
-    var modeSalt = this.selectedMode === "endless" ? 0x51ED270B :
+    var modeSalt = (this.selectedMode === "endless" || this.selectedMode === "blast") ? 0x51ED270B :
       (this.selectedMode === "brave" ? 0xB24A6E19 : (this.selectedMode === "challenge" ? 0x31A53F85 : 0x17C8A6D3));
     return (this.mapRunSeed ^ modeSalt ^ Math.imul(this.getMapLevel(), 0x45D9F3B)) >>> 0;
   };
@@ -406,7 +437,7 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     var survivalIds = ["maxHealth", "repair"];
     var hasSurvival = options.some(function (reward) { return survivalIds.indexOf(reward.id) !== -1; });
     var replacement;
-    if (this.selectedMode !== "endless" || this.rewardLevel !== 1 || hasSurvival) { return options; }
+    if ((this.selectedMode !== "endless" && this.selectedMode !== "blast") || this.rewardLevel !== 1 || hasSurvival) { return options; }
     replacement = Config.endlessRewards.base.find(function (reward) { return reward.id === "maxHealth"; });
     if (replacement && options.length) { options[options.length - 1] = replacement; }
     return options;
@@ -433,7 +464,7 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
 
   Game.prototype.chooseEndlessReward = function (index) {
     var reward = this.rewardOptions[index];
-    if (this.selectedMode !== "endless" || this.state !== Config.states.REWARD || !reward) { return; }
+    if ((this.selectedMode !== "endless" && this.selectedMode !== "blast") || this.state !== Config.states.REWARD || !reward) { return; }
     this.applyEndlessReward(reward);
     if (this.rewardStage === "primary" && this.rewardLevel % 2 === 0) {
       this.rewardStage = "permanent";
@@ -448,14 +479,14 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     if (!levelConfig) { return mode; }
     return {
       id: mode.id,
-      enemySpeed: mode.enemySpeed * levelConfig.speedScale,
-      enemyTurnSpeed: mode.enemyTurnSpeed * (0.9 + levelConfig.speedScale * 0.1),
+      enemySpeed: Rules.round(mode.enemySpeed * levelConfig.speedScale, 4),
+      enemyTurnSpeed: Rules.round(mode.enemyTurnSpeed * (0.9 + levelConfig.speedScale * 0.1), 6),
       detectionRange: mode.detectionRange,
       attackRange: mode.attackRange,
-      reactionTime: mode.reactionTime * levelConfig.reactionScale,
-      pathInterval: mode.pathInterval * levelConfig.reactionScale,
-      fireCooldown: mode.fireCooldown * levelConfig.fireScale,
-      aimError: mode.aimError * levelConfig.aimScale,
+      reactionTime: Rules.round(mode.reactionTime * levelConfig.reactionScale, 6),
+      pathInterval: Rules.round(mode.pathInterval * levelConfig.reactionScale, 6),
+      fireCooldown: Rules.round(mode.fireCooldown * levelConfig.fireScale, 6),
+      aimError: Rules.round(mode.aimError * levelConfig.aimScale, 6),
       strafeChance: levelConfig.strafeChance,
       preferredRange: levelConfig.preferredRange || (310 + levelConfig.level * 35)
     };
@@ -517,13 +548,11 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.cinematic = null;
     this.cinematicBackdrop = null;
     this.cinematicBackdropMap = null;
+    this.activeEnvironmentId = this.selectLevelEnvironment();
     var levelConfig = this.getActiveLevelConfig();
     var enemyMode = this.getEnemyMode(levelConfig);
-    var enemyCount;
-    var eliteIndex = -1;
-    var bossIndex = -1;
     this.worldMap = TankGame.Map.create({ seed: this.getMapSeed(), level: this.getMapLevel(), mode: this.selectedMode === "online" ? "normal" : this.selectedMode });
-    // BOSS 图（勇者全部关卡 / 无尽每 10 关）在进关时就把开场动画的远景背景板烘好。
+    // BOSS 图（勇者全部关卡 / 无尽每 6 关 / 挑战第 3 关）在进关时就把开场动画的远景背景板烘好。
     // 放到 resetWorld 里做，卡顿发生在进关前，而不是动画拉到全图的那一下。
     if (!this.cinematicBackdropDisabled && this.worldMap.isBossMap &&
         TankGame.Battlefield && TankGame.Battlefield.buildMapBackdrop) {
@@ -556,20 +585,20 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.player.bodyAngle = -Math.PI / 2;
     this.player.turretAngle = -Math.PI / 2;
     this.player.invulnerable = 0;
-    this.player.maxHealth = ["endless", "brave"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.maxHealth + this.shopData.upgrades.health * 25 : 100;
+    this.player.maxHealth = ["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.maxHealth + this.shopData.upgrades.health * 25 : 100;
     this.player.health = this.player.maxHealth;
     if (this.selectedMode === "online") {
       this.player.visualScale = 1.25;
       this.player.radius = 23 * 1.25;
       this.player.survivalTime = 0;
     }
-    this.player.bulletDamage = this.selectedMode === "online" ? 4 : (["endless", "brave"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.attack + this.shopData.upgrades.attack : Config.bulletDamage);
+    this.player.bulletDamage = this.selectedMode === "online" ? 4 : (["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.attack + this.shopData.upgrades.attack : Config.bulletDamage);
     if (this.selectedMode === "online") { this.player.maxHealth = 100; this.player.health = 100; }
-    this.player.fireRateMultiplier = this.selectedMode === "endless" ? this.endlessBaseStats.fireRate : 1;
-    var speedLevel = this.selectedMode === "endless" ? Math.min(5, this.endlessPermanent.speed || 0) : 0;
+    this.player.fireRateMultiplier = (this.selectedMode === "endless" || this.selectedMode === "blast") ? this.endlessBaseStats.fireRate : 1;
+    var speedLevel = (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(5, this.endlessPermanent.speed || 0) : 0;
     this.player.moveSpeedMultiplier = speedLevel ? Math.round((1.4 + (speedLevel - 1) * 0.05) * 100) / 100 : 1;
-    if (["endless", "brave"].indexOf(this.selectedMode) !== -1) { this.player.moveSpeedMultiplier += this.shopData.upgrades.speed / 100 + (this.runShop.frenzy ? 0.05 : 0); }
-    if (this.selectedMode === "endless" && this.runShop.mudTruck) {
+    if (["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1) { this.player.moveSpeedMultiplier += this.shopData.upgrades.speed / 100 + (this.runShop.frenzy ? 0.05 : 0); }
+    if ((this.selectedMode === "endless" || this.selectedMode === "blast") && this.runShop.mudTruck) {
       this.player.moveSpeedMultiplier *= 1.1;
       this.player.visualScale = 1.1;
       this.player.radius = 23 * 1.1;
@@ -579,25 +608,33 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     if (this.runShop.frenzy) {
       this.player.bulletDamage = Math.round(this.player.bulletDamage * (1 + 0.15 * this.runShop.frenzy));
     }
+    this.player.character = this.shopData.equippedCharacter || "standard";
     this.player.skin = this.shopData.equippedSkin;
+    var skinBonus = (Rework.skinBonuses && Rework.skinBonuses[this.player.skin]) || { healthPct: 0, damagePct: 0, speedPct: 0 };
+    if (skinBonus.healthPct) {
+      this.player.maxHealth = Math.max(1, Math.round(this.player.maxHealth * (1 + skinBonus.healthPct)));
+      this.player.health = this.player.maxHealth;
+    }
+    if (skinBonus.damagePct) { this.player.bulletDamage = Math.round(this.player.bulletDamage * (1 + skinBonus.damagePct) * 100) / 100; }
+    if (skinBonus.speedPct) { this.player.moveSpeedMultiplier *= 1 + skinBonus.speedPct; }
     this.player.blueShieldActive = Boolean(this.runShop.blueShield);
-    this.player.trackingTime = this.selectedMode === "endless" ? Math.min(5, this.endlessPermanent.tracking ? 2 + (this.endlessPermanent.tracking - 1) * 0.5 : 0) : 0;
-    this.player.levelRepair = this.selectedMode === "endless" && this.endlessTemp.repair;
-    this.player.levelShield = this.selectedMode === "endless" && this.endlessTemp.shield;
-    this.player.levelRapid = this.selectedMode === "endless" && this.endlessTemp.rapid;
-    this.player.levelPerspective = this.selectedMode === "endless" && this.endlessTemp.perspective;
+    this.player.trackingTime = (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(5, this.endlessPermanent.tracking ? 2 + (this.endlessPermanent.tracking - 1) * 0.5 : 0) : 0;
+    this.player.levelRepair = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.repair;
+    this.player.levelShield = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.shield;
+    this.player.levelRapid = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.rapid;
+    this.player.levelPerspective = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.perspective;
     this.player.shieldTimer = 0;
     this.player.shieldCharges = this.player.levelShield ? 3 : 0;
     this.player.rapidTimer = 0;
     this.player.perspectiveTimer = 0;
     this.player.reviveShieldTimer = 0;
-    this.player.frontShieldCharges = this.selectedMode === "endless" && this.endlessPermanent.braveShield ? this.endlessPermanent.braveShield : 0;
-    this.player.voidWalker = this.selectedMode === "endless" && this.endlessPermanent.voidWalker > 0;
+    this.player.frontShieldCharges = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.braveShield ? this.endlessPermanent.braveShield : 0;
+    this.player.voidWalker = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.voidWalker > 0;
     this.player.wallTimeLimit = this.player.voidWalker ? 5 + (this.endlessPermanent.voidWalker - 1) * 0.1 : 0;
     this.player.wallTime = 0;
     this.player.wallLocked = false;
     this.lives = this.mode.lives;
-    if (this.selectedMode === "endless") { this.lives = 1; }
+    if (this.selectedMode === "endless" || this.selectedMode === "blast") { this.lives = 1; }
     this.respawnTimer = 0;
     this.playerDeathHandled = false;
     this.levelElapsed = 0;
@@ -626,37 +663,100 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       this.maxCombo = 0;
     }
     this.markedTarget = null;
-    enemyCount = this.selectedMode === "online" ? 0 : (levelConfig ? levelConfig.enemyCount : (this.mode.enemyCount || this.worldMap.enemySpawns.slice(0, 3).length));
-    if (this.selectedMode === "brave") {
-      bossIndex = 0;
-    } else if (this.selectedMode === "endless" && this.endlessLevel % 10 === 0) {
-      bossIndex = Math.floor(Math.random() * enemyCount);
-    } else if (this.selectedMode === "endless" && this.endlessLevel % 10 === 5) {
-      eliteIndex = Math.floor(Math.random() * enemyCount);
+    // 新配额：普通坦克永远按普通名额生成；精英 / 环境精英 / BOSS 都是额外单位。
+    // 固定炮台旧的 15% 随机生成已移除（新生成机制待定），需要时由明确生成入口调用 makeFixedTurret。
+    var normalCount = 0;
+    var normalEliteCount = 0;
+    var environmentEliteCount = 0;
+    var bossCount = 0;
+    if (this.selectedMode === "normal") {
+      normalCount = levelConfig.enemyCount;
+      normalEliteCount = levelConfig.normalEliteCount;
+    } else if (this.selectedMode === "challenge") {
+      normalCount = levelConfig.enemyCount;
+      normalEliteCount = levelConfig.normalEliteCount;
+      environmentEliteCount = levelConfig.environmentEliteCount;
+      bossCount = levelConfig.bossCount;
+    } else if (this.selectedMode === "endless" || this.selectedMode === "blast") {
+      normalCount = levelConfig.enemyCount;
+      normalEliteCount = levelConfig.normalEliteCount;
+      environmentEliteCount = levelConfig.environmentEliteCount;
+      bossCount = levelConfig.bossCount;
+    } else if (this.selectedMode === "brave") {
+      bossCount = 1;
     }
-    this.enemies = this.worldMap.enemySpawns.slice(0, enemyCount).map(function (spawn, index) {
-      var activeSpawn = index === bossIndex ? self.worldMap.bossSpawn : spawn;
-      var isFixedTurret = index !== bossIndex && index !== eliteIndex && Math.random() < Config.fixedTurret.spawnChance;
-      var enemy = index === bossIndex ? new TankGame.Entities.BossEnemy(activeSpawn.x, activeSpawn.y, self.getBossSkillPool()) :
-        (isFixedTurret ? TankGame.Entities.createTurret(activeSpawn.x, activeSpawn.y, "enemy") : TankGame.Entities.createTank(activeSpawn.x, activeSpawn.y, "enemy"));
-      enemy.health = levelConfig ? levelConfig.enemyHealth : self.mode.enemyHealth;
+    var spawnSpecs = [];
+    var spawnPoints = this.worldMap.enemySpawns.slice();
+    var nextSpawnPoint = function (spawnIndex) {
+      if (spawnPoints.length) { return spawnPoints.shift(); }
+      var base = self.worldMap.enemySpawns[spawnIndex % self.worldMap.enemySpawns.length] || self.worldMap.bossSpawn;
+      return { x: base.x + ((spawnIndex % 3) - 1) * 70, y: base.y + (Math.floor(spawnIndex / 3) % 3) * 70 };
+    };
+    var spawnIndex = 0;
+    for (var normalIndex = 0; normalIndex < normalCount; normalIndex += 1) {
+      spawnSpecs.push({ spawn: nextSpawnPoint(spawnIndex), role: "normal", index: spawnIndex });
+      spawnIndex += 1;
+    }
+    for (var normalEliteIndex = 0; normalEliteIndex < normalEliteCount; normalEliteIndex += 1) {
+      spawnSpecs.push({ spawn: nextSpawnPoint(spawnIndex), role: "normalElite", index: spawnIndex });
+      spawnIndex += 1;
+    }
+    for (var environmentEliteIndex = 0; environmentEliteIndex < environmentEliteCount; environmentEliteIndex += 1) {
+      spawnSpecs.push({ spawn: nextSpawnPoint(spawnIndex), role: "environmentElite", index: spawnIndex });
+      spawnIndex += 1;
+    }
+    for (var bossUnitIndex = 0; bossUnitIndex < bossCount; bossUnitIndex += 1) {
+      spawnSpecs.push({ spawn: this.worldMap.bossSpawn || nextSpawnPoint(spawnIndex), role: "boss", index: spawnIndex });
+      spawnIndex += 1;
+    }
+    this.enemies = spawnSpecs.map(function (spec) {
+      var index = spec.index;
+      var isBoss = spec.role === "boss";
+      var enemy = isBoss ? new TankGame.Entities.BossEnemy(spec.spawn.x, spec.spawn.y, self.getBossSkillPool()) :
+        TankGame.Entities.createTank(spec.spawn.x, spec.spawn.y, "enemy");
+      enemy.spawnRole = spec.role;
+      enemy.health = levelConfig && levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : self.mode.enemyHealth;
       enemy.maxHealth = enemy.health;
-      enemy.bulletDamage = levelConfig && levelConfig.enemyDamage ? levelConfig.enemyDamage : (self.mode.enemyDamage || Config.bulletDamage);
-      if (self.selectedMode === "online") { enemy.health = 50; enemy.maxHealth = 50; enemy.bulletDamage = 25; }
+      enemy.bulletDamage = levelConfig && levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (self.mode.enemyDamage || Config.bulletDamage);
+      enemy.baseHealth = enemy.health;
+      enemy.baseDamage = enemy.bulletDamage;
+      if (self.selectedMode === "online") { enemy.health = 50; enemy.maxHealth = 50; enemy.bulletDamage = 25; enemy.baseHealth = 50; enemy.baseDamage = 25; }
       enemy.jammedTimer = 0;
       enemy.bodyAngle = index === 0 ? Math.PI / 2 : Math.PI;
       enemy.turretAngle = enemy.bodyAngle;
       enemy.fireCooldown = 0.85 + index * 0.35;
       TankGame.AI.initialize(enemy, index, Object.assign({}, enemyMode));
-      if (isFixedTurret) { self.makeFixedTurret(enemy); }
-      if (index === eliteIndex) { self.makeEliteEnemy(enemy); }
-      if (index === bossIndex) { self.makeBossEnemy(enemy); }
+      if (spec.role === "normalElite" || spec.role === "environmentElite") {
+        self.makeEliteEnemy(enemy);
+        enemy.eliteVariant = spec.role === "environmentElite" ? "environment" : "normal";
+        if (spec.role === "environmentElite") {
+          enemy.environmentId = self.activeEnvironmentId;
+          var eliteDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "elite", index);
+          if (eliteDefinition) {
+            enemy.variantId = eliteDefinition.id;
+            enemy.variantLabel = eliteDefinition.label;
+            enemy.variantStatus = eliteDefinition.status;
+          }
+        }
+      }
+      if (isBoss) {
+        self.makeBossEnemy(enemy);
+        enemy.bossVariant = "environment";
+        enemy.environmentId = self.activeEnvironmentId;
+        var bossDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "boss", 0);
+        if (bossDefinition) {
+          enemy.variantId = bossDefinition.id;
+          enemy.variantLabel = bossDefinition.label;
+          enemy.variantStatus = bossDefinition.status;
+        }
+      }
       return enemy;
     });
     this.enemies.forEach(function (enemy) {
       enemy.turretAngle = Math.atan2(self.player.y - enemy.y, self.player.x - enemy.x);
     });
     var hasBoss = this.enemies.some(function (enemy) { return enemy.isBoss; });
+    this._levelHasBoss = hasBoss;
     if (hasBoss) {
       this.bossMeteorTimer = Config.bossMeteor.minimumInterval +
         Math.random() * (Config.bossMeteor.maximumInterval - Config.bossMeteor.minimumInterval);
@@ -684,12 +784,13 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.rearGuardCooldown = 0;
     this.supportAircraft = [];
     this.bossLasers = [];
+    this.bounceBullets = [];
     TankGame.Effects.reset();
     this.updateCamera(0, true);
   };
 
   Game.prototype.updateLevelMusic = function () {
-    var bossMusicActive = this.selectedMode === "brave" || (this.selectedMode === "endless" && this.endlessLevel > 10);
+    var bossMusicActive = Boolean(this._levelHasBoss) || this.selectedMode === "brave";
     var track = bossMusicActive ? Config.bossBackgroundMusic :
       (this.selectedMode === "challenge" ? Config.challengeBackgroundMusic : Config.backgroundMusic);
     if (TankGame.Audio.setMusicTrack) {
@@ -722,18 +823,25 @@ Game.prototype.start = function () {
     this.elapsed = 0;
     this.mapRunSeed = this.onlineRoom && this.onlineRoom.seed ? this.onlineRoom.seed : (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     this.challengeLevel = 1;
+    this.challengeEnvironmentId = null;
+    this.activeEnvironmentId = null;
     this.braveLevel = 1;
     if (this.selectedMode === "brave") {
       this.braveRevives = 0;
       this.braveLevelDamaged = false;
       this.braveReviveParticles = [];
     }
-    if (this.selectedMode === "endless") { this.resetEndlessRun(); }
+    if (this.selectedMode === "endless" || this.selectedMode === "blast") { this.resetEndlessRun(); }
     this.lastCompletedLevel = 0;
     this.resultLevel = 1;
     this.partsReward = 0;
     this.partsTotalReward = 0;
     this.partsGrantedTotal = 0;
+    this.challengeStagesCleared = 0;
+    this.endlessStagesCleared = 0;
+    this.braveStagesCleared = 0;
+    this.blastExtracted = false;
+    this.blastExtractionAvailable = false;
     this.activateRunShop();
     this.input.reset();
     this.resetWorld(false);
@@ -748,8 +856,9 @@ Game.prototype.start = function () {
   };
 
   Game.prototype.startNextEndlessLevel = function () {
-    if (this.selectedMode !== "endless" || this.state !== Config.states.REWARD) { return; }
+    if ((this.selectedMode !== "endless" && this.selectedMode !== "blast") || this.state !== Config.states.REWARD) { return; }
     this.endlessLevel += 1;
+    this.blastExtractionAvailable = false;
     this.endlessTemp = {
       repair: this.endlessNextTemp.repair,
       shield: this.endlessNextTemp.shield,
@@ -766,6 +875,7 @@ Game.prototype.start = function () {
   Game.prototype.startNextChallengeLevel = function () {
     if (this.state !== Config.states.LEVEL_CLEAR || this.challengeLevel >= this.maxChallengeLevel) { return; }
     this.challengeLevel += 1;
+    this.challengeEnvironmentId = null;
     this.input.reset();
     this.resetWorld(true);
     this.updateLevelMusic();
@@ -794,13 +904,15 @@ Game.prototype.start = function () {
   Game.prototype.reset = function () {
     this.elapsed = 0;
     this.challengeLevel = 1;
+    this.challengeEnvironmentId = null;
+    this.activeEnvironmentId = null;
     this.braveLevel = 1;
     if (this.selectedMode === "brave") {
       this.braveRevives = 0;
       this.braveLevelDamaged = false;
       this.braveReviveParticles = [];
     }
-    if (this.selectedMode === "endless") { this.resetEndlessRun(); }
+    if (this.selectedMode === "endless" || this.selectedMode === "blast") { this.resetEndlessRun(); }
     this.endlessLevel = 1;
     this.lastCompletedLevel = 0;
     this.input.reset();
@@ -861,13 +973,15 @@ Game.prototype.start = function () {
     this.updateRearGuards(deltaTime);
     this.updateSupportAircraft(deltaTime);
     if (this.player.alive) {
-      TankGame.Entities.updatePlayer(this.player, this.input, this.worldMap, deltaTime,
-        this.selectedMode === "online" ? (this.enemies || []).concat(this.remotePlayers || []) : this.enemies, function (obstacle) {
-        if (!self.player.paradiseMade || !obstacle || obstacle.kind === undefined) { return; }
-        if (self.onFieldWallBroken) { self.onFieldWallBroken(obstacle); }
-        TankGame.Effects.wallBreak(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2, obstacle.kind, 1);
-        TankGame.Map.removeObstacle(self.worldMap, obstacle);
-      });
+      if (!(this.player.stunTimer > 0)) {
+        TankGame.Entities.updatePlayer(this.player, this.input, this.worldMap, deltaTime,
+          this.selectedMode === "online" ? (this.enemies || []).concat(this.remotePlayers || []) : this.enemies, function (obstacle) {
+          if (!self.player.paradiseMade || !obstacle || obstacle.kind === undefined) { return; }
+          if (self.onFieldWallBroken) { self.onFieldWallBroken(obstacle); }
+          TankGame.Effects.wallBreak(obstacle.x + obstacle.width / 2, obstacle.y + obstacle.height / 2, obstacle.kind, 1);
+          TankGame.Map.removeObstacle(self.worldMap, obstacle);
+        });
+      }
       this.updateVoidWalker(deltaTime);
       if (this.selectedMode === "online") { this.syncOnlineClock(); }
       this.player.invulnerable = Math.max(0, this.player.invulnerable - deltaTime);
@@ -894,7 +1008,7 @@ Game.prototype.start = function () {
     TankGame.Effects.update(deltaTime);
     this.updatePlayerLifeCycle(deltaTime);
     this.updateCamera(deltaTime, false);
-    if (this.enemies.length === 0 && this.state === Config.states.PLAYING && this.selectedMode !== "online") {
+    if (!this.enemies.some(function (enemy) { return enemy.alive && !enemy.isDrone; }) && this.state === Config.states.PLAYING && this.selectedMode !== "online") {
       this.completeLevel();
     }
   };
@@ -939,7 +1053,7 @@ Game.prototype.start = function () {
       if (this.lives <= 0) {
         this.comboCount = 0;
         this.comboTimer = 0;
-        this.resultLevel = this.selectedMode === "endless" ? this.endlessLevel :
+        this.resultLevel = (this.selectedMode === "endless" || this.selectedMode === "blast") ? this.endlessLevel :
       (this.selectedMode === "brave" ? this.braveLevel : this.challengeLevel);
         this.settleFinalParts();
         this.setState(Config.states.DEFEAT);
@@ -956,16 +1070,35 @@ Game.prototype.start = function () {
     }
   };
 
-  Game.prototype.registerPlayerDamage = function () {
+  Game.prototype.registerPlayerDamage = function (gainEnergy) {
     if (this.selectedMode === "brave") { this.braveLevelDamaged = true; }
+    if (gainEnergy !== false && Rework.energy.hitSources && this.addEnergy) {
+      this.addEnergy(Rework.energy.hitGain);
+    }
   };
 
-  Game.prototype.damageEnemy = function (enemy, damage, effectX, effectY) {
+  Game.prototype.damageEnemy = function (enemy, damage, effectX, effectY, options) {
     if (!enemy || !enemy.alive) { return false; }
-    enemy.health = Math.max(0, enemy.health - damage);
+    options = options || {};
+    var amount = Math.max(0, Number(damage) || 0);
+    if (enemy.extraShieldCharges > 0 && !options.bypassShield) {
+      enemy.extraShieldCharges -= 1;
+      TankGame.Effects.burst(effectX || enemy.x, effectY || enemy.y, "#72cfff", 16, 165);
+      return true;
+    }
+    if (enemy.isBoss && enemy.bossShieldCharges > 0 && !options.bypassShield) {
+      enemy.bossShieldCharges -= 1;
+      TankGame.Effects.burst(effectX || enemy.x, effectY || enemy.y, "#ffd700", 18, 175);
+      this.shake = Math.max(this.shake, 5);
+      return true;
+    }
+    enemy.health = Math.max(0, enemy.health - amount);
     enemy.hitFlash = 0.12;
     TankGame.Effects.burst(effectX || enemy.x, effectY || enemy.y, "#ff8e71", 10, 130);
-    if (enemy.health > 0) { return true; }
+    if (enemy.health > 0) {
+      if (enemy.isBoss && this.updateBossPhase) { this.updateBossPhase(enemy); }
+      return true;
+    }
     enemy.alive = false;
     enemy.wreck = true;
     enemy.wreckLife = 3;
@@ -974,7 +1107,7 @@ Game.prototype.start = function () {
     TankGame.Effects.burst(enemy.x, enemy.y, "#ffb15c", 30, 230);
     TankGame.Audio.play("explode");
     enemy.burnSound = TankGame.Audio.playBurning();
-    this.registerEnemyKill();
+    this.registerEnemyKill(enemy);
     return true;
   };
 
@@ -1051,7 +1184,7 @@ Game.prototype.start = function () {
   Game.prototype.updateCombat = function (deltaTime) {
     var self = this;
 
-    if (this.player.alive && !this.player.ghost && (this.input.pointer.down || this.input.isDown("Space")) && this.player.fireCooldown <= 0) {
+    if (this.player.alive && !this.player.ghost && !(this.player.stunTimer > 0) && (this.input.pointer.down || this.input.isDown("Space")) && this.player.fireCooldown <= 0) {
       this.fire(this.player);
       this.player.fireCooldown = Config.playerFireCooldown * (this.player.fireRateMultiplier || 1) * (this.player.levelRapid || this.player.rapidTimer > 0 ? 0.48 : 1);
       if (this.selectedMode === "online") { this.player.fireReadyAt = this.getOnlineNow() + this.player.fireCooldown * 1000; }
@@ -1093,6 +1226,14 @@ Game.prototype.start = function () {
   };
 
 Game.prototype.fire = function (tank) {
+    if (tank.isBoss || tank.isBossClone) {
+      this.fireBossMainGun(tank);
+      return;
+    }
+    if (tank.team === "enemy" && tank.isElite && tank.eliteWeapon && !(tank.eliteSwitchDelay > 0)) {
+      this.fireEliteWeapon(tank);
+      return;
+    }
     if (tank.team === "enemy" && tank.isTurret && tank.turretWeapon === "mortar") {
       this.queueTurretMortar(tank);
       return;
@@ -1100,11 +1241,11 @@ Game.prototype.fire = function (tank) {
     var muzzleDistance = TankGame.Entities.getMuzzleDistance(tank);
     var x = tank.x + Math.cos(tank.turretAngle) * muzzleDistance;
     var y = tank.y + Math.sin(tank.turretAngle) * muzzleDistance;
-    var isPlayerSpecialMode = tank.team === "player" && ["endless", "brave"].indexOf(this.selectedMode) !== -1;
-    var splitLevel = tank.team === "player" && this.selectedMode === "endless" ? Math.min(4, this.endlessPermanent.splitBullet || 0) : 0;
+    var isPlayerSpecialMode = tank.team === "player" && ["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1;
+    var splitLevel = tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(4, this.endlessPermanent.splitBullet || 0) : 0;
     var bulletCount = 1 + splitLevel;
     var spread = Math.min(Math.PI / 12, splitLevel * 5 * Math.PI / 180);
-    var trackingActive = tank.team === "player" && this.selectedMode === "endless" &&
+    var trackingActive = tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") &&
       this.endlessPermanent.tracking && this.markedTarget && this.markedTarget.alive;
     var mortarTarget = trackingActive ? this.markedTarget : null;
     var mortarTargetX = mortarTarget ? mortarTarget.x : this.input.pointer.x;
@@ -1122,6 +1263,9 @@ Game.prototype.fire = function (tank) {
       bullet.damage = (tank.bulletDamage || Config.bulletDamage) * (splitLevel ? 0.7 : 1);
       bullet.futureTech = tank.team === "player" && tank.skin === "futureTech";
       bullet.lavaCore = tank.team === "player" && tank.skin === "lavaCore";
+      if (tank.team === "enemy" && tank.isTurret) {
+        bullet.speed = Config.bulletSpeed * Rework.fixedTurret.projectileSpeedMultiplier;
+      }
       if (tank.team === "player" && this.runShop.redBullet) { bullet.redBullet = true; bullet.damage *= 2; }
       if (playerShotVariant === "bomb") {
         bullet.bossBomb = true;
@@ -1152,15 +1296,6 @@ Game.prototype.fire = function (tank) {
       }
       bullet.trackingRemaining = trackingActive ? (tank.trackingTime || 0) : 0;
       if (tank.isBoss || tank.isBossClone || tank.isElite) { bullet.sourceEnemy = tank; }
-      if ((tank.isBoss || tank.isBossClone || tank.isElite) && (tank.active_skill === "bomb" || tank.active_skill === "mortar") && tank.skill_states[tank.active_skill].phase === "effect") {
-        bullet.bossBomb = true;
-        bullet.mortar = tank.active_skill === "mortar";
-        bullet.damage = Math.max(1, Math.round((tank.bulletDamage || Config.bulletDamage) * 1.25));
-        bullet.radius = 9;
-        bullet.speed = Config.bulletSpeed * 0.58;
-        bullet.angle = tank.active_skill === "mortar" && this.player.alive ? Math.atan2(this.player.y - tank.y, this.player.x - tank.x) : bullet.angle;
-        bullet.lifetime = this.getBossSkillConfig(tank.active_skill).range / bullet.speed;
-      }
       if (tank.team === "enemy" && tank.isTurret && tank.turretWeapon !== "bullet") {
         bullet.bossBomb = true;
         bullet.sourceEnemy = tank;
@@ -1168,8 +1303,8 @@ Game.prototype.fire = function (tank) {
         bullet.mortar = tank.turretWeapon === "mortar";
         bullet.damage = Math.max(1, Math.round((tank.bulletDamage || Config.bulletDamage) * 1.25));
         bullet.radius = 9;
-        bullet.speed = Config.bulletSpeed * Config.fixedTurret.projectileSpeedMultiplier;
-        bullet.explosionRadius = tank.turretWeapon === "mortar" ? Config.fixedTurret.mortarRadius : Config.fixedTurret.bombRadius;
+        bullet.speed = Config.bulletSpeed * Rework.fixedTurret.projectileSpeedMultiplier;
+        bullet.explosionRadius = tank.turretWeapon === "mortar" ? Rework.fixedTurret.mortarRadius : Rework.fixedTurret.bombRadius;
         bullet.angle = tank.turretWeapon === "mortar" && this.player.alive ? Math.atan2(this.player.y - tank.y, this.player.x - tank.x) : bullet.angle;
         bullet.lifetime = this.getEnemyAttackRange(tank, tank.mode || this.mode) / bullet.speed;
       }
@@ -1179,11 +1314,11 @@ Game.prototype.fire = function (tank) {
       }
       self.bullets.push(bullet);
     }
-    if (tank.team === "player" && this.selectedMode === "endless" && this.endlessPermanent.rearShot && this.rearGuardCooldown <= 0) {
+    if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.rearShot && this.rearGuardCooldown <= 0) {
       this.spawnRearGuard(tank, muzzleDistance);
       this.rearGuardCooldown = 2;
     }
-    if (tank.team === "player" && this.selectedMode === "endless" && (this.endlessPermanent.frontStep || this.runShop.mudTruck)) {
+    if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && (this.endlessPermanent.frontStep || this.runShop.mudTruck)) {
       var startX = tank.x;
       var startY = tank.y;
       var teleportPath = this.movePlayerSafely(tank, tank.turretAngle, 48, startX, startY);
@@ -1203,7 +1338,7 @@ Game.prototype.fire = function (tank) {
   };
 
   Game.prototype.queueTurretMortar = function (tank) {
-    var config = Config.fixedTurret;
+    var config = Rework.fixedTurret;
     if (!this.player.alive) { return; }
     this.mortarWarnings.push({
       x: this.player.x,
@@ -1214,6 +1349,8 @@ Game.prototype.fire = function (tank) {
       sourceEnemy: tank,
       damage: Math.max(1, Math.round((tank.bulletDamage || Config.bulletDamage) * 1.25)),
       explosionRadius: config.mortarRadius,
+      flightSpeed: Config.bulletSpeed * config.projectileSpeedMultiplier,
+      launched: false,
       alive: true
     });
     TankGame.Audio.play("enemyShoot");
@@ -1222,15 +1359,20 @@ Game.prototype.fire = function (tank) {
   Game.prototype.updateMortarWarnings = function (deltaTime) {
     var self = this;
     this.mortarWarnings.forEach(function (warning) {
-      if (!warning.sourceEnemy || !warning.sourceEnemy.alive) {
+      if (!warning.launched && (!warning.sourceEnemy || !warning.sourceEnemy.alive)) {
         warning.alive = false;
         return;
       }
       warning.timer -= deltaTime;
       if (warning.timer > 0) { return; }
+      if (!warning.launched) {
+        warning.launched = true;
+        self.launchTurretMortar(warning);
+        // 预警圈从开火一直保留到落地：预备段结束后继续用剩余飞行时间倒计时。
+        warning.timer = warning.flightDuration;
+        return;
+      }
       warning.alive = false;
-      if (!warning.sourceEnemy || !warning.sourceEnemy.alive) { return; }
-      self.launchTurretMortar(warning);
     });
     this.mortarWarnings = this.mortarWarnings.filter(function (warning) { return warning.alive; });
   };
@@ -1252,7 +1394,9 @@ Game.prototype.fire = function (tank) {
     bullet.startY = bullet.y;
     bullet.targetX = warning.x;
     bullet.targetY = warning.y;
-    bullet.flightDuration = Config.fixedTurret.mortarFlightDuration;
+    var flightSpeed = warning.flightSpeed || Config.bulletSpeed * Rework.fixedTurret.projectileSpeedMultiplier;
+    bullet.flightDuration = Math.max(0.01, Math.hypot(warning.x - bullet.x, warning.y - bullet.y) / flightSpeed);
+    warning.flightDuration = bullet.flightDuration;
     bullet.flightTimer = bullet.flightDuration;
     bullet.damage = warning.damage;
     bullet.explosionRadius = warning.explosionRadius;
@@ -1264,26 +1408,23 @@ Game.prototype.fire = function (tank) {
 
   Game.prototype.getEnemyAttackRange = function (enemy, mode) {
     mode = mode || this.mode;
-    if ((enemy.isBoss || enemy.isBossClone || enemy.isElite) && (enemy.active_skill === "bomb" || enemy.active_skill === "mortar") && enemy.skill_states[enemy.active_skill].phase === "effect") {
-      return this.getBossSkillConfig(enemy.active_skill).range;
-    }
-    if (enemy.isTurret) { return mode.attackRange * Config.fixedTurret.attackRangeMultiplier; }
+    if (enemy.isTurret) { return mode.attackRange * Rework.fixedTurret.attackRangeMultiplier; }
     return mode.attackRange;
   };
 
   Game.prototype.makeFixedTurret = function (enemy) {
     enemy.isTurret = true;
     enemy.canMove = false;
-    enemy.attackRangeMultiplier = Config.fixedTurret.attackRangeMultiplier;
-    enemy.health = Math.round(enemy.health * Config.fixedTurret.healthMultiplier);
+    enemy.attackRangeMultiplier = Rework.fixedTurret.attackRangeMultiplier;
+    enemy.health = Rework.fixedTurret.health;
     enemy.maxHealth = enemy.health;
+    enemy.healthGrowth = Rework.fixedTurret.healthGrowth;
+    enemy.projectileSpeed = Config.bulletSpeed * Rework.fixedTurret.projectileSpeedMultiplier;
   };
 
   Game.prototype.getEnemyFireCooldown = function (enemy, mode) {
-    if (enemy.isTurret) { return mode.fireCooldown * Config.fixedTurret.fireCooldownMultiplier; }
-    if ((enemy.isBoss || enemy.isBossClone) && enemy.active_skill === "gatling" && enemy.skill_states.gatling.phase === "effect") {
-      return mode.fireCooldown * Config.bossTank.gatling.fireScale;
-    }
+    if (enemy.isTurret) { return mode.fireCooldown * Rework.fixedTurret.fireCooldownMultiplier; }
+    if (enemy.isBoss || enemy.isBossClone) { return mode.fireCooldown * Rework.bossTank.mainGun.cooldownMultiplier; }
     return mode.fireCooldown;
   };
 
@@ -1303,43 +1444,95 @@ Game.prototype.isChargePathClear = function (enemy, angle, distance) {
   };
 
 Game.prototype.makeEliteEnemy = function (enemy) {
-    var elite = Config.eliteTank;
+    var elite = Rework.eliteTank;
+    if (enemy.baseHealth === undefined) { enemy.baseHealth = enemy.health; }
+    if (enemy.baseDamage === undefined) { enemy.baseDamage = enemy.bulletDamage; }
     enemy.isElite = true;
     enemy.visualScale = elite.scale;
-    enemy.radius *= elite.scale;
-    enemy.health = Math.round(enemy.health * elite.healthMultiplier);
+    enemy.radius = elite.collisionRadius;
+    enemy.health = Rules.getEliteStats(enemy.baseHealth, enemy.baseDamage).health;
     enemy.maxHealth = enemy.health;
-    enemy.bulletDamage = Math.round(enemy.bulletDamage * elite.damageMultiplier);
+    enemy.bulletDamage = enemy.baseDamage * elite.damageMultiplier;
     enemy.eliteState = "idle";
     enemy.burstTimer = elite.burstInterval;
-    enemy.chargeCooldown = elite.chargeCooldown;
-    enemy.chargePrepareTimer = 0;
-    enemy.chargeAngle = enemy.bodyAngle;
-    enemy.chargeRemaining = 0;
-    enemy.chargeHitPlayer = false;
-    enemy.eliteSkill = null;
-    enemy.eliteSkillDecisionTimer = 0;
-    enemy.eliteSkillState = null;
-    if (this.getMapLevel() > 30 && Math.random() < 0.5) {
-      enemy.eliteSkill = Math.random() < 0.5 ? "bomb" : "mortar";
-      enemy.boss_skills = [enemy.eliteSkill];
-      enemy.skill_states = {};
-      enemy.skill_states[enemy.eliteSkill] = { state: "ready", timer: 0, phase: "ready" };
-      enemy.active_skill = null;
-      enemy.skillDecisionTimer = 2.5;
-    }
+    enemy.bounceTimer = elite.bounceBurst.interval;
+    enemy.eliteSwitchTriggered = false;
+    enemy.eliteSwitchDelay = 0;
+    enemy.eliteWeapon = null;
+    enemy.specialMovementLocked = false;
+    enemy.eliteChargeDisabled = true;
   };
 
   Game.prototype.updateEliteEnemies = function (deltaTime) {
     var self = this;
-    if (this.selectedMode !== "endless") { return; }
+    if (this.selectedMode === "online") { return; }
     this.enemies.forEach(function (enemy) {
       if (!enemy.isElite || !enemy.alive) { return; }
-      self.updateEliteSkill(enemy, deltaTime);
+      if (enemy.winterFrozen || enemy.stunTimer > 0) {
+        enemy.specialMovementLocked = true;
+        return;
+      }
+      var elite = Rework.eliteTank;
+      if (!enemy.eliteSwitchTriggered && enemy.health > 0 && enemy.health / enemy.maxHealth < elite.switchThreshold) {
+        enemy.eliteSwitchTriggered = true;
+        enemy.eliteSwitchDelay = elite.switchDelay;
+        enemy.eliteWeapon = null;
+        TankGame.Effects.burst(enemy.x, enemy.y, "#e3b957", 22, 170);
+      }
+      if (enemy.eliteSwitchDelay > 0) {
+        enemy.specialMovementLocked = true;
+        enemy.eliteSwitchDelay = Math.max(0, enemy.eliteSwitchDelay - deltaTime);
+        if (enemy.eliteSwitchDelay === 0) {
+          enemy.eliteWeapon = Math.random() < elite.switchChanceEach ? "bomb" : "mortar";
+          enemy.specialMovementLocked = false;
+          TankGame.Effects.burst(enemy.x, enemy.y, enemy.eliteWeapon === "bomb" ? "#ff8a24" : "#d56bff", 20, 160);
+        }
+        return;
+      }
+      enemy.specialMovementLocked = false;
       self.updateEliteBurst(enemy, deltaTime);
-      self.updateEliteCharge(enemy, deltaTime);
-      enemy.specialMovementLocked = Boolean(enemy.active_skill && enemy.skill_states[enemy.active_skill] && enemy.skill_states[enemy.active_skill].phase === "charge");
+      enemy.bounceTimer -= deltaTime;
+      if (enemy.bounceTimer <= 0) {
+        enemy.bounceTimer += elite.bounceBurst.interval;
+        if (enemy.bounceTimer <= 0) { enemy.bounceTimer = elite.bounceBurst.interval; }
+        self.spawnEliteBounce(enemy, "large");
+      }
     });
+    this.updateEliteBounceBullets(deltaTime);
+  };
+
+  Game.prototype.fireEliteWeapon = function (tank) {
+    var elite = Rework.eliteTank;
+    if (tank.eliteWeapon === "mortar") {
+      if (!this.player.alive) { return; }
+      var mortar = elite.mortar;
+      this.mortarWarnings.push({
+        x: this.player.x, y: this.player.y, radius: mortar.warningRadius,
+        timer: mortar.warningDuration, maxTimer: mortar.warningDuration,
+        sourceEnemy: tank, damage: Math.max(1, Math.round(tank.bulletDamage * mortar.damageMultiplier)),
+        explosionRadius: mortar.explosionRadius, flightSpeed: mortar.projectileSpeed,
+        eliteMortar: true, launched: false, alive: true
+      });
+      TankGame.Audio.play("enemyShoot");
+      return;
+    }
+    if (tank.eliteWeapon !== "bomb") { return; }
+    var bomb = elite.bomb;
+    var muzzleDistance = TankGame.Entities.getMuzzleDistance(tank);
+    var x = tank.x + Math.cos(tank.turretAngle) * muzzleDistance;
+    var y = tank.y + Math.sin(tank.turretAngle) * muzzleDistance;
+    var bullet = TankGame.Entities.createBullet(x, y, tank.turretAngle, "enemy");
+    bullet.eliteBomb = true;
+    bullet.bossBomb = true;
+    bullet.sourceEnemy = tank;
+    bullet.speed = bomb.speed;
+    bullet.damage = Math.max(1, Math.round(tank.bulletDamage * bomb.damageMultiplier));
+    bullet.explosionRadius = bomb.explosionRadius;
+    bullet.radius = 9;
+    bullet.lifetime = Math.max(0.2, this.getEnemyAttackRange(tank, tank.mode || this.mode) / bullet.speed);
+    this.bullets.push(bullet);
+    this.muzzleFlashes.push({ x: x, y: y, life: 0.1, color: "#ff9a78" });
+    TankGame.Audio.play("enemyShoot");
   };
 
   Game.prototype.updateEliteSkill = function (enemy, deltaTime) {
@@ -1362,15 +1555,16 @@ Game.prototype.makeEliteEnemy = function (enemy) {
   };
 
   Game.prototype.updateEliteBurst = function (enemy, deltaTime) {
+    if (enemy.eliteSwitchDelay > 0 || enemy.winterFrozen || enemy.stunTimer > 0) { return; }
     enemy.burstTimer -= deltaTime;
     if (enemy.burstTimer > 0) { return; }
-    enemy.burstTimer += Config.eliteTank.burstInterval;
-    if (enemy.burstTimer <= 0) { enemy.burstTimer = Config.eliteTank.burstInterval; }
+    enemy.burstTimer += Rework.eliteTank.burstInterval;
+    if (enemy.burstTimer <= 0) { enemy.burstTimer = Rework.eliteTank.burstInterval; }
     this.spawnEliteBurst(enemy);
   };
 
   Game.prototype.spawnEliteBurst = function (enemy) {
-    var elite = Config.eliteTank;
+    var elite = Rework.eliteTank;
     var activeCount = this.bullets.filter(function (bullet) { return bullet.alive && bullet.eliteBurst; }).length;
     if (activeCount + elite.burstBulletCount > elite.maxActiveBurstBullets) { return; }
     for (var i = 0; i < elite.burstBulletCount; i += 1) {
@@ -1385,10 +1579,112 @@ Game.prototype.makeEliteEnemy = function (enemy) {
       bullet.damage = Math.max(1, Math.round(enemy.bulletDamage * elite.burstDamageMultiplier));
       bullet.speed = Config.bulletSpeed * elite.burstSpeedMultiplier;
       bullet.eliteBurst = true;
+      bullet.sourceEnemy = enemy;
       this.bullets.push(bullet);
     }
     TankGame.Effects.burst(enemy.x, enemy.y, "#e3b957", 20, 180);
     this.shake = Math.max(this.shake, 4);
+  };
+
+  Game.prototype.spawnEliteBounce = function (enemy, tier, x, y, angle, baseDamage) {
+    var bounce = Rework.eliteTank.bounceBurst;
+    var damageBase = baseDamage !== undefined ? baseDamage : (enemy.baseDamage !== undefined ? enemy.baseDamage : enemy.bulletDamage);
+    var stats = Rules.getBounceBulletStats(damageBase, tier);
+    if (!stats) { return null; }
+    var sameTier = this.bounceBullets.filter(function (ball) { return ball.alive && ball.owner === enemy && ball.tier === tier; }).length;
+    var globalTier = this.bounceBullets.filter(function (ball) { return ball.alive && ball.tier === tier; }).length;
+    if (tier === "large" && (sameTier >= bounce.perEliteMax.large || globalTier >= bounce.globalBudget.large)) { return null; }
+    var ball = {
+      x: x === undefined ? enemy.x : x,
+      y: y === undefined ? enemy.y : y,
+      previousX: x === undefined ? enemy.x : x,
+      previousY: y === undefined ? enemy.y : y,
+      angle: angle === undefined ? Math.random() * Math.PI * 2 : angle,
+      speed: stats.speed,
+      radius: stats.radius,
+      damage: stats.damage,
+      baseDamage: damageBase,
+      tier: tier,
+      owner: enemy,
+      sourceEnemy: enemy,
+      life: stats.lifetime,
+      maxLife: stats.lifetime,
+      wallBounces: 0,
+      maxWallBounces: stats.wallBounces,
+      alive: true
+    };
+    this.bounceBullets.push(ball);
+    if (tier !== "large") {
+      var perEliteMax = bounce.perEliteMax[tier];
+      var globalMax = bounce.globalBudget[tier];
+      var sameOwner = this.bounceBullets.filter(function (item) { return item.alive && item.tier === tier && item.owner === enemy; });
+      while (sameOwner.length > perEliteMax) { sameOwner.shift().alive = false; }
+      var allTier = this.bounceBullets.filter(function (item) { return item.alive && item.tier === tier; });
+      while (allTier.length > globalMax) { allTier.shift().alive = false; }
+      this.bounceBullets = this.bounceBullets.filter(function (item) { return item.alive; });
+    }
+    return ball;
+  };
+
+  Game.prototype.handleEliteBounceImpact = function (ball, hitPlayer) {
+    if (!ball.alive) { return; }
+    ball.alive = false;
+    var stats = Rules.getBounceBulletStats(ball.baseDamage, ball.tier);
+    if (stats && stats.splitsInto) {
+      var count = Rework.eliteTank.bounceBurst.splitCount;
+      for (var index = 0; index < count; index += 1) {
+        var angle = ball.angle + Math.PI * 2 * index / count;
+        var offset = ball.radius + 3;
+        this.spawnEliteBounce(ball.owner, stats.splitsInto,
+          ball.x + Math.cos(angle) * offset, ball.y + Math.sin(angle) * offset, angle, ball.baseDamage);
+      }
+    }
+    TankGame.Effects.burst(ball.x, ball.y, hitPlayer ? "#ff8068" : "#e3b957", ball.tier === "large" ? 20 : 10, ball.tier === "large" ? 190 : 130);
+  };
+
+  Game.prototype.updateEliteBounceBullets = function (deltaTime) {
+    var self = this;
+    this.bounceBullets.forEach(function (ball) {
+      if (!ball.alive) { return; }
+      ball.life -= deltaTime;
+      if (ball.life <= 0) { ball.alive = false; return; }
+      var steps = Math.max(1, Math.ceil(ball.speed * deltaTime / 6));
+      var stepDt = deltaTime / steps;
+      for (var step = 0; step < steps && ball.alive; step += 1) {
+        ball.previousX = ball.x;
+        ball.previousY = ball.y;
+        var dx = Math.cos(ball.angle) * ball.speed * stepDt;
+        var dy = Math.sin(ball.angle) * ball.speed * stepDt;
+        var nextX = ball.x + dx;
+        var nextY = ball.y + dy;
+        if (self.player.alive && self.player.invulnerable <= 0 &&
+            TankGame.Collision.segmentIntersectsCircle(ball.x, ball.y, nextX, nextY, self.player, ball.radius)) {
+          self.damagePlayerFromSpecial(ball.damage, ball.x, ball.y);
+          self.handleEliteBounceImpact(ball, true);
+          break;
+        }
+        var hitsX = TankGame.Map.circleCollides(self.worldMap, { x: nextX, y: ball.y, radius: ball.radius });
+        var hitsY = TankGame.Map.circleCollides(self.worldMap, { x: ball.x, y: nextY, radius: ball.radius });
+        if (hitsX || hitsY) {
+          if (ball.tier === "small") {
+            ball.wallBounces += 1;
+            if (ball.wallBounces > ball.maxWallBounces) {
+              ball.alive = false;
+              TankGame.Effects.burst(ball.x, ball.y, "#d9eee4", 6, 90);
+              break;
+            }
+            if (hitsX) { ball.angle = Math.PI - ball.angle; }
+            if (hitsY) { ball.angle = -ball.angle; }
+          } else {
+            self.handleEliteBounceImpact(ball, false);
+          }
+          break;
+        }
+        ball.x = nextX;
+        ball.y = nextY;
+      }
+    });
+    this.bounceBullets = this.bounceBullets.filter(function (ball) { return ball.alive; });
   };
 
   Game.prototype.updateEliteCharge = function (enemy, deltaTime) {
@@ -1480,6 +1776,7 @@ Game.prototype.makeEliteEnemy = function (enemy) {
   Game.prototype.damagePlayerFromCharge = function (enemy, impactX, impactY) {
     var player = this.player;
     if (!player.alive || player.invulnerable > 0) { return; }
+    if (this.tryParadiseDodge && this.tryParadiseDodge(enemy.x, enemy.y)) { return; }
     if (player.frontShieldCharges > 0 && this.isFrontShieldHit(player, { previousX: impactX, previousY: impactY })) {
       player.frontShieldCharges -= 1;
       TankGame.Effects.burst(player.x, player.y, "#72cfff", 12, 150);
@@ -1549,13 +1846,17 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     if (!this.worldMap || !this.worldMap.obstacles) { return 0; }
     var circle = { x: x, y: y, radius: Math.max(0, radius || 0) };
     var walls = this.worldMap.obstacles.slice().filter(function (obstacle) {
-      return obstacle.kind === "B" && TankGame.Collision.circleIntersectsRectangle(circle, obstacle);
+      return (obstacle.kind === "B" || obstacle.kind === "C") && TankGame.Collision.circleIntersectsRectangle(circle, obstacle);
     });
     walls.forEach(function (wall) {
+      if (wall.kind === "C") {
+        if (self.onEnergyCanHit) { self.onEnergyCanHit(wall, { team: "player", damage: 99999 }); }
+        else { TankGame.Map.removeObstacle(self.worldMap, wall); }
+        return;
+      }
       if (self.onFieldWallBroken) { self.onFieldWallBroken(wall); }
       TankGame.Effects.wallBreak(wall.x + wall.width / 2, wall.y + wall.height / 2, wall.kind, 1);
       TankGame.Map.removeObstacle(self.worldMap, wall);
-      if (awardScore) { self.score += 10; }
     });
     return walls.length;
   };
@@ -1564,15 +1865,19 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     var self = this;
     if (!this.worldMap || !this.worldMap.obstacles) { return 0; }
     var walls = this.worldMap.obstacles.slice().filter(function (obstacle) {
-      return obstacle.kind === "B" && TankGame.Collision.segmentIntersectsRectangle(
+      return (obstacle.kind === "B" || obstacle.kind === "C") && TankGame.Collision.segmentIntersectsRectangle(
         start.x, start.y, end.x, end.y, obstacle, padding || 0
       );
     });
     walls.forEach(function (wall) {
+      if (wall.kind === "C") {
+        if (self.onEnergyCanHit) { self.onEnergyCanHit(wall, { team: "player", damage: 99999 }); }
+        else { TankGame.Map.removeObstacle(self.worldMap, wall); }
+        return;
+      }
       if (self.onFieldWallBroken) { self.onFieldWallBroken(wall); }
       TankGame.Effects.wallBreak(wall.x + wall.width / 2, wall.y + wall.height / 2, wall.kind, 1);
       TankGame.Map.removeObstacle(self.worldMap, wall);
-      if (awardScore) { self.score += 10; }
     });
     return walls.length;
   };
@@ -1706,6 +2011,16 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
 
     var wall = TankGame.Map.findSegmentObstacle(this.worldMap, bullet.previousX, bullet.previousY, bullet.x, bullet.y, bullet.radius, bullet.fieldPiercedObjects);
     if (wall) {
+      if (wall.kind === "C") {
+        if (this.onEnergyCanHit) { this.onEnergyCanHit(wall, bullet); }
+        bullet.alive = false;
+        if (bullet.bossBomb) {
+          if (bullet.playerBomb || bullet.playerMortar) { this.detonatePlayerBomb(bullet); }
+          else { this.detonateBossBomb(bullet); }
+        }
+        TankGame.Effects.burst(bullet.x, bullet.y, "#72e6ff", 10, 130);
+        return;
+      }
       var canPierceWall = this.canFieldPierceBullet(bullet);
       if (!canPierceWall) { bullet.alive = false; }
       if (bullet.bossBomb) { if (bullet.playerBomb || bullet.playerMortar) { this.detonatePlayerBomb(bullet); } else { this.detonateBossBomb(bullet); } }
@@ -1717,7 +2032,6 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
         if (bullet.team === "player" && this.onFieldWallBroken) { this.onFieldWallBroken(wall); }
         TankGame.Effects.wallBreak(wall.x + wall.width / 2, wall.y + wall.height / 2, wall.kind, 1);
         TankGame.Map.removeObstacle(this.worldMap, wall);
-        if (bullet.team === "player") { this.score += 10; }
       }
       if (canPierceWall) {
         this.consumeFieldPierce(bullet, wall);
@@ -1784,6 +2098,14 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       TankGame.Effects.burst(bullet.x, bullet.y, "#fff0b3", 8, 120);
       return;
     }
+    if (target === this.player && bullet.team === "enemy" && this.tryParadiseDodge &&
+        this.tryParadiseDodge(bullet.x, bullet.y)) {
+      bullet.alive = false;
+      return;
+    }
+    if (bullet.team === "player" && target.team === "enemy" && this.onPlayerBulletHit) {
+      this.onPlayerBulletHit(target, bullet);
+    }
 
     var canPierceTarget = bullet.team === "player" && bullet.fieldPierceRemaining > 0;
     if (!canPierceTarget) { bullet.alive = false; }
@@ -1791,7 +2113,17 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       if (bullet.playerBomb || bullet.playerMortar) { this.detonatePlayerBomb(bullet); } else { this.detonateBossBomb(bullet); }
       return;
     }
-    if (target.isBoss && target.bossShieldCharges > 0 && this.isFrontShieldHit(target, bullet)) {
+    if (target.team === "enemy" && target.extraShieldCharges > 0) {
+      target.extraShieldCharges -= 1;
+      if (canPierceTarget) {
+        bullet.fieldPierceRemaining -= 1;
+        bullet.fieldPiercedObjects = bullet.fieldPiercedObjects || [];
+        bullet.fieldPiercedObjects.push(target);
+      }
+      TankGame.Effects.burst(bullet.x, bullet.y, "#72cfff", 16, 165);
+      return;
+    }
+    if (target.isBoss && target.bossShieldCharges > 0) {
       target.bossShieldCharges -= 1;
       if (canPierceTarget) {
         bullet.fieldPierceRemaining -= 1;
@@ -1813,6 +2145,9 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       target.health = 0;
     } else {
       target.health -= target.team === "player" ? this.getPlayerDamage(bullet.damage, target) : bullet.damage;
+    }
+    if (target.team === "enemy" && target.health > 0 && target.isBoss && this.updateBossPhase) {
+      this.updateBossPhase(target);
     }
     if (target.team === "player") { this.registerPlayerDamage(); }
     if (this.selectedMode === "online" && !bullet.remote && target.remoteId && TankGame.Multiplayer.sendHit) {
@@ -1857,7 +2192,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       if (target.team === "enemy") {
         TankGame.Audio.play("explode");
         target.burnSound = TankGame.Audio.playBurning();
-        this.registerEnemyKill();
+        this.registerEnemyKill(target);
       }
     }
     if (canPierceTarget) {
@@ -1875,9 +2210,12 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
     bullet.fieldPiercedObjects.push(object);
   };
 
-  Game.prototype.damagePlayerFromSpecial = function (damage, sourceX, sourceY) {
+  Game.prototype.damagePlayerFromSpecial = function (damage, sourceX, sourceY, options) {
     var player = this.player;
+    options = options || {};
     if (!player.alive || (this.selectedMode === "online" && player.ghost) || player.invulnerable > 0) { return false; }
+    if (options.electromagnetic && this.isElectromagneticImmune && this.isElectromagneticImmune()) { return false; }
+    if (this.tryParadiseDodge && this.tryParadiseDodge(sourceX, sourceY)) { return false; }
     if (player.frontShieldCharges > 0 && this.isFrontShieldHit(player, { previousX: sourceX, previousY: sourceY })) {
       player.frontShieldCharges -= 1;
       TankGame.Effects.burst(player.x, player.y, "#72cfff", 12, 150);
@@ -1885,7 +2223,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
     }
     if (this.consumeTemporaryShield(player, player.x, player.y)) { return false; }
     player.health -= this.getPlayerDamage(damage, player);
-    this.registerPlayerDamage();
+    this.registerPlayerDamage(!options.dot);
     player.hitFlash = 0.16;
     if (player.levelRepair) {
       this.applyRepair(player);
@@ -2077,12 +2415,26 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     player.wallLocked = true;
   };
 
-  Game.prototype.registerEnemyKill = function () {
+  Game.prototype.registerEnemyKill = function (enemy) {
+    if (enemy && enemy._killRewarded) { return; }
+    if (enemy) { enemy._killRewarded = true; }
     this.comboCount = this.comboTimer > 0 ? this.comboCount + 1 : 1;
     this.comboTimer = 4.5;
     this.maxCombo = Math.max(this.maxCombo, this.comboCount);
-    this.score += 100 + Math.min(150, (this.comboCount - 1) * 30);
     this.stats.kills += 1;
+    if (!enemy) { return; }
+    var kind = "normal";
+    if (enemy.isBossClone) { kind = "bossClone"; }
+    else if (enemy.isBoss) { kind = "boss"; }
+    else if (enemy.isElite) { kind = "elite"; }
+    else if (enemy.isTurret) { kind = "turret"; }
+    else if (enemy.isDrone) { kind = "drone"; }
+    var suppressed = Boolean(enemy.rewardSuppressed || enemy.revivedOnce);
+    var points = suppressed ? 0 : Rules.getScoreForKill(kind);
+    this.score += points;
+    if (!suppressed && kind !== "drone" && kind !== "bossClone" && this.addEnergy) {
+      this.addEnergy(Rework.energy.killGain);
+    }
   };
 
   Game.prototype.updateWrecks = function (deltaTime) {
@@ -2296,7 +2648,7 @@ Game.prototype.updateFireHazards = function (deltaTime) {
     tank.health = Math.max(0, (tank.health || 0) - (tank.team === "player" ? this.getPlayerDamage(2, tank) : 2));
     tank.hitFlash = 0.08;
     TankGame.Effects.burst(tank.x, tank.y - 14, "#ff8a24", 5, 55);
-    if (tank.team === "player") { this.registerPlayerDamage(); }
+    if (tank.team === "player") { this.registerPlayerDamage(false); }
     if (tank.health > 0) { return; }
     tank.alive = false;
     if (TankGame.Audio.stopBurningSound && tank.burnSound) { TankGame.Audio.stopBurningSound(tank.burnSound); }
@@ -2306,7 +2658,7 @@ Game.prototype.updateFireHazards = function (deltaTime) {
       tank.wreck = true;
       tank.wreckLife = 3;
       tank.wreckParticles = tank.wreckParticles || [];
-      this.registerEnemyKill();
+      this.registerEnemyKill(tank);
     }
   };
 
@@ -2319,9 +2671,30 @@ Game.prototype.collectSupply = function (supply) {
     }
     if (supply.type === "rapid") { this.player.rapidTimer = Math.max(this.player.rapidTimer || 0, 10); if (onlineNow) { this.player.rapidExpiresAt = onlineNow + 10000; } }
     if (supply.type === "perspective") { this.player.perspectiveTimer = Math.max(this.player.perspectiveTimer || 0, 15); if (onlineNow) { this.player.perspectiveExpiresAt = onlineNow + 15000; } }
-    this.score += 25;
     TankGame.Effects.burst(supply.x, supply.y, "#f7d87c", 22, 150);
     TankGame.Audio.play("boostPickup");
+  };
+
+  Game.prototype.drawEliteBounceBullets = function (context) {
+    var self = this;
+    (this.bounceBullets || []).forEach(function (ball) {
+      if (!ball.alive) { return; }
+      var color = ball.tier === "large" ? "#ffb347" : (ball.tier === "medium" ? "#ff7a59" : "#ffd166");
+      var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+      context.save();
+      context.globalAlpha = Math.min(1, ball.life / 0.35);
+      context.fillStyle = color;
+      context.shadowColor = color;
+      context.shadowBlur = ball.tier === "large" ? 18 : 10;
+      context.beginPath();
+      context.arc(ball.x, ball.y - lift, ball.radius, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "rgba(255, 248, 218, 0.78)";
+      context.beginPath();
+      context.arc(ball.x - ball.radius * 0.28, ball.y - lift - ball.radius * 0.28, Math.max(2, ball.radius * 0.28), 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
   };
 
   Game.prototype.render = function (interpolation) {
@@ -2427,6 +2800,8 @@ Game.prototype.collectSupply = function (supply) {
     this.drawBossCloneTrails(context);
     this.drawSupportAircraft(context);
     this.drawSupplies(context);
+    if (this.drawTraps) { this.drawTraps(context); }
+    if (this.drawEnergyCans) { this.drawEnergyCans(context); }
     if (this.drawFieldCrystals) { this.drawFieldCrystals(context); }
     if (this.drawFieldPoisonTrails) { this.drawFieldPoisonTrails(context); }
     this.drawSpecialEnemyIndicators(context);
@@ -2436,7 +2811,7 @@ Game.prototype.collectSupply = function (supply) {
       var depthItems = [];
       var tileSize = TankGame.Map.tileSize || 60;
       (visibleObstacles || TankGame.Map.queryObstacles(this.worldMap, bounds.left, bounds.top, bounds.right, bounds.bottom)).forEach(function (obstacle) {
-        if (obstacle.kind === "W") { return; }
+        if (obstacle.kind === "W" || obstacle.kind === "C") { return; }
         depthItems.push({
           depth: obstacle.y + tileSize,
           draw: function () {
@@ -2485,6 +2860,9 @@ Game.prototype.collectSupply = function (supply) {
     }
     if (this.drawFieldSiteFront) { this.drawFieldSiteFront(context); }
     this.bullets.forEach(function (bullet) { TankGame.Entities.drawBullet(context, bullet); });
+    if (this.drawEliteBounceBullets) { this.drawEliteBounceBullets(context); }
+    if (this.drawFieldSlashes) { this.drawFieldSlashes(context); }
+    if (this.drawTrapProjectiles) { this.drawTrapProjectiles(context); }
     this.drawBossLasers(context);
     this.drawMuzzleFlashes(context);
     if (this.jammerFlash > 0 && this.player.alive) {
@@ -3259,4 +3637,3 @@ Game.prototype.drawFieldSkillRadarMarker = function (context, radarX, radarY, sc
 
   TankGame.Game = Game;
 }());
-

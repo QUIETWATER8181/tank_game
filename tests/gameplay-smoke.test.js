@@ -40,9 +40,17 @@ normal.start();
 assert.strictEqual(playedSounds[playedSounds.length - 1], "begin");
 assert.strictEqual(normal.selectedMode, "normal");
 assert.strictEqual(normal.lives, 2);
-assert.strictEqual(normal.enemies.length, 4);
-normal.enemies.forEach(function (enemy) { assert.strictEqual(enemy.health, Math.round(50 * (enemy.isTurret ? TankGame.Config.fixedTurret.healthMultiplier : 1))); });
-assert.strictEqual(normal.enemies.filter(function (enemy) { return enemy.isElite; }).length, 0);
+assert.strictEqual(normal.enemies.length, 6);
+assert.strictEqual(normal.enemies.filter(function (enemy) { return !enemy.isElite; }).length, 5);
+normal.enemies.filter(function (enemy) { return !enemy.isElite; }).forEach(function (enemy) {
+  assert.strictEqual(enemy.health, 50);
+  assert.strictEqual(enemy.bulletDamage, 20);
+});
+assert.strictEqual(normal.enemies.filter(function (enemy) { return enemy.isElite; }).length, 1);
+var normalElite = normal.enemies.find(function (enemy) { return enemy.isElite; });
+assert.strictEqual(normalElite.health, 125);
+assert.strictEqual(normalElite.bulletDamage, 20);
+assert.strictEqual(normalElite.radius, 23);
 assert.strictEqual(normal.enemies.filter(function (enemy) { return enemy.isBoss; }).length, 0);
 
 normal.updateCountdown(4);
@@ -222,7 +230,7 @@ combo.start();
 combo.registerEnemyKill();
 combo.registerEnemyKill();
 assert.strictEqual(combo.comboCount, 2);
-assert.strictEqual(combo.score, 230);
+assert.strictEqual(combo.score, 0, "旧连击分已取消；无参调用不应凭空加分");
 assert.strictEqual(combo.maxCombo, 2);
 combo.state = TankGame.Config.states.PLAYING;
 combo.update(4.51);
@@ -235,4 +243,3 @@ assert.strictEqual(combo.comboTimer, 0);
 assert.strictEqual(combo.maxCombo, 0);
 
 console.log("Gameplay smoke tests: PASS");
-

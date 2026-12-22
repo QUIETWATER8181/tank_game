@@ -526,8 +526,10 @@
       if (input.isDown("KeyW")) { direction += 1; }
       if (input.isDown("KeyS")) { direction -= 1; }
 
-      tank.bodyAngle = wrapAngle(tank.bodyAngle + turn * Config.playerTurnSpeed * deltaTime);
-      speed = (direction >= 0 ? Config.playerSpeed : Config.playerReverseSpeed) * (tank.moveSpeedMultiplier || 1) * (tank.ghost ? 5 : 1);
+      var turnMultiplier = tank.slipperyTimer > 0 ? 0.4 : 1;
+      tank.bodyAngle = wrapAngle(tank.bodyAngle + turn * Config.playerTurnSpeed * deltaTime * turnMultiplier);
+      var slowMultiplier = tank.slowTimer > 0 ? (tank.slowMultiplier || 1) : 1;
+      speed = (direction >= 0 ? Config.playerSpeed : Config.playerReverseSpeed) * (tank.moveSpeedMultiplier || 1) * slowMultiplier * (tank.ghost ? 5 : 1);
       distance = direction * speed * deltaTime;
       nextX = tank.x + Math.cos(tank.bodyAngle) * distance;
       nextY = tank.y + Math.sin(tank.bodyAngle) * distance;
@@ -888,4 +890,3 @@
 
   TankGame.Entities.BossEnemy = BossEnemy;
 }());
-
