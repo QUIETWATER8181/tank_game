@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 2.5D 兵种 / 机关对照板</title>
+<style>
+  :root { color-scheme:dark; --ink:#e8f6ee; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --cyan:#5cecff; --red:#ff8a65; --line:rgba(140,246,195,.22); }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px 28px 26px; background:radial-gradient(ellipse at 85% 0%,#17282e 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px; }
+  h1 { margin:0; color:var(--gold); font-size:27px; letter-spacing:.07em; }
+  .sub { margin:5px 0 0; color:var(--muted); font-size:13px; }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 11px; font:12px Consolas,monospace; white-space:nowrap; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  .card { border:1px solid var(--line); background:rgba(8,20,17,.82); padding:10px; box-shadow:0 12px 30px rgba(0,0,0,.28); }
+  .card h2 { margin:0 0 8px; color:var(--ink); font-size:16px; display:flex; justify-content:space-between; align-items:center; }
+  .card h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; }
+  .card img { width:100%; height:auto; display:block; border:1px solid rgba(255,255,255,.08); }
+  .legend { display:grid; gap:6px; margin-top:9px; font-size:12px; line-height:1.5; color:var(--muted); }
+  .legend b { color:var(--ink); }
+  .dot { display:inline-block; width:8px; height:8px; margin-right:6px; transform:rotate(45deg); }
+  .cyan { background:var(--cyan); } .green { background:var(--mint); } .orange { background:var(--red); } .gold { background:var(--gold); }
+  .states { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
+  .states span { border:1px solid rgba(255,255,255,.1); padding:5px 7px; font:11px Consolas,monospace; color:var(--muted); text-align:center; }
+  .states b { color:var(--gold); }
+  footer { margin-top:12px; border-top:1px solid var(--line); padding-top:9px; display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>钢铁征途 · 2.5D 兵种 / 机关对照板</h1><p class="sub">代表兵种与环境精英 · 两种代表机关四态 · 全部实际游戏画面，已接入运行期而非候选稿</p></div>
+  <div class="tag">T5 / UNIT + TRAP BOARD / 2026-12-25</div>
+</header>
+<div class="grid">
+  <article class="card">
+    <h2>代表兵种 · 无尽基地阵型<small>UNITS / SHOWCASE</small></h2>
+    <img src="screenshots/units-showcase-desktop-1440x900.png" alt="代表兵种与环境精英展示">
+    <div class="legend">
+      <div><i class="dot cyan"></i><b>电弧精英（环境精英）：</b>通用精英底盘 + 环境色光环 / 电弧线圈 / 双肩识别件；本图中心蓝色环。</div>
+      <div><i class="dot green"></i><b>工程维修车：</b>绿色十字与吊臂独立剪影，180HP / 120 速，不攻击，180px 光环修复基地 20HP/s、友军 5HP/s。</div>
+      <div><i class="dot orange"></i><b>自爆无人车：</b>低矮尖刺撞角 + 车顶炸药桶，60HP / 260 速，接触或被打爆时半径 80 爆炸 20 伤害。</div>
+      <div><i class="dot gold"></i><b>基地 / 炮台：</b>2.5D 堡垒建筑带血条、受损裂纹、摧毁残骸与出兵圈；右侧为固定炮台与基地守卫 / 小兵。</div>
+    </div>
+  </article>
+  <article class="card">
+    <h2>代表机关 · 四态对照<small>TRAPS / FOUR STATES</small></h2>
+    <img src="screenshots/traps-four-states-desktop-1440x900.png" alt="高压电容箱与毒气喷口四态对照">
+    <div class="legend">
+      <div><b>上排：</b>高压电容箱（未来科技）— 线圈立牌 + 接地阴影 + 状态环；<b>下排：</b>毒气喷口（禁区密所）— 喷口基座 + 环境色提示。</div>
+      <div>全部 27 种机关共用统一 2.5D 厚度 / 环境色 / 状态叠加层；地面类机关保留贴地压扁，立牌结构走 billboard。</div>
+    </div>
+    <div class="states"><span><b>IDLE</b><br>待机</span><span><b>WARNING</b><br>预警</span><span><b>ACTIVE</b><br>激活</span><span><b>BROKEN</b><br>破坏</span></div>
+  </article>
+</div>
+<footer><span>补充证据：map-futureTech-base-desktop / map-futureTech-key-desktop / 六环境 gate 桌面与移动截图；field-skill-icons/redraw-board.svg 为 12 图标对照板。</span><span>2026-12-25 · 2D 无尽重装</span></footer>
+</body>
+</html>

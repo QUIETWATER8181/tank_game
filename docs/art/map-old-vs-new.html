@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 无尽 2.5D 地图重绘对照板</title>
+<style>
+  :root { color-scheme: dark; --ink:#e8f6ee; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 28px 28px; background:radial-gradient(ellipse at 20% 0%,#172d29 0,#08110f 50%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:16px; border-bottom:1px solid var(--line); padding-bottom:12px; }
+  h1 { margin:0; font-size:28px; letter-spacing:.08em; color:var(--gold); }
+  .sub { margin:5px 0 0; color:var(--muted); font-size:13px; }
+  .tag { color:var(--mint); border:1px solid var(--line); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  .panel { border:1px solid var(--line); background:rgba(8,20,17,.84); padding:10px; box-shadow:0 12px 32px rgba(0,0,0,.3); }
+  .panel h2 { margin:0 0 8px; font-size:16px; color:var(--ink); display:flex; justify-content:space-between; align-items:center; }
+  .panel h2 small { color:var(--muted); font-weight:400; font:11px Consolas,monospace; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.08); }
+  .note { margin:8px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
+  .note b { color:var(--mint); font-weight:600; }
+  section { margin-top:18px; }
+  .section-title { display:flex; align-items:center; gap:10px; margin:0 0 10px; color:var(--gold); font-size:17px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { color:var(--muted); font:11px Consolas,monospace; margin-left:auto; }
+  .envs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+  .env { border:1px solid var(--line); background:rgba(8,20,17,.72); padding:8px; }
+  .env img { display:block; width:100%; height:auto; }
+  .env .cap { display:flex; justify-content:space-between; gap:8px; padding:6px 2px 1px; font-size:12px; color:var(--muted); }
+  .env .cap strong { color:var(--ink); }
+  .env .cap span { color:var(--mint); font:11px Consolas,monospace; }
+  footer { margin-top:12px; color:#779189; font:11px Consolas,monospace; display:flex; justify-content:space-between; gap:16px; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>钢铁征途 · 无尽 2.5D 地图重绘对照板</h1><p class="sub">120×80 格固定堡垒骨架 · 六环境换色 / 纹样 / 装饰 / 机关主题 · 四条内外环路线</p></div>
+  <div class="tag">T5 / 2.5D ART BOARD / 2026-12-25</div>
+</header>
+<div class="compare">
+  <article class="panel">
+    <h2>旧版 · 爆破契约（旧生成器）<small>BEFORE / LEGACY MAP</small></h2>
+    <img src="screenshots/map-old-blast-desktop-1440x900.png" alt="旧版爆破契约地图截图">
+    <p class="note"><b>保留：</b>普通 / 挑战 / 勇者 / 爆破 / 联机继续使用旧地图生成器；这张旧图仅作美术对照。</p>
+  </article>
+  <article class="panel">
+    <h2>新版 · 无尽堡垒（未来科技）<small>AFTER / ENDLESS FORTRESS</small></h2>
+    <img src="screenshots/map-futureTech-gate-desktop-1440x900.png" alt="新版无尽地图未来科技截图">
+    <p class="note"><b>新增：</b>2.5D 地面纹样、墙体厚度与顶面识别件、基地建筑、金色钥匙、封锁 / 开启逃生通道、160×110 小地图与目标 HUD。</p>
+  </article>
+</div>
+<section>
+  <h2 class="section-title">六环境皮肤 · 同一布局 / 不同主题<small>1440×900 · 真实页面截图</small></h2>
+  <div class="envs">
+    <article class="env"><img src="screenshots/map-futureTech-gate-desktop-1440x900.png" alt="未来科技"><div class="cap"><strong>未来科技</strong><span>电路地纹 / 青蓝</span></div></article>
+    <article class="env"><img src="screenshots/map-ancientRuins-gate-desktop-1440x900.png" alt="古老遗迹"><div class="cap"><strong>古老遗迹</strong><span>砂岩裂纹 / 金褐</span></div></article>
+    <article class="env"><img src="screenshots/map-darkTunnel-gate-desktop-1440x900.png" alt="阴暗地道"><div class="cap"><strong>阴暗地道</strong><span>潮湿轨枕 / 墨绿</span></div></article>
+    <article class="env"><img src="screenshots/map-forbiddenLab-gate-desktop-1440x900.png" alt="禁区密所"><div class="cap"><strong>禁区密所</strong><span>警戒斜纹 / 荧光绿</span></div></article>
+    <article class="env"><img src="screenshots/map-cloudOcean-gate-desktop-1440x900.png" alt="云端海洋"><div class="cap"><strong>云端海洋</strong><span>云浪纹 / 天蓝</span></div></article>
+    <article class="env"><img src="screenshots/map-frostOutpost-gate-desktop-1440x900.png" alt="寒霜前哨"><div class="cap"><strong>寒霜前哨</strong><span>冰裂 / 霜白</span></div></article>
+  </div>
+</section>
+<footer><span>证据：六环境 cells 完全一致；地图 / 钥匙 / 基地 / 通道 / 小地图均已接线并通过单测 + 浏览器探针。</span><span>390×844 截图见 docs/art/screenshots/*-mobile-390x844.png</span></footer>
+</body>
+</html>
