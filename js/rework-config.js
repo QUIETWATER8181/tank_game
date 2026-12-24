@@ -188,6 +188,19 @@
         cost: 50, buildDuration: 3, holdDuration: 2, thawDuration: 10, totalDuration: 15, bossDurationScale: 0.5
       }
     },
+    // 2026-12-25：无尽基地实体。hp = 500 + 无尽关数 × 60；普通守卫上限只算基地自己产生的敌坦。
+    enemyBase: {
+      healthBase: 500,
+      healthPerLevel: 60,
+      radius: 36,
+      spawnInterval: 10,
+      maxOwnedNormals: 2,
+      initialGuardCount: 1,
+      destroyScore: 100,
+      spawnRoles: ["baseGuard", "baseMinion"],
+      turretSpawnEntry: "spawnEndlessBaseTurret",
+      turretWeaponCycle: ["bullet", "bomb", "mortar"]
+    },
     fixedTurret: {
       health: 200,
       healthGrowth: 0,
@@ -200,8 +213,9 @@
       mortarRadius: 120,
       mortarWarningRadius: 50,
       mortarWarningDuration: 0.7,
-      // 生成机制等胜利条件定稿后再接；M1 明确禁用旧的 15% 随机生成。
-      autoSpawn: false,
+      // 2026-12-25：不再走旧 15% 随机生成；无尽改由 spawnEndlessBaseTurret 明确生成，每基地一座。
+      autoSpawn: "explicit",
+      spawnEntry: "spawnEndlessBaseTurret",
       occupiesNormalSlot: true
     },
     eliteTank: {
@@ -487,50 +501,147 @@
         { type: "heater", count: 1 }
       ]
     },
-    // 环境精英 2 个占位变体 + 1 个环境 BOSS 占位；名字/专属技能/词条仍待用户给，
-    // M2 只提供稳定 id/字段，不伪造未确认的专属技能数值。
+    // 2026-12-25：用户授权设计的 6×2 环境精英 + 6 环境 BOSS。
+    // 所有数值集中在这里；activeSkill / affix / affixes 均为可运行定义，不再是 placeholder。
+    // 仅 selectedMode === "endless" 时生成；普通 / 挑战 / 勇者 / 联机 / 爆破继续用通用单位。
     environmentVariants: {
       futureTech: {
         eliteVariants: [
-          { id: "futureTech.elite.arc", label: "电磁精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "futureTech.elite.overload", label: "过载精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "futureTech.elite.arc", label: "电弧精英", status: "active", color: "#5cecff",
+            activeSkill: { id: "arcJump", type: "arcJump", label: "电弧跳跃", range: 180, damageRatio: 0.5, cooldown: 4 },
+            affix: { id: "arcConductor", label: "电弧导体", description: "射击附带一次电弧跳跃；单人无第二目标时回跳原目标。" }
+          },
+          {
+            id: "futureTech.elite.overload", label: "过载精英", status: "active", color: "#ff8a65",
+            activeSkill: { id: "overloadCore", type: "overload", label: "过载核心", healthThreshold: 0.5, attackSpeedPct: 50 },
+            affix: { id: "fragileCircuits", label: "脆弱电路", description: "生命低于 50% 时攻速 +50%，但受到伤害 +20%。", damageTakenPct: 20 }
+          }
         ],
-        boss: { id: "futureTech.boss", label: "未来科技环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "futureTech.boss", label: "天穹主机", status: "active", color: "#5cecff",
+          activeSkill: { id: "futureTech.boss.skyStorm", label: "电磁风暴", type: "electromagneticStorm", cooldown: 14, warning: 1, circleCount: 2, radius: 150, duration: 3, tickInterval: 0.5, damage: 2, slowMultiplier: 0.8, slowDuration: 0.7, spreadDistance: 175 },
+          affixes: [
+            { id: "skyCore", label: "天穹反应炉", description: "专属主动技能与两枚通用 BOSS 技能共同轮转。" },
+            { id: "overchargedPlating", label: "过载镀层", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["volley", "emergencyShield"]
+        }
       },
       ancientRuins: {
         eliteVariants: [
-          { id: "ancientRuins.elite.venom", label: "毒祭精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "ancientRuins.elite.stone", label: "石卫精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "ancientRuins.elite.venom", label: "毒祭精英", status: "active", color: "#a7e05f",
+            activeSkill: { id: "venomOnHit", type: "onHitPoison", label: "毒祭", duration: 3, damagePerSecond: 2, tickInterval: 1 },
+            affix: { id: "venomTank", label: "毒祭油箱", description: "命中附加 3 秒毒，每秒 2 伤害。" }
+          },
+          {
+            id: "ancientRuins.elite.stone", label: "石卫精英", status: "active", color: "#e2c282",
+            activeSkill: { id: "stoneArmor", type: "passive", label: "石甲", maxDamagePerHit: 40 },
+            affix: { id: "stoneArmor", label: "石甲", description: "每次受击最多损失 40 生命。", maxDamagePerHit: 40 }
+          }
         ],
-        boss: { id: "ancientRuins.boss", label: "古老遗迹环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "ancientRuins.boss", label: "遗迹巨像", status: "active", color: "#e2c282",
+          activeSkill: { id: "ancientRuins.boss.rocks", label: "落石阵", type: "fallingRocks", cooldown: 15, warning: 1, count: 3, radius: 100, damage: 20, spreadRadius: 150 },
+          affixes: [
+            { id: "colossusCore", label: "巨像核心", description: "落石阵与两枚通用 BOSS 技能共同轮转。" },
+            { id: "ancientPlating", label: "遗迹石板", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["bombard", "charge"]
+        }
       },
       darkTunnel: {
         eliteVariants: [
-          { id: "darkTunnel.elite.ambush", label: "伏击精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "darkTunnel.elite.gas", label: "瓦斯精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "darkTunnel.elite.ambush", label: "伏击精英", status: "active", color: "#79d9d2",
+            activeSkill: { id: "ambushCharge", type: "stealthCharge", label: "伏击冲锋", cooldown: 6, stealthDuration: 2, speedMultiplier: 1.8 },
+            affix: { id: "ambushCloak", label: "暗影披风", description: "每 6 秒隐身 2 秒并冲锋，移速 ×1.8。" }
+          },
+          {
+            id: "darkTunnel.elite.gas", label: "瓦斯精英", status: "active", color: "#b6e36d",
+            activeSkill: { id: "deathGasCloud", type: "deathCloud", label: "死亡毒气", radius: 90, duration: 4, tickInterval: 0.5, damage: 2 },
+            affix: { id: "gasCanisters", label: "双联瓦斯罐", description: "死亡留下 4 秒毒气云，每 0.5 秒 2 伤害。" }
+          }
         ],
-        boss: { id: "darkTunnel.boss", label: "阴暗地道环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "darkTunnel.boss", label: "掘进巨兽", status: "active", color: "#79d9d2",
+          activeSkill: { id: "darkTunnel.boss.gas", label: "毒气喷发", type: "gasEruption", cooldown: 15, warning: 0.8, count: 3, radius: 95, duration: 4, tickInterval: 0.5, damage: 2, spreadRadius: 150 },
+          affixes: [
+            { id: "tunnelerCore", label: "掘进核心", description: "毒气喷发与两枚通用 BOSS 技能共同轮转。" },
+            { id: "reinforcedTunnels", label: "加固地道", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["charge", "laser"]
+        }
       },
       forbiddenLab: {
         eliteVariants: [
-          { id: "forbiddenLab.elite.toxin", label: "剧毒精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "forbiddenLab.elite.acid", label: "酸蚀精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "forbiddenLab.elite.toxin", label: "剧毒精英", status: "active", color: "#a7f26b",
+            activeSkill: { id: "toxinTrail", type: "poisonTrail", label: "剧毒轨迹", radius: 45, duration: 2, tickInterval: 0.5, damage: 2, dropInterval: 0.3 },
+            affix: { id: "toxinTank", label: "毒液储罐", description: "移动留下 2 秒毒迹，每 0.5 秒 2 伤害。" }
+          },
+          {
+            id: "forbiddenLab.elite.acid", label: "酸蚀精英", status: "active", color: "#d382ff",
+            activeSkill: { id: "acidSlow", type: "onHitSlow", label: "酸蚀", slowMultiplier: 0.7, slowDuration: 2 },
+            affix: { id: "acidNozzle", label: "酸液喷嘴", description: "命中使玩家移速 -30%，持续 2 秒。" }
+          }
         ],
-        boss: { id: "forbiddenLab.boss", label: "禁区密所环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "forbiddenLab.boss", label: "酸蚀母体", status: "active", color: "#a7f26b",
+          activeSkill: { id: "forbiddenLab.boss.acid", label: "酸液弹幕", type: "acidBarrage", cooldown: 13, warning: 0.8, count: 5, halfSpreadRadians: 30 * Math.PI / 180, damage: 12, speed: 430, bulletRadius: 8, slowMultiplier: 0.75, slowDuration: 2 },
+          affixes: [
+            { id: "acidMotherCore", label: "酸蚀母巢", description: "酸液弹幕与两枚通用 BOSS 技能共同轮转。" },
+            { id: "corrosivePlating", label: "腐蚀装甲", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["bombard", "volley"]
+        }
       },
       cloudOcean: {
         eliteVariants: [
-          { id: "cloudOcean.elite.storm", label: "雷暴精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "cloudOcean.elite.gale", label: "疾风精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "cloudOcean.elite.storm", label: "雷暴精英", status: "active", color: "#ffe28a",
+            activeSkill: { id: "stormStrike", type: "lightningStrike", label: "雷暴落雷", cooldown: 5, warning: 1, radius: 80, damage: 15 },
+            affix: { id: "stormAntenna", label: "引雷天线", description: "每 5 秒在玩家位置预警 1 秒，落雷半径 80，造成 15 伤害。" }
+          },
+          {
+            id: "cloudOcean.elite.gale", label: "疾风精英", status: "active", color: "#78dcff",
+            activeSkill: { id: "galeGust", type: "onHitKnockback", label: "疾风冲击", knockback: 60 },
+            affix: { id: "tailwind", label: "顺风翼", description: "移速 ×1.3；命中击退玩家 60 px。", speedMultiplier: 1.3 }
+          }
         ],
-        boss: { id: "cloudOcean.boss", label: "云端海洋环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "cloudOcean.boss", label: "雷鲸", status: "active", color: "#ffe28a",
+          activeSkill: { id: "cloudOcean.boss.thunder", label: "连环雷暴", type: "chainLightning", cooldown: 16, warning: 1, count: 5, radius: 80, damage: 18, interval: 0.22, spreadRadius: 160 },
+          affixes: [
+            { id: "thunderWhaleCore", label: "雷鲸核心", description: "连环雷暴与两枚通用 BOSS 技能共同轮转。" },
+            { id: "stormHide", label: "雷暴皮膜", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["laser", "volley"]
+        }
       },
       frostOutpost: {
         eliteVariants: [
-          { id: "frostOutpost.elite.frost", label: "霜甲精英（占位）", status: "placeholder", activeSkill: null, affix: null },
-          { id: "frostOutpost.elite.ice", label: "冰锥精英（占位）", status: "placeholder", activeSkill: null, affix: null }
+          {
+            id: "frostOutpost.elite.frost", label: "霜甲精英", status: "active", color: "#9edcff",
+            activeSkill: { id: "frostArmor", type: "passive", label: "霜甲", damageTakenMultiplier: 0.7 },
+            affix: { id: "frostArmor", label: "霜甲", description: "受到伤害 -30%。", damageTakenMultiplier: 0.7 }
+          },
+          {
+            id: "frostOutpost.elite.ice", label: "冰锥精英", status: "active", color: "#d9fbff",
+            activeSkill: { id: "iceVolley", type: "iceVolley", label: "冰锥扇射", cooldown: 3, count: 3, halfSpreadRadians: 28 * Math.PI / 180, damage: 8, speed: 480, slowMultiplier: 0.8, slowDuration: 1.5 },
+            affix: { id: "iceCrown", label: "寒冰冠刺", description: "每 3 秒扇形 3 枚冰锥，每枚 8 伤害并减速 20% 1.5 秒。" }
+          }
         ],
-        boss: { id: "frostOutpost.boss", label: "寒霜前哨环境 BOSS（占位）", status: "placeholder", activeSkill: null, affixes: [] }
+        boss: {
+          id: "frostOutpost.boss", label: "冰河暴君", status: "active", color: "#9edcff",
+          activeSkill: { id: "frostOutpost.boss.ice", label: "冰锥雨", type: "iceRain", cooldown: 15, warning: 1, count: 6, radius: 52, damage: 15, slowMultiplier: 0.6, slowDuration: 2, spreadRadius: 135 },
+          affixes: [
+            { id: "glacierCore", label: "冰河核心", description: "冰锥雨与两枚通用 BOSS 技能共同轮转。" },
+            { id: "permafrostPlating", label: "永冻装甲", description: "保留通用 BOSS 三阶段与护盾框架。" }
+          ],
+          generalSkills: ["bombard", "emergencyShield"]
+        }
       }
     },
     // ------------------------------------------------------------------ M3 经济 / 改装 / 皮肤 / 排行榜 mock
@@ -666,6 +777,30 @@
         { id: "mobility4", branch: "mobility", tier: 4, name: "机动 IV", flavor: "涡轮增压", cost: 1200 },
         { id: "mobility5", branch: "mobility", tier: 5, name: "机动 V", flavor: "矢量推进", cost: 2400 }
       ]
+    },
+    // ------------------------------------------------------------------ 2026-12-25 军械切换
+    // 炸弹 / 迫击炮是一次性解锁的纯武器模式，没有等级和概率成长；只沿用旧道具的
+    // 无尽 / 勇者作用域。旧库存首件转永久解锁，其余按 legacyPrices 逐件退款。
+    ordnance: {
+      modes: ["endless", "brave"],
+      defaultMode: "standard",
+      legacyPrices: { bomb: 2608, mortar: 2604 },
+      nodes: [
+        { id: "standard", label: "标准弹", glyph: "●", cost: 0, description: "常规穿甲弹，始终可用。" },
+        { id: "bomb", label: "炸弹", glyph: "✹", cost: 2608, description: "玩家子弹 100% 按炸弹发射，范围爆炸。" },
+        { id: "mortar", label: "迫击炮", glyph: "◎", cost: 2604, description: "玩家子弹 100% 按迫击炮发射，越过掩体落向准星。" }
+      ]
+    },
+    // 皮肤特效全模式生效。数值集中在这里，命中逻辑只读取本表。
+    skinEffects: {
+      lavaCore: {
+        burn: { tickInterval: 0.5, damage: 2, duration: 3 },
+        meteor: { chance: 0.1, cooldown: 0.5, delay: 0.45, radius: 120, damage: 40 }
+      },
+      futureTech: {
+        emShield: { chargesPerLevel: 1 },
+        chain: { chance: 0.3, radius: 220, jumps: [0.2, 0.1] }
+      }
     },
     // 坦克是角色；旧 8 款皮肤暂映射到两个角色。旧 equippedSkin 迁移规则：
     // futureTech/silverTank/lavaCore → prototype；default/red/yellow/blue/green → standard。

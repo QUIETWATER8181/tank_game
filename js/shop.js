@@ -48,12 +48,6 @@
     var cost;
     if (!item || level >= item.maxLevel || (category === "skins" && this.shopData.skins[id])) { return { ok: false, reason: "max" }; }
     if (["boosts", "items"].indexOf(category) !== -1 && !this.isShopItemAvailable(category, id)) { return { ok: false, reason: "mode" }; }
-    if (category === "items" && ["bomb", "mortar", "redBullet"].indexOf(id) !== -1 &&
-      ["bomb", "mortar", "redBullet"].some(function (weaponId) {
-        return weaponId !== id && this.shopData.items[weaponId] > 0;
-      }, this)) {
-      return { ok: false, reason: "exclusive" };
-    }
     if (useCard) {
       if (!this.getDailyPerkStatus || this.getDailyPerkStatus(now).purchaseCards <= 0) { return { ok: false, reason: "no-card" }; }
       cost = 0;
@@ -162,7 +156,7 @@
 
   Game.prototype.activateRunShop = function () {
     var allowed = ["endless", "brave"].indexOf(this.selectedMode) !== -1;
-    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
+    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, redBullet: 0, airSupport: 0 };
     if (allowed) {
       ["healing", "frenzy", "instantKill", "blueShield"].forEach(function (id) {
         this.runShop[id] = this.shopData.boosts[id] || 0;
@@ -171,7 +165,6 @@
     }
     this.runShop.rapidBullet = this.shopData.boosts.rapidBullet || 0;
     this.shopData.boosts.rapidBullet = 0;
-    this.normalizeWeaponShopItems(this.shopData);
     Config.shop.items.forEach(function (item) {
       if (!this.isShopItemAvailable("items", item.id)) { return; }
       this.runShop[item.id] = this.shopData.items[item.id] || 0;

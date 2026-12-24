@@ -22,7 +22,14 @@
   };
 
   Game.prototype.getBossSkillConfig = function (skill) {
-    return bossConfig.skills[skill] || null;
+    if (bossConfig.skills[skill]) { return bossConfig.skills[skill]; }
+    var variants = Rework.environmentVariants || {};
+    var environmentIds = Object.keys(variants);
+    for (var index = 0; index < environmentIds.length; index += 1) {
+      var boss = variants[environmentIds[index]].boss;
+      if (boss && boss.activeSkill && boss.activeSkill.id === skill) { return boss.activeSkill; }
+    }
+    return null;
   };
 
   Game.prototype.getBossSkillPool = function () {
@@ -289,6 +296,16 @@
     var state = enemy.skill_states[skillId];
     var skill = this.getBossSkillConfig(skillId);
     if (!state || !skill) { enemy.active_skill = null; return; }
+    if (skill.type) {
+      // 环境 BOSS 专属主动技能：预警结束时一次性激活；持续区域由 enemyHazards 接管。
+      if (state.phase === "warning") {
+        state.timer -= deltaTime;
+        if (state.timer > 0) { return; }
+        this.activateEnvironmentBossSkill(enemy, skill, state);
+        this.finishBossSkill(enemy, skillId);
+      }
+      return;
+    }
     if (state.phase === "warning") {
       if (["volley", "bombard", "charge", "laser"].indexOf(skillId) !== -1 && this.player.alive) {
         state.aimAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
@@ -389,7 +406,97 @@
       state.effectElapsed = 0;
     }
     if (skillId === "charge") { state.hitPlayer = false; }
+    if (skill.type) { this.prepareEnvironmentBossSkill(enemy, skill, state); }
     return true;
+  };
+
+  Game.prototype.getEnvironmentBossHazardCenters = function (enemy, skill) {
+    var count = Math.max(1, skill.count || skill.circleCount || 1);
+    var player = this.player;
+    var centers = [{ x: player.x, y: player.y }];
+    if (count <= 1) { return centers; }
+    var baseAngle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+    var spread = skill.spreadDistance || skill.spreadRadius || 130;
+    for (var index = 1; index < count; index += 1) {
+      var angle = baseAngle + (Math.PI * 2 * index / count) + 0.25;
+      var distance = count === 2 ? spread : spread * (0.78 + (index % 2) * 0.22);
+      centers.push({ x: player.x + Math.cos(angle) * distance, y: player.y + Math.sin(angle) * distance });
+    }
+    return centers;
+  };
+
+  Game.prototype.prepareEnvironmentBossSkill = function (enemy, skill, state) {
+    var centers = this.getEnvironmentBossHazardCenters(enemy, skill);
+    if (skill.type === "acidBarrage") {
+      state.aimAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+      return;
+    }
+    centers.forEach(function (center, index) {
+      if (skill.type === "electromagneticStorm") {
+        this.addEnemyHazard({
+          type: "emStorm", x: center.x, y: center.y, radius: skill.radius,
+          delay: skill.warning, duration: skill.duration, remaining: skill.duration,
+          tickInterval: skill.tickInterval, tickTimer: skill.tickInterval, damage: skill.damage,
+          slowMultiplier: skill.slowMultiplier, slowDuration: skill.slowDuration,
+          sourceEnemy: enemy, color: "#5cecff"
+        });
+      } else if (skill.type === "fallingRocks") {
+        this.addEnemyHazard({
+          type: "fallingRock", x: center.x, y: center.y, radius: skill.radius,
+          delay: skill.warning, once: true, damage: skill.damage, sourceEnemy: enemy, color: "#e2c282"
+        });
+      } else if (skill.type === "gasEruption") {
+        this.addEnemyHazard({
+          type: "gasEruption", x: center.x, y: center.y, radius: skill.radius,
+          delay: skill.warning, duration: skill.duration, remaining: skill.duration,
+          tickInterval: skill.tickInterval, tickTimer: skill.tickInterval, damage: skill.damage,
+          sourceEnemy: enemy, color: "#b6e36d"
+        });
+      } else if (skill.type === "chainLightning") {
+        this.addEnemyHazard({
+          type: "lightningStrike", x: center.x, y: center.y, radius: skill.radius,
+          delay: skill.warning + index * (skill.interval || 0), once: true, damage: skill.damage,
+          sourceEnemy: enemy, color: "#ffe66d"
+        });
+      } else if (skill.type === "iceRain") {
+        this.addEnemyHazard({
+          type: "iceRain", x: center.x, y: center.y, radius: skill.radius,
+          delay: skill.warning + index * 0.08, once: true, damage: skill.damage,
+          slowMultiplier: skill.slowMultiplier, slowDuration: skill.slowDuration,
+          sourceEnemy: enemy, color: "#d9fbff"
+        });
+      }
+    }, this);
+  };
+
+  Game.prototype.activateEnvironmentBossSkill = function (enemy, skill, state) {
+    if (skill.type !== "acidBarrage") {
+      TankGame.Effects.ring(enemy.x, enemy.y, enemy.variantColor || "#ffd166", 28, 0.55);
+      return;
+    }
+    var aim = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+    var muzzleDistance = TankGame.Entities.getMuzzleDistance(enemy);
+    for (var index = 0; index < skill.count; index += 1) {
+      var ratio = skill.count > 1 ? index / (skill.count - 1) * 2 - 1 : 0;
+      var angle = aim + ratio * skill.halfSpreadRadians;
+      var bullet = TankGame.Entities.createBullet(
+        enemy.x + Math.cos(angle) * muzzleDistance,
+        enemy.y + Math.sin(angle) * muzzleDistance,
+        angle,
+        "enemy"
+      );
+      bullet.bossAcidShot = true;
+      bullet.sourceEnemy = enemy;
+      bullet.damage = skill.damage;
+      bullet.speed = skill.speed;
+      bullet.radius = skill.bulletRadius || 8;
+      bullet.lifetime = 3.2;
+      bullet.slowMultiplier = skill.slowMultiplier;
+      bullet.slowDuration = skill.slowDuration;
+      this.bullets.push(bullet);
+    }
+    TankGame.Effects.burst(enemy.x, enemy.y, "#a7f26b", 30, 190);
+    TankGame.Audio.play("enemyShoot");
   };
 
   Game.prototype.isBossMovementLocked = function (enemy) {

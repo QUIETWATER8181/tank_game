@@ -34,6 +34,7 @@
   };
   await waitFor(() => window.__reworkProbeGame, 5000, '捕获主循环 Game 实例');
   const game = window.__reworkProbeGame;
+  const quotaEnemies = () => game.enemies.filter((enemy) => ['baseGuard', 'baseMinion', 'baseTurret', 'suicideCar', 'engineer'].indexOf(enemy.spawnRole) === -1);
 
   document.getElementById('singlePlayerButton').click();
   await waitFor(() => visible('singleModePanel'), 8000, '单打面板打开');
@@ -42,9 +43,11 @@
   endlessOption.click();
   await waitFor(() => text('modeValue') === '无尽', 5000, '选中无尽模式');
   document.getElementById('startButton').click();
-  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.enemies.length === 4, 8000, '无尽第 1 关开局');
+  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && quotaEnemies().length === 4, 8000, '无尽第 1 关开局');
   assert(game.state !== 'FIELD_ROLL', '新规则不再进入旧 FIELD_ROLL 轮盘');
-  assert(game.enemies.every((enemy) => enemy.spawnRole === 'normal' && enemy.health === 100 && enemy.bulletDamage === 20), '第 1 层第 1 关应为 4 辆 100/20 普通敌坦');
+  assert(quotaEnemies().every((enemy) => enemy.spawnRole === 'normal' && enemy.health === 100 && enemy.bulletDamage === 20), '第 1 层第 1 关应为 4 辆 100/20 普通敌坦');
+  assert(game.enemyBase && game.enemyBase.health === 560 && game.enemies.some((enemy) => enemy.spawnRole === 'baseTurret'), '无尽第 1 关含基地 560HP 与 1 座炮台');
+  assert(game.worldMap.key && game.worldMap.isEndlessLayout, '无尽专用 2.5D 地图和钥匙已生成');
   assert(game.player.maxHealth === 125 && game.player.bulletDamage === 30, '无尽玩家 125/30 基础值');
   assert(game.activeEnvironmentId === 'futureTech' && game.getActiveFieldSkill() === null, '未解锁时未来科技不自动给技能');
   assert(!visible('fieldSkillHud') && !visible('crystalHud'), '未解锁场地技能时战斗 UI 不显示技能/能量条');
@@ -81,11 +84,17 @@
   assert(game.bullets[0].fieldObstacleDamageMultiplier === 2, '机械飞升障碍物伤害 ×2');
   await waitFor(() => text('crystalValue') === '0%', 2000, 'G 消耗后 HUD 回到 0%');
 
-  // 同环境跨关保留：清场→奖励→下一关，能量 50 不清零，机械飞升本关状态重置。
+  // 同环境跨关保留：新胜利规则为拿钥匙回出生点（不需要清场）；能量 50 不清零，机械飞升本关状态重置。
   game.fieldEnergy = 50;
   game.score = 0;
-  game.enemies = [];
-  await waitFor(() => visible('rewardPanel') && game.state === 'REWARD', 4000, '第 1 关清场进入奖励');
+  game.player.invulnerable = 999;
+  const firstKey = game.worldMap.key;
+  game.player.x = firstKey.x; game.player.y = firstKey.y;
+  await waitFor(() => firstKey.picked, 2500, '拾取第 1 关钥匙');
+  assert(game.enemies.some((enemy) => enemy.alive && !enemy.isDrone), '拿钥匙时仍可有敌人存活');
+  assert(text('objectiveValue') === '已取得钥匙 · 返回出生点', 'HUD 显示已取得钥匙 · 返回出生点');
+  game.player.x = game.worldMap.playerSpawn.x; game.player.y = game.worldMap.playerSpawn.y;
+  await waitFor(() => visible('rewardPanel') && game.state === 'REWARD', 4000, '钥匙 + 出生点进入奖励');
   assert(game.partsTotalReward === 1 && game.score === 0, '第 1 关只发 +1 零件，不加旧过关分');
   const firstReward = document.querySelector('#rewardOptions [data-reward-index]');
   assert(firstReward, '奖励三选一没有渲染');
@@ -98,10 +107,20 @@
   // 环境末关：分数翻倍；选完两次奖励进入第 7 关，换环境能量清零、对应技能未解锁则 HUD 隐藏。
   game.state = 'PLAYING';
   game.endlessLevel = 6;
+  game.resetWorld(true);
+  game.state = 'PLAYING';
   game.score = 100;
   game.fieldEnergy = 40;
-  game.enemies = [];
-  await waitFor(() => game.state === 'REWARD' && visible('rewardPanel') && game.rewardLevel === 6, 4000, '第 6 关清场进入奖励');
+  game.player.invulnerable = 999;
+  const sixthBoss = game.findLevelBoss();
+  assert(sixthBoss && game.worldMap.isBossMap && game.worldMap.key === null, '第 6 关 BOSS 图没有钥匙');
+  sixthBoss.bossShieldCharges = 0; sixthBoss.health = 1;
+  game.damageEnemy(sixthBoss, 99999, sixthBoss.x, sixthBoss.y);
+  await waitFor(() => game.worldMap.escapeGate.open, 2500, '击败 BOSS 后逃生通道开启');
+  assert(game.state === 'PLAYING', 'BOSS 死亡本身不自动过关');
+  game.score = 100; // 去掉击杀 BOSS 的 +30 分，单看环境末关翻倍
+  game.player.x = game.worldMap.escapeGate.x; game.player.y = game.worldMap.escapeGate.y;
+  await waitFor(() => game.state === 'REWARD' && visible('rewardPanel') && game.rewardLevel === 6, 4000, '进入逃生通道进入奖励');
   assert(game.score === 200, '每闯过一个环境，分数翻倍');
   const rewardSix = document.querySelector('#rewardOptions [data-reward-index]');
   rewardSix.click();
@@ -112,15 +131,17 @@
   assert(game.fieldEnergy === 0, '换环境能量清零');
   assert(game.getActiveFieldSkill() === null, '古老遗迹未解锁不死图腾时不自动生效');
   await waitFor(() => !visible('fieldSkillHud') && !visible('crystalHud'), 3000, '换到未解锁环境后隐藏技能/能量 UI');
-  await waitFor(() => text('enemyValue') === '5', 3000, 'HUD 刷新第 2 层第 1 关 5 个普通敌坦');
-  assert(game.enemies.length === 5 && game.enemies.every((enemy) => enemy.health === 115 && enemy.bulletDamage === 25), '第 2 层第 1 关 5 辆 115/25 普通敌坦');
+  await waitFor(() => quotaEnemies().length === 5, 3000, '第 2 层第 1 关 5 个普通敌坦配额');
+  await waitFor(() => text('enemyValue') === String(game.enemies.filter((enemy) => enemy.alive && !enemy.isDrone).length), 3000, 'HUD 刷新当前全部敌军（含基地守卫 / 炮台）');
+  assert(quotaEnemies().every((enemy) => enemy.health === 115 && enemy.bulletDamage === 25), '第 2 层第 1 关 5 辆 115/25 普通敌坦');
 
   return {
     passed: true,
     environment: game.activeEnvironmentId,
     level: game.endlessLevel,
     energy: game.fieldEnergy,
-    enemies: game.enemies.length,
+    enemies: quotaEnemies().length,
+    totalEnemiesIncludingBase: game.enemies.length,
     hudHiddenWithoutUnlockOrEnvironmentSkill: true,
     gKeyMechanicalAscension: true,
     energyRetainedWithinEnvironment: true,

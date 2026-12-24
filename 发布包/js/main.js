@@ -156,6 +156,10 @@ window.__steel2dBoot = function () {
   // 左上角那排战斗数值（命数/生命/敌军/得分…）。主菜单里它正好压在「零件 + 商店」那一行上，
   // 所以 MENU / SHOP 状态直接整排隐藏，只在战斗相关状态显示。
   var hud = document.querySelector(".hud");
+  var endlessMinimap = document.getElementById("endlessMinimap");
+  var endlessMinimapContext = endlessMinimap && endlessMinimap.getContext ? endlessMinimap.getContext("2d") : null;
+  var objectiveHud = document.getElementById("objectiveHud");
+  var objectiveValue = document.getElementById("objectiveValue");
   var healthValue = document.getElementById("healthValue");
   var healthHud = healthValue.parentElement;
   var modeValue = document.getElementById("modeValue");
@@ -217,6 +221,9 @@ window.__steel2dBoot = function () {
     crystalValue.textContent = Math.floor(game.fieldEnergy || 0) + "%";
     levelValue.textContent = (game.selectedMode === "endless" || game.selectedMode === "blast") ? "第 " + game.endlessLevel + " 关" :
       (game.selectedMode === "brave" ? "第 " + game.braveLevel + " 关" : game.challengeLevel + " / " + game.maxChallengeLevel);
+    var objectiveText = game.getEndlessObjectiveText ? game.getEndlessObjectiveText() : "";
+    if (objectiveHud) { objectiveHud.hidden = !objectiveText; }
+    if (objectiveValue) { objectiveValue.textContent = objectiveText || "--"; }
     countdownLabel.textContent = game.selectedMode === "challenge" ? "第 " + game.challengeLevel + " 关 · 准备战斗" :
       ((game.selectedMode === "endless" || game.selectedMode === "blast") ? (game.mode.label + " · 第 " + game.endlessLevel + " 关") :
         (game.selectedMode === "brave" ? "勇者行动 · 第 " + game.braveLevel + " 关" : "准备战斗"));
@@ -508,6 +515,7 @@ window.__steel2dBoot = function () {
       '</div></div>' +
       '<p class="evo-swipe-hint">左右滑动查看完整进化树</p>' +
       '<div class="evo-legend"><span><i class="evo-dot is-owned"></i>已点亮</span><span><i class="evo-dot is-available"></i>可点亮</span><span><i class="evo-dot is-locked"></i>未解锁</span><span class="evo-legend-rule">路线规则：同线逐阶点亮；上一阶段任意点亮 2 个节点后，下一阶段开放。</span></div>' +
+      ordnanceMarkup() +
       '<section class="evo-section evo-skills" aria-label="环境专精">' +
         '<div class="evo-section-head"><div><h3>环境专精</h3><p>六条场地技能进化线 · 解锁后进入对应环境自动生效 · G 键触发</p></div><small>永久解锁 · 每级耗能 -2</small></div>' +
         '<div class="evo-skill-grid">' + skillCards + '</div>' +
@@ -517,6 +525,25 @@ window.__steel2dBoot = function () {
         logistics +
       '</section>' +
       '</div>';
+  }
+
+  function ordnanceMarkup() {
+    var state = game.getOrdnanceState ? game.getOrdnanceState() : null;
+    if (!state) { return ""; }
+    var cards = state.nodes.map(function (node) {
+      var active = node.active;
+      var locked = !node.unlocked;
+      var unaffordable = locked && node.cost > game.parts;
+      var action = active ? "使用中" : (locked ? "解锁 · " + node.cost + " 零件" : "切换");
+      return '<article class="evo-ordnance-card ' + (active ? "is-active" : (locked ? "is-locked" : "is-unlocked")) + '">' +
+        '<div class="evo-ordnance-copy"><span class="evo-ordnance-glyph" aria-hidden="true">' + node.glyph + '</span><div><h4>' + node.label + '</h4><p>' + node.description + '</p></div></div>' +
+        '<button type="button" class="shop-buy-button evo-ordnance-button' + (unaffordable ? " is-unaffordable" : "") + '" data-ordnance-id="' + node.id + '" data-ordnance-status="' + node.status + '"' + (active ? " disabled" : "") + '>' + action + '</button>' +
+        '</article>';
+    }).join("");
+    return '<section class="evo-section evo-ordnance" aria-label="军械切换">' +
+      '<div class="evo-section-head"><div><h3>军械切换</h3><p>三选一 · 解锁后永久切换 · 没有等级或概率成长</p></div><small>仅无尽 / 勇者 · 与红弹可并存</small></div>' +
+      '<div class="evo-ordnance-grid">' + cards + '</div>' +
+      '</section>';
   }
 
   function skinBonusSummary(skinId) {
@@ -1485,11 +1512,26 @@ window.__steel2dBoot = function () {
   shopItems.addEventListener("click", function (event) {
     var economyButton = event.target.closest("[data-economy-action]");
     var evoButton = event.target.closest("[data-evo-node]");
+    var ordnanceButton = event.target.closest("[data-ordnance-id]");
     var refitButton = event.target.closest("[data-refit-id]");
     var refitItem;
     var refitResult;
     if (economyButton) {
       runEconomyAction(economyButton.dataset.economyAction);
+      return;
+    }
+    if (ordnanceButton) {
+      var ordnanceResult = game.purchaseOrdnance(ordnanceButton.dataset.ordnanceId);
+      var ordnanceNode = TankGame.ReworkConfig.ordnance.nodes.find(function (node) { return node.id === ordnanceButton.dataset.ordnanceId; });
+      if (ordnanceResult.ok) {
+        shopStatus.textContent = (ordnanceResult.cost > 0 ? "已解锁并切换为 " : "已切换为 ") + (ordnanceNode ? ordnanceNode.label : ordnanceResult.mode);
+      } else if (ordnanceResult.reason === "parts") {
+        shopStatus.textContent = "零件不足，还需要 " + ordnanceResult.shortfall + " 零件";
+      } else {
+        shopStatus.textContent = "无法切换该军械";
+      }
+      renderShop();
+      syncInterface();
       return;
     }
     if (evoButton) {
@@ -1555,7 +1597,7 @@ window.__steel2dBoot = function () {
         bulk = true;
       }
       if (!bulk) {
-        shopStatus.textContent = result.ok ? "已获得 " + item.label + (result.free ? "（今日全解锁免费）" : "") : (result.reason === "parts" ? "零件不足，还需要 " + ((result.nextCost !== undefined ? result.nextCost : result.cost) - game.parts) + " 零件" : (result.reason === "exclusive" ? "炸弹、迫击炮、红色子弹只能三选一" : (result.reason === "mode" ? "当前模式不可使用该商品" : "该商品已达到上限")));
+        shopStatus.textContent = result.ok ? "已获得 " + item.label + (result.free ? "（今日全解锁免费）" : "") : (result.reason === "parts" ? "零件不足，还需要 " + ((result.nextCost !== undefined ? result.nextCost : result.cost) - game.parts) + " 零件" : (result.reason === "mode" ? "当前模式不可使用该商品" : "该商品已达到上限"));
       }
     }
     renderShop();
@@ -2152,6 +2194,16 @@ window.__steel2dBoot = function () {
     if (accumulator > Config.fixedStep * 3) { accumulator = 0; }
 
     game.render(accumulator / Config.fixedStep);
+    var minimapVisible = game.selectedMode === "endless" && game.worldMap && game.worldMap.isEndlessLayout &&
+      [Config.states.COUNTDOWN, Config.states.PLAYING, Config.states.PAUSED].indexOf(game.state) !== -1;
+    if (endlessMinimap) {
+      endlessMinimap.hidden = !minimapVisible;
+      if (minimapVisible && endlessMinimapContext) { game.drawEndlessMinimap(endlessMinimapContext, 160, 110); }
+    }
+    if (objectiveHud) {
+      objectiveHud.hidden = !minimapVisible;
+      if (minimapVisible && objectiveValue) { objectiveValue.textContent = game.getEndlessObjectiveText(); }
+    }
     if (statsEl) {
       if (!statsLastUpdate) { statsLastUpdate = currentTime; }
       var statsElapsed = currentTime - statsLastUpdate;

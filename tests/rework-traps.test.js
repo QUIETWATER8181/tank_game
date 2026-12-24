@@ -102,20 +102,20 @@ TankGame.ReworkConfig.environments.forEach(function (environment) {
   assert.strictEqual(game.worldMap.obstacles.filter(function (obstacle) { return obstacle.kind === "C"; }).length, 2);
   assert.strictEqual(game.endlessFieldSkill, null, "生成机关/能量罐不要求解锁技能");
   var variants = TankGame.ReworkConfig.environmentVariants[environment.id];
-  assert.ok(variants.eliteVariants.length >= 2 && variants.eliteVariants.length <= 3, "每环境 2–3 个环境精英变体占位");
+  assert.ok(variants.eliteVariants.length >= 2 && variants.eliteVariants.length <= 3, "每环境 2–3 个环境精英变体");
   assert.strictEqual(variants.boss.id.indexOf(environment.id + ".boss"), 0);
-  assert.ok(variants.eliteVariants.every(function (variant) { return variant.status === "placeholder"; }));
+  assert.ok(variants.eliteVariants.every(function (variant) { return variant.status === "active" && variant.activeSkill && variant.affix; }));
 });
 var variantGame = createGame("futureTech");
 variantGame.endlessLevel = 3;
 variantGame.resetWorld(true);
 variantGame.state = TankGame.Config.states.PLAYING;
 var envElite = variantGame.enemies.find(function (enemy) { return enemy.eliteVariant === "environment"; });
-assert.ok(envElite && envElite.variantId && envElite.variantStatus === "placeholder", "环境精英带稳定 variantId 占位");
+assert.ok(envElite && envElite.variantId && envElite.variantStatus === "active", "环境精英带稳定 variantId 并可运行");
 variantGame.endlessLevel = 6;
 variantGame.resetWorld(true);
 var envBoss = variantGame.findLevelBoss();
-assert.ok(envBoss && envBoss.variantId === "futureTech.boss" && envBoss.variantStatus === "placeholder", "环境 BOSS 带稳定 variantId 占位");
+assert.ok(envBoss && envBoss.variantId === "futureTech.boss" && envBoss.variantStatus === "active", "环境 BOSS 带稳定 variantId 并可运行");
 
 // ---------------------------------------------------------------- 能量罐实体
 var canGame = createGame("futureTech");
@@ -284,7 +284,12 @@ var droneOnly = createGame("futureTech");
 droneOnly.enemies = [drone];
 droneOnly.state = TankGame.Config.states.PLAYING;
 droneOnly.update(1 / 60);
-assert.strictEqual(droneOnly.state, TankGame.Config.states.REWARD, "无人机不影响通关判定");
+assert.strictEqual(droneOnly.state, TankGame.Config.states.PLAYING, "无尽新规则下清场不自动过关");
+droneOnly.worldMap.key.picked = true;
+droneOnly.player.x = droneOnly.worldMap.playerSpawn.x;
+droneOnly.player.y = droneOnly.worldMap.playerSpawn.y;
+droneOnly.updateEndlessObjectives(0);
+assert.strictEqual(droneOnly.state, TankGame.Config.states.REWARD, "无人机不影响钥匙 + 出生点通关判定");
 
 // ---------------------------------------------------------------- 古老遗迹
 var ruins = createGame("ancientRuins");

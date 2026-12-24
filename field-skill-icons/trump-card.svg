@@ -1,18 +1,86 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
-  <defs><linearGradient id="table" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#403725"/><stop offset="1" stop-color="#181b20"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff1a1"/><stop offset=".45" stop-color="#d99a3e"/><stop offset="1" stop-color="#7b4523"/></linearGradient><filter id="drop" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="6" dy="9" stdDeviation="3" flood-color="#0b0d11" flood-opacity=".8"/></filter></defs>
-  <!-- Layer 1: tactical table -->
-  <rect width="288" height="288" fill="url(#table)"/><path d="M0 195 288 58v230H0Z" fill="#252a29"/><path d="m0 226 288-137M0 269 288 131M28 32l232 234" stroke="#6c5935" stroke-width="7" opacity=".55"/>
-  <g fill="#68746f" opacity=".7"><rect x="23" y="61" width="58" height="15"/><rect x="211" y="214" width="53" height="14"/><rect x="23" y="242" width="30" height="11"/></g>
-  <ellipse cx="145" cy="235" rx="92" ry="16" fill="#0b0d11" opacity=".58"/>
-  <!-- Layer 2: command bunker and targeting tank -->
-  <g stroke="#171b20" stroke-width="8" stroke-linejoin="round" filter="url(#drop)">
-    <path d="M53 231h182l-18 27H71Z" fill="#1a2025"/><rect x="74" y="198" width="141" height="35" fill="#79827c"/>
-    <path d="M95 198v-43h99v43M108 155l10-29h53l12 29Z" fill="#586663"/><path d="M144 126v-25"/><rect x="135" y="91" width="19" height="14" fill="#be9161"/>
-    <path d="M110 172h67v15h-67Z" fill="#1c2c31"/><circle cx="126" cy="179" r="4" fill="#ffd166"/><circle cx="161" cy="179" r="4" fill="#ff715c"/>
-    <path d="m108 205-28-24m99 24 28-24" fill="none"/><circle cx="144" cy="151" r="10" fill="#ffd166"/>
+  <title>密命王牌 · 普通态</title>
+  <desc>暗色指挥桌上，一柄以王牌为护符的金边斩刃斜挥而出，弧光与火星划破靶场，领域尚未展开。</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="78%"><stop stop-color="#332f27"/><stop offset=".5" stop-color="#17191e"/><stop offset="1" stop-color="#07090d"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff6c5"/><stop offset=".3" stop-color="#ffd166"/><stop offset=".68" stop-color="#d4932e"/><stop offset="1" stop-color="#7d4b1c"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#c9d2ca"/><stop offset=".35" stop-color="#7e8988"/><stop offset=".72" stop-color="#414b50"/><stop offset="1" stop-color="#1c232a"/></linearGradient>
+    <linearGradient id="slash" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#ff9e28"/><stop offset=".38" stop-color="#ffd05e"/><stop offset=".72" stop-color="#fff4b7"/><stop offset="1" stop-color="#fffbe3"/></linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="2" dy="7" stdDeviation="3.5" flood-color="#020305" flood-opacity=".86"/></filter>
+  </defs>
+
+  <!-- 01 · 暗色指挥桌与压暗的王牌牌背 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <g transform="rotate(-15 102 114)" opacity=".82">
+    <rect x="55" y="48" width="94" height="132" rx="8" fill="#12161b" stroke="#6d532b" stroke-width="4"/>
+    <rect x="62" y="55" width="80" height="118" rx="4" fill="none" stroke="#9d7939" stroke-width="2" opacity=".65"/>
+    <path d="M102 86c-7 14-27 23-27 40 0 12 13 17 23 9l-6 20h20l-6-20c10 8 23 3 23-9 0-17-20-26-27-40Z" fill="none" stroke="#9d7939" stroke-width="3" opacity=".7"/>
+    <path d="m71 67 6 7-6 7-6-7Zm62 88 6 7-6 7-6-7Z" fill="#b38a46" opacity=".7"/>
   </g>
-  <path d="M75 198h140l-12 7H87Z" fill="#f4f0c7" opacity=".25"/>
-  <path d="M74 233h141l-13 15H87Z" fill="#0c1116" opacity=".72"/>
-  <!-- Layer 3: decisive card and sightline -->
-  <g stroke="#ffd166" stroke-width="6" fill="none"><path d="m205 34 35 13-12 43-36-13Z" fill="#402d24"/><path d="m208 48 8 12 13-2-10 10 4 13-12-8-12 6 5-13-8-10 14 2Z"/><path d="M43 49 246 151" stroke-dasharray="7 8" opacity=".72"/></g>
+  <g fill="none" stroke="#b28a49" opacity=".2">
+    <circle cx="207" cy="132" r="85" stroke-width="2"/><circle cx="207" cy="132" r="70" stroke-width="3" stroke-dasharray="15 8"/><circle cx="207" cy="132" r="50" stroke-width="2"/>
+    <path d="M207 42v180M117 132h180M145 71l123 122M269 71 145 193" stroke-width="2"/>
+  </g>
+  <path d="M0 171 288 106v182H0Z" fill="#13171c" opacity=".88"/>
+  <path d="M0 197 288 134M0 232 288 169M0 268 288 205M22 288 114 163M110 288 177 165M214 288 260 182" fill="none" stroke="#8b6a37" stroke-width="2" opacity=".25"/>
+  <path d="M0 0h39l9 35-22 16L0 39Zm288 0h-42l-8 37 23 14 27-12Z" fill="#0a0d11" opacity=".85"/>
+  <path d="M15 15h18v4H15Zm236 0h20v4h-20Z" fill="#8c6b36" opacity=".55"/>
+  <g fill="#b98c48" opacity=".6"><circle cx="18" cy="253" r="3"/><circle cx="270" cy="238" r="3"/><circle cx="264" cy="265" r="2"/><circle cx="35" cy="273" r="2"/></g>
+  <path d="m22 263 12-7m3 12 12-7m3 12 12-7" stroke="#b07d32" stroke-width="3" opacity=".3"/>
+
+  <!-- 02 · 斩击弧光 -->
+  <ellipse cx="139" cy="192" rx="112" ry="38" transform="rotate(-34 139 192)" fill="#000" opacity=".28"/>
+  <g filter="url(#glow)">
+    <path d="M39 249C31 166 82 73 209 28c-84 37-122 98-130 167-3 25 0 44 8 61Z" fill="url(#slash)" opacity=".94"/>
+    <path d="M48 240C43 163 91 81 198 39" fill="none" stroke="#fff9dc" stroke-width="3.5" opacity=".86"/>
+  </g>
+  <path d="M72 255C54 170 104 92 214 55M89 254C78 183 122 108 218 71" fill="none" stroke="#ffd166" stroke-width="2.5" opacity=".52"/>
+  <path d="M58 71C112 78 173 102 231 153" fill="none" stroke="#ffcb5a" stroke-width="2" stroke-dasharray="17 8 5 8" opacity=".42"/>
+
+  <!-- 03 · 王牌斩刃：刀身、护符、握柄与流苏 -->
+  <g transform="rotate(38 144 150)" filter="url(#drop)" stroke="#090b0e" stroke-linejoin="round">
+    <g transform="rotate(-8 99 197)">
+      <rect x="78" y="165" width="42" height="64" rx="4" fill="#171a20" stroke="#efc15a" stroke-width="3.5"/>
+      <rect x="83" y="170" width="32" height="54" rx="2" fill="none" stroke="#876532" stroke-width="1.5"/>
+      <path d="M99 183c-3 7-13 12-13 21 0 6 7 9 12 5l-3 11h10l-3-11c5 4 12 1 12-5 0-9-10-14-13-21Z" fill="#e7b850" stroke="#3a2812" stroke-width="1.5"/>
+      <path d="m86 174 3 4-3 4-3-4Zm26 43 3 4-3 4-3-4Z" fill="#e7b850" stroke="none"/>
+    </g>
+
+    <path d="M144 20 166 66l8 38-2 86-14 12h-28l-14-12-2-86 8-38Z" fill="url(#steel)" stroke-width="6"/>
+    <path d="M144 20 166 66l8 38-2 86-14 12h-7l12-13 2-86-8-39Z" fill="url(#gold)" stroke="none"/>
+    <path d="M144 30 130 72l-8 34 1 81 9 8 1-86 6-37Z" fill="#dbe9e2" opacity=".26" stroke="none"/>
+    <path d="M144 51v143" stroke="#0d1418" stroke-width="5" stroke-linecap="round"/>
+    <path d="M138 82v104" stroke="#ffd166" stroke-width="2.2" opacity=".8"/>
+    <path d="M144 101c-6 12-24 21-24 37 0 11 12 15 20 8l-5 19h18l-5-19c8 7 20 3 20-8 0-16-18-25-24-37Z" fill="#11181d" stroke="#ffd166" stroke-width="4"/>
+    <path d="M144 112c-3 8-14 14-14 24 0 5 7 7 11 4l-3 10h12l-3-10c4 3 11 1 11-4 0-10-11-16-14-24Z" fill="url(#gold)" stroke="none"/>
+    <path d="m144 160 6 8-6 8-6-8Z" fill="#ffd166" stroke="#3d2a12" stroke-width="2"/>
+    <path d="m157 101 6 9-6 8m-26-17-6 9 6 8m14 72-4 7m10-7 4 7" fill="none" stroke="#ffd166" stroke-width="2.5" opacity=".8"/>
+
+    <path d="M94 206c-15-2-22-15-17-27 11 8 19 15 29 17Z" fill="url(#gold)" stroke-width="5"/>
+    <path d="M194 206c15-2 22-15 17-27-11 8-19 15-29 17Z" fill="url(#gold)" stroke-width="5"/>
+    <path d="M95 198h98l10 14-10 14H95l-10-14Z" fill="url(#gold)" stroke-width="5"/>
+    <rect x="102" y="204" width="84" height="16" rx="2" fill="#3a2a17" stroke="#160e07" stroke-width="2.5"/>
+    <path d="m144 202 10 10-10 10-10-10Z" fill="#e65743" stroke="#3f150f" stroke-width="2.5"/>
+    <path d="m139 209 4-3 5 4-5 5-5-4Z" fill="#ffd8b2" stroke="none"/>
+    <path d="M108 211h16m40 0h16" stroke="#dba84e" stroke-width="2" opacity=".7"/>
+
+    <rect x="137" y="224" width="14" height="39" rx="4" fill="#392a1f" stroke-width="5"/>
+    <path d="M137 232l14 5m-14 5 14 5m-14 5 14 5" fill="none" stroke="#b58c50" stroke-width="2.5"/>
+    <path d="M132 262h24l6 9-18 12-18-12Z" fill="url(#gold)" stroke-width="5"/>
+    <path d="m144 268 5 6-5 6-5-6Z" fill="#3b2815" stroke="none"/>
+    <path d="M144 283c8 11 21 6 27 18" fill="none" stroke="#a83d3b" stroke-width="4" stroke-linecap="round"/>
+    <path d="m169 296-1 7m8-9 1 8m7-10 3 7" stroke="#c65448" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- 04 · 切刃高光、飞散火星与碎金 -->
+  <g fill="none" stroke="#fff0b1" stroke-width="2.5" stroke-linecap="round" opacity=".82">
+    <path d="M223 37 240 21M235 54l20 2M213 28l6-18M232 71l13 11M74 89l-9-12M57 119l-12-5"/>
+  </g>
+  <g fill="#ffe28a">
+    <path d="m61 78 5-9 3 10-8 7Zm50-39 5-8 2 9-7 6Zm105 10 7-4 1 8-8 3Zm34 76 7-5 2 8-8 4ZM49 153l7-5 1 8-8 4Zm8 80 6-5 2 8-8 4Z"/>
+    <rect x="31" y="112" width="4" height="4"/><rect x="249" y="146" width="3" height="3"/><rect x="96" y="41" width="3" height="3"/><rect x="253" y="111" width="2" height="2"/><rect x="71" y="240" width="3" height="3"/>
+  </g>
+  <path d="m48 194 4-5 4 5-4 6Zm170-122 5-4 3 6-5 4Z" fill="#ffbe4a" filter="url(#glow)"/>
+  <path d="M44 277h200" stroke="#443722" stroke-width="2" opacity=".6"/>
 </svg>

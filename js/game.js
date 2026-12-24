@@ -27,6 +27,8 @@
     }
     this.mapRunSeed = this.onlineRoom && this.onlineRoom.seed ? this.onlineRoom.seed : (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     this.worldMap = null;
+    this.enemyBase = null;
+    this._baseMinionSequence = 0;
     this.player = null;
     this.enemies = [];
     this.bullets = [];
@@ -38,8 +40,14 @@
     this.bossWarParticleDelay = 0;
     this.bossWarParticleFade = 0;
     this.bossFirePits = [];
+    this.lavaMeteors = [];
+    this.lavaMeteorCooldown = 0;
+    this.chainLightningFx = [];
+    this.emShieldFlash = 0;
+    this.enemyHazards = [];
+    this.enemyHazardSequence = 0;
+    this.enemySkillFx = [];
     this.muzzleFlashes = [];
-    this.frontStepTrails = [];
     this.bossCloneTrails = [];
     this.rearGuards = [];
     this.rearGuardCooldown = 0;
@@ -69,16 +77,27 @@
     this.blastExtracted = false;
     this.blastExtractionAvailable = false;
     this.shopData = this.loadShopData();
+    var shopMigrationChanged = false;
     if (this.shopData._evolutionMigration) {
       var evolutionMigration = this.shopData._evolutionMigration;
       delete this.shopData._evolutionMigration;
+      shopMigrationChanged = true;
       if (evolutionMigration.refund > 0) {
         this.parts += evolutionMigration.refund;
         this.saveParts();
       }
-      this.saveShopData();
     }
-    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
+    if (this.shopData._ordnanceMigration) {
+      var ordnanceMigration = this.shopData._ordnanceMigration;
+      delete this.shopData._ordnanceMigration;
+      shopMigrationChanged = true;
+      if (ordnanceMigration.refund > 0) {
+        this.parts += ordnanceMigration.refund;
+        this.saveParts();
+      }
+    }
+    if (shopMigrationChanged) { this.saveShopData(); }
+    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, redBullet: 0, airSupport: 0 };
     this.shopHealingTimer = 10;
     this.comboCount = 0;
     this.comboTimer = 0;
@@ -256,7 +275,7 @@
   Game.prototype.loadShopData = function () {
     var parsed;
     var evolutionApi = TankGame.ReworkEvolution || null;
-    var data = { evolution: evolutionApi ? evolutionApi.getDefaultState() : { armor: 0, firepower: 0, mobility: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
+    var data = { evolution: evolutionApi ? evolutionApi.getDefaultState() : { armor: 0, firepower: 0, mobility: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { redBullet: 0, airSupport: 0 }, weaponUnlocks: { bomb: false, mortar: false }, weaponMode: "standard", skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
     try {
       parsed = JSON.parse(window.localStorage.getItem("xpz-tank-shop")) || {};
       ["boosts", "items"].forEach(function (category) {
@@ -276,6 +295,10 @@
           data.evolution = migration.state;
           if (migration.migrated) { data._evolutionMigration = { refund: migration.refund }; }
         }
+        var ordnanceMigration = evolutionApi.migrateLegacyOrdnance(parsed.items, parsed.weaponUnlocks, parsed.weaponMode);
+        data.weaponUnlocks = ordnanceMigration.weaponUnlocks;
+        data.weaponMode = ordnanceMigration.weaponMode;
+        if (ordnanceMigration.migrated) { data._ordnanceMigration = { refund: ordnanceMigration.refund }; }
       }
       if (parsed.skins) { Object.keys(parsed.skins).forEach(function (id) { if (parsed.skins[id] === true) { data.skins[id] = true; } }); }
       var legacySkin = parsed.equippedSkin && data.skins[parsed.equippedSkin] ? parsed.equippedSkin : null;
@@ -305,16 +328,7 @@
       data.equippedSkin = data.equippedSkins[data.equippedCharacter] || legacySkin || "default";
     } catch (error) { }
     data.items.airSupport = Math.min(30, data.items.airSupport || 0);
-    this.normalizeWeaponShopItems(data);
     return data;
-  };
-
-  Game.prototype.normalizeWeaponShopItems = function (data) {
-    var weaponIds = ["bomb", "mortar", "redBullet"];
-    var ownedId = weaponIds.find(function (id) { return data.items[id] > 0; });
-    weaponIds.forEach(function (id) {
-      if (id !== ownedId) { data.items[id] = 0; }
-    });
   };
 
   Game.prototype.getChallengeLevelConfig = function () {
@@ -569,9 +583,20 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.cinematicBackdrop = null;
     this.cinematicBackdropMap = null;
     this.activeEnvironmentId = this.selectLevelEnvironment();
+    this.enemyBase = null;
+    this._baseMinionSequence = 0;
     var levelConfig = this.getActiveLevelConfig();
     var enemyMode = this.getEnemyMode(levelConfig);
-    this.worldMap = TankGame.Map.create({ seed: this.getMapSeed(), level: this.getMapLevel(), mode: this.selectedMode === "online" ? "normal" : this.selectedMode });
+    this.worldMap = TankGame.Map.create({
+      seed: this.getMapSeed(),
+      level: this.getMapLevel(),
+      mode: this.selectedMode === "online" ? "normal" : this.selectedMode,
+      environmentId: this.activeEnvironmentId
+    });
+    if (this.selectedMode === "endless" && this.worldMap && this.worldMap.isEndlessLayout && this.worldMap.enemyBaseAnchor) {
+      this.enemyBase = this.createEnemyBase(this.worldMap.enemyBaseAnchor);
+      this.worldMap.enemyBase = this.enemyBase;
+    }
     // BOSS 图（勇者全部关卡 / 无尽每 6 关 / 挑战第 3 关）在进关时就把开场动画的远景背景板烘好。
     // 放到 resetWorld 里做，卡顿发生在进关前，而不是动画拉到全图的那一下。
     if (!this.cinematicBackdropDisabled && this.worldMap.isBossMap &&
@@ -654,6 +679,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.player.levelPerspective = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.perspective;
     this.player.shieldTimer = 0;
     this.player.shieldCharges = this.player.levelShield ? 3 : 0;
+    this.player.emShieldCharges = this.player.skin === "futureTech" ? Rework.skinEffects.futureTech.emShield.chargesPerLevel : 0;
+    this.emShieldFlash = 0;
     this.player.rapidTimer = 0;
     this.player.perspectiveTimer = 0;
     this.player.reviveShieldTimer = 0;
@@ -743,6 +770,7 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       var isBoss = spec.role === "boss";
       var enemy = isBoss ? new TankGame.Entities.BossEnemy(spec.spawn.x, spec.spawn.y, self.getBossSkillPool()) :
         TankGame.Entities.createTank(spec.spawn.x, spec.spawn.y, "enemy");
+      if (self.selectedMode === "endless") { enemy.environmentId = self.activeEnvironmentId; }
       enemy.spawnRole = spec.role;
       enemy.health = levelConfig && levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : self.mode.enemyHealth;
       enemy.maxHealth = enemy.health;
@@ -760,23 +788,30 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
         enemy.eliteVariant = spec.role === "environmentElite" ? "environment" : "normal";
         if (spec.role === "environmentElite") {
           enemy.environmentId = self.activeEnvironmentId;
-          var eliteDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "elite", index);
+          // 每个环境内按关卡阶段轮换两个变体（第 3/5 关变体 0，第 4/6 关变体 1），
+          // 不能拿全局生成序号取模，否则同环境可能永远只出现同一个变体。
+          var environmentEliteIndex = Math.max(0, Rules.getEndlessStage(self.endlessLevel) - 3);
+          var eliteDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "elite", environmentEliteIndex);
           if (eliteDefinition) {
             enemy.variantId = eliteDefinition.id;
             enemy.variantLabel = eliteDefinition.label;
             enemy.variantStatus = eliteDefinition.status;
+            self.configureEnvironmentElite(enemy, eliteDefinition);
           }
         }
       }
       if (isBoss) {
         self.makeBossEnemy(enemy);
-        enemy.bossVariant = "environment";
-        enemy.environmentId = self.activeEnvironmentId;
-        var bossDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "boss", 0);
-        if (bossDefinition) {
-          enemy.variantId = bossDefinition.id;
-          enemy.variantLabel = bossDefinition.label;
-          enemy.variantStatus = bossDefinition.status;
+        if (self.selectedMode === "endless") {
+          enemy.bossVariant = "environment";
+          enemy.environmentId = self.activeEnvironmentId;
+          var bossDefinition = Rules.getEnvironmentVariant(self.activeEnvironmentId, "boss", 0);
+          if (bossDefinition) {
+            enemy.variantId = bossDefinition.id;
+            enemy.variantLabel = bossDefinition.label;
+            enemy.variantStatus = bossDefinition.status;
+            self.configureEnvironmentBoss(enemy, bossDefinition);
+          }
         }
       }
       return enemy;
@@ -784,6 +819,15 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.enemies.forEach(function (enemy) {
       enemy.turretAngle = Math.atan2(self.player.y - enemy.y, self.player.x - enemy.x);
     });
+    if (this.selectedMode === "endless" && this.enemyBase) {
+      var initialGuards = Rework.enemyBase.initialGuardCount || 0;
+      for (var guardIndex = 0; guardIndex < initialGuards; guardIndex += 1) {
+        this.spawnBaseMinion(this.enemyBase, { guard: true, role: "baseGuard" });
+      }
+      if (this.worldMap.baseTurretAnchor) {
+        this.spawnEndlessBaseTurret(this.worldMap.baseTurretAnchor);
+      }
+    }
     var hasBoss = this.enemies.some(function (enemy) { return enemy.isBoss; });
     this._levelHasBoss = hasBoss;
     if (hasBoss) {
@@ -807,15 +851,720 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       this.bossFirePits = [];
     }
     this.muzzleFlashes = [];
-    this.frontStepTrails = [];
     this.bossCloneTrails = [];
+    this.lavaMeteors = [];
+    this.lavaMeteorCooldown = 0;
+    this.chainLightningFx = [];
+    this.enemyHazards = [];
+    this.enemyHazardSequence = 0;
+    this.enemySkillFx = [];
     this.rearGuards = [];
     this.rearGuardCooldown = 0;
     this.supportAircraft = [];
     this.bossLasers = [];
     this.bounceBullets = [];
+    this._objectiveDirty = true;
+    this.escapeGateHintCooldown = 0;
+    this.endlessKey = null;
     TankGame.Effects.reset();
     this.updateCamera(0, true);
+    if (this.selectedMode === "endless" && this.worldMap && this.worldMap.isEndlessLayout) {
+      // 正式启动时 rework-traps 的 resetWorld 包装会在机关生成后重新选点；
+      // 这里先放一把，保证不加载机关模块的单测与降级运行也有钥匙。
+      this.placeEndlessKey({ ignoreDynamic: Boolean(this.setupEnvironmentContent) });
+    }
+  };
+
+  // ---------------------------------------------------------------- 无尽敌人基地（仅 endless）
+  Game.prototype.createEnemyBase = function (anchor) {
+    var definition = Rework.enemyBase;
+    var maximum = definition.healthBase + this.endlessLevel * definition.healthPerLevel;
+    return {
+      type: "enemyBase",
+      isBase: true,
+      isStructure: true,
+      team: "enemy",
+      x: anchor.x,
+      y: anchor.y,
+      radius: definition.radius,
+      collisionRadius: definition.radius,
+      health: maximum,
+      maxHealth: maximum,
+      alive: true,
+      destroyed: false,
+      wreck: false,
+      hitFlash: 0,
+      spawnTimer: definition.spawnInterval,
+      spawnInterval: definition.spawnInterval,
+      ownedNormalCap: definition.maxOwnedNormals,
+      spawnFlash: 0,
+      lastSpawnX: anchor.x,
+      lastSpawnY: anchor.y + definition.radius,
+      nextSpawnIndex: 0,
+      spawnCount: 0,
+      suicideTimer: this.endlessLevel >= 3 ? 10 : null,
+      suicideInterval: this.endlessLevel >= 3 ? 10 : null,
+      engineerTimer: this.endlessLevel >= 6 ? 15 : null,
+      engineerInterval: this.endlessLevel >= 6 ? 15 : null,
+      destroyedTimer: 0,
+      column: anchor.column,
+      row: anchor.row,
+      scoreValue: definition.destroyScore
+    };
+  };
+
+  Game.prototype.getBaseOwnedNormalCount = function () {
+    return (this.enemies || []).filter(function (enemy) {
+      return enemy && enemy.alive && enemy.baseNormal === true;
+    }).length;
+  };
+
+  Game.prototype.getBaseSpawnPoint = function (base) {
+    var map = this.worldMap;
+    var self = this;
+    if (!base || !map || !map.enemyBaseSpawnCells || !map.enemyBaseSpawnCells.length) { return null; }
+    var free = map.enemyBaseSpawnCells.filter(function (point) {
+      var probe = { x: point.x, y: point.y, radius: 23 };
+      if (TankGame.Map.queryObstacles(map, point.x - 23, point.y - 23, point.x + 23, point.y + 23).some(function (obstacle) {
+        return TankGame.Collision.circleIntersectsRectangle(probe, obstacle);
+      })) { return false; }
+      if (self.player && self.player.alive && Math.hypot(self.player.x - point.x, self.player.y - point.y) < 70) { return false; }
+      if ((self.enemies || []).some(function (enemy) {
+        return enemy && enemy.alive && Math.hypot(enemy.x - point.x, enemy.y - point.y) < (enemy.radius || 23) + 23 + 8;
+      })) { return false; }
+      return true;
+    });
+    if (!free.length) { return null; }
+    var point = free[base.nextSpawnIndex % free.length];
+    base.nextSpawnIndex += 1;
+    return point;
+  };
+
+  Game.prototype.spawnBaseMinion = function (base, options) {
+    options = options || {};
+    if (!base || !base.alive || this.selectedMode !== "endless") { return null; }
+    var definition = Rework.enemyBase;
+    if (!options.guard && this.getBaseOwnedNormalCount() >= definition.maxOwnedNormals) { return null; }
+    var point = this.getBaseSpawnPoint(base);
+    if (!point) { return null; }
+    var levelConfig = this.getActiveLevelConfig() || {};
+    var enemy = TankGame.Entities.createTank(point.x, point.y, "enemy");
+    enemy.environmentId = this.activeEnvironmentId;
+    enemy.spawnRole = options.role || "baseMinion";
+    enemy.baseOwned = true;
+    enemy.baseNormal = true;
+    enemy.fromBase = true;
+    enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
+    enemy.maxHealth = enemy.health;
+    enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
+    enemy.baseHealth = enemy.health;
+    enemy.baseDamage = enemy.bulletDamage;
+    enemy.bodyAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+    enemy.turretAngle = enemy.bodyAngle;
+    enemy.fireCooldown = 0.85 + (this.enemies.length % 4) * 0.2;
+    TankGame.AI.initialize(enemy, this.enemies.length, Object.assign({}, this.getEnemyMode(levelConfig)));
+    this.enemies.push(enemy);
+    base.spawnFlash = 0.7;
+    base.lastSpawnX = point.x;
+    base.lastSpawnY = point.y;
+    base.spawnCount += 1;
+    TankGame.Effects.ring(point.x, point.y, "#ffb15c", 12, 0.55);
+    TankGame.Effects.burst(point.x, point.y, "#ff9b54", 16, 150);
+    if (TankGame.Audio && TankGame.Audio.play) { TankGame.Audio.play("boostPickup"); }
+    return enemy;
+  };
+
+  Game.prototype.spawnEndlessBaseTurret = function (anchor) {
+    if (this.selectedMode !== "endless" || !anchor) { return null; }
+    var levelConfig = this.getActiveLevelConfig() || {};
+    var enemy = TankGame.Entities.createTank(anchor.x, anchor.y, "enemy");
+    enemy.environmentId = this.activeEnvironmentId;
+    enemy.spawnRole = "baseTurret";
+    enemy.isBaseDefense = true;
+    enemy.baseOwned = true;
+    enemy.baseNormal = false;
+    enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
+    enemy.maxHealth = enemy.health;
+    enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
+    enemy.baseDamage = enemy.bulletDamage;
+    this.makeFixedTurret(enemy);
+    enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
+    enemy.baseDamage = enemy.bulletDamage;
+    var weapons = Rework.enemyBase.turretWeaponCycle || ["bullet"];
+    enemy.turretWeapon = weapons[(Math.max(1, this.endlessLevel) - 1) % weapons.length];
+    enemy.bodyAngle = Math.PI / 2;
+    enemy.turretAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+    enemy.fireCooldown = 0.85;
+    TankGame.AI.initialize(enemy, this.enemies.length, Object.assign({}, this.getEnemyMode(levelConfig)));
+    this.enemies.push(enemy);
+    return enemy;
+  };
+
+  Game.prototype.updateEnemyBase = function (deltaTime) {
+    var base = this.enemyBase;
+    if (!base) { return; }
+    base.hitFlash = Math.max(0, (base.hitFlash || 0) - deltaTime);
+    base.spawnFlash = Math.max(0, (base.spawnFlash || 0) - deltaTime);
+    if (!base.alive) {
+      base.destroyedTimer = (base.destroyedTimer || 0) + deltaTime;
+      return;
+    }
+    base.spawnTimer -= deltaTime;
+    if (base.spawnTimer <= 0) {
+      base.spawnTimer = base.spawnInterval;
+      if (this.getBaseOwnedNormalCount() < base.ownedNormalCap) {
+        this.spawnBaseMinion(base, { role: "baseMinion" });
+      }
+    }
+    if (base.suicideInterval) {
+      base.suicideTimer -= deltaTime;
+      if (base.suicideTimer <= 0) {
+        base.suicideTimer = base.suicideInterval;
+        this.spawnBaseSpecial("suicideCar");
+      }
+    }
+    if (base.engineerInterval) {
+      base.engineerTimer -= deltaTime;
+      if (base.engineerTimer <= 0) {
+        base.engineerTimer = base.engineerInterval;
+        this.spawnBaseSpecial("engineer");
+      }
+    }
+  };
+
+  // ---------------------------------------------------------------- 环境精英 / 新兵种（仅 endless）
+  Game.prototype.configureEnvironmentElite = function (enemy, definition) {
+    if (!enemy || !definition || !definition.activeSkill) { return; }
+    var skill = definition.activeSkill;
+    enemy.environmentVariant = definition;
+    enemy.eliteMechanic = skill;
+    enemy.variantColor = definition.color || "#ffd166";
+    enemy.baseMoveSpeed = enemy.mode.enemySpeed;
+    if (skill.type === "arcJump") {
+      enemy.arcCooldown = 0;
+    } else if (skill.type === "stealthCharge") {
+      enemy.ambushCooldown = skill.cooldown;
+      enemy.stealthRemaining = 0;
+      enemy.stealthed = false;
+    } else if (skill.type === "poisonTrail") {
+      enemy.poisonTrailDropTimer = 0;
+      enemy.lastTrailX = enemy.x;
+      enemy.lastTrailY = enemy.y;
+    } else if (skill.type === "lightningStrike") {
+      enemy.stormCooldown = skill.cooldown;
+    } else if (skill.type === "iceVolley") {
+      enemy.iceVolleyTimer = skill.cooldown;
+    } else if (skill.type === "onHitKnockback" && definition.affix && definition.affix.speedMultiplier) {
+      enemy.speedMultiplier = definition.affix.speedMultiplier;
+      enemy.mode.enemySpeed = enemy.baseMoveSpeed * enemy.speedMultiplier;
+    }
+  };
+
+  Game.prototype.configureEnvironmentBoss = function (enemy, definition) {
+    if (!enemy || !definition || !definition.activeSkill) { return; }
+    var dedicated = definition.activeSkill.id;
+    var general = (definition.generalSkills || []).filter(function (id) { return Rework.bossTank.skillPool.indexOf(id) !== -1; }).slice(0, 2);
+    if (general.length < 2) {
+      Rework.bossTank.skillPool.forEach(function (id) {
+        if (general.length < 2 && general.indexOf(id) === -1) { general.push(id); }
+      });
+    }
+    enemy.environmentVariant = definition;
+    enemy.variantColor = definition.color || "#ffd166";
+    enemy.boss_skills = [dedicated].concat(general);
+    enemy.skill_states = {};
+    enemy.boss_skills.forEach(function (skillId) {
+      enemy.skill_states[skillId] = { state: "ready", timer: 0, phase: "ready" };
+    });
+    enemy.skillCursor = 0;
+    enemy.skillDecisionTimer = Rework.bossTank.skillDecisionDelay;
+    enemy.active_skill = null;
+  };
+
+  Game.prototype.updateEnvironmentElite = function (enemy, deltaTime) {
+    var skill = enemy.eliteMechanic;
+    if (!skill) { return; }
+    if (skill.type === "arcJump") {
+      enemy.arcCooldown = Math.max(0, (enemy.arcCooldown || 0) - deltaTime);
+    } else if (skill.type === "overload") {
+      enemy.overloadActive = enemy.maxHealth > 0 && enemy.health < enemy.maxHealth * skill.healthThreshold;
+    } else if (skill.type === "stealthCharge") {
+      enemy.ambushCooldown = Math.max(0, (enemy.ambushCooldown || 0) - deltaTime);
+      if (enemy.stealthed) {
+        enemy.stealthRemaining -= deltaTime;
+        if (enemy.stealthRemaining <= 0) {
+          enemy.stealthed = false;
+          enemy.stealthRemaining = 0;
+          enemy.mode.enemySpeed = enemy.baseMoveSpeed;
+        }
+      }
+      if (!enemy.stealthed && enemy.ambushCooldown <= 0) {
+        enemy.stealthed = true;
+        enemy.stealthRemaining = skill.stealthDuration;
+        enemy.ambushCooldown = skill.cooldown;
+        enemy.mode.enemySpeed = enemy.baseMoveSpeed * skill.speedMultiplier;
+        enemy.aiState = TankGame.AI.states.CHASE;
+        enemy.pathTimer = 0;
+        enemy.path = [];
+        enemy.pathIndex = 0;
+        TankGame.Effects.burst(enemy.x, enemy.y, "#79d9d2", 18, 150);
+      }
+    } else if (skill.type === "poisonTrail") {
+      var moved = Math.hypot(enemy.x - (enemy.lastTrailX || enemy.x), enemy.y - (enemy.lastTrailY || enemy.y));
+      enemy.poisonTrailDropTimer = Math.max(0, (enemy.poisonTrailDropTimer || 0) - deltaTime);
+      if (moved >= 8 && enemy.poisonTrailDropTimer <= 0) {
+        enemy.poisonTrailDropTimer = skill.dropInterval;
+        enemy.lastTrailX = enemy.x;
+        enemy.lastTrailY = enemy.y;
+        this.addEnemyHazard({
+          type: "poisonTrail", x: enemy.x, y: enemy.y, radius: skill.radius,
+          duration: skill.duration, remaining: skill.duration, tickInterval: skill.tickInterval,
+          tickTimer: skill.tickInterval, damage: skill.damage, sourceEnemy: enemy
+        });
+      }
+    } else if (skill.type === "lightningStrike") {
+      enemy.stormCooldown = Math.max(0, (enemy.stormCooldown || 0) - deltaTime);
+      if (enemy.stormCooldown <= 0 && this.player.alive) {
+        enemy.stormCooldown = skill.cooldown;
+        this.addEnemyHazard({
+          type: "lightningStrike", x: this.player.x, y: this.player.y, radius: skill.radius,
+          delay: skill.warning, once: true, damage: skill.damage, sourceEnemy: enemy, color: "#ffe66d"
+        });
+      }
+    } else if (skill.type === "iceVolley") {
+      enemy.iceVolleyTimer = Math.max(0, (enemy.iceVolleyTimer || 0) - deltaTime);
+      if (enemy.iceVolleyTimer <= 0 && this.player.alive) {
+        enemy.iceVolleyTimer = skill.cooldown;
+        this.spawnEliteIceVolley(enemy, skill);
+      }
+    }
+  };
+
+  Game.prototype.spawnEliteIceVolley = function (enemy, skill) {
+    var aim = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+    var muzzleDistance = TankGame.Entities.getMuzzleDistance(enemy);
+    for (var index = 0; index < skill.count; index += 1) {
+      var ratio = skill.count > 1 ? index / (skill.count - 1) * 2 - 1 : 0;
+      var angle = aim + ratio * skill.halfSpreadRadians;
+      var bullet = TankGame.Entities.createBullet(enemy.x + Math.cos(angle) * muzzleDistance, enemy.y + Math.sin(angle) * muzzleDistance, angle, "enemy");
+      bullet.iceShard = true;
+      bullet.damage = skill.damage;
+      bullet.speed = skill.speed;
+      bullet.radius = 7;
+      bullet.lifetime = 2.4;
+      bullet.sourceEnemy = enemy;
+      bullet.eliteSkillProjectile = true;
+      this.bullets.push(bullet);
+    }
+    TankGame.Effects.burst(enemy.x, enemy.y, "#d9fbff", 18, 160);
+    TankGame.Audio.play("enemyShoot");
+  };
+
+  Game.prototype.applyEnemySlow = function (multiplier, duration) {
+    if (this.applyPlayerSlow) { this.applyPlayerSlow(multiplier, duration); return; }
+    var player = this.player;
+    if (!player) { return; }
+    player.slowMultiplier = player.slowTimer > 0 ? Math.min(player.slowMultiplier || 1, multiplier) : multiplier;
+    player.slowTimer = Math.max(player.slowTimer || 0, duration);
+  };
+
+  Game.prototype.applyEnemyEliteOnHit = function (source, finalDamage, bullet) {
+    if (!this.player.alive) { return; }
+    if (bullet && bullet.slowMultiplier) {
+      this.applyEnemySlow(bullet.slowMultiplier, bullet.slowDuration || 0.8);
+    }
+    if (!source || !source.eliteMechanic) { return; }
+    var skill = source.eliteMechanic;
+    if (skill.type === "arcJump") {
+      if (bullet && bullet.eliteArcSource === source) { this.triggerArcJump(source, this.player, finalDamage); }
+    } else if (skill.type === "onHitPoison") {
+      var player = this.player;
+      player.eliteVenomTimer = Math.max(player.eliteVenomTimer || 0, skill.duration);
+      if (!(player.eliteVenomTickTimer > 0)) { player.eliteVenomTickTimer = skill.tickInterval; }
+      player.eliteVenomDamage = skill.damagePerSecond;
+    } else if (skill.type === "onHitSlow") {
+      this.applyEnemySlow(skill.slowMultiplier, skill.slowDuration);
+    } else if (skill.type === "onHitKnockback") {
+      this.knockbackPlayer(Math.atan2(this.player.y - source.y, this.player.x - source.x), skill.knockback);
+    } else if (skill.type === "iceVolley" && bullet && bullet.iceShard) {
+      this.applyEnemySlow(skill.slowMultiplier, skill.slowDuration);
+    }
+  };
+
+  Game.prototype.triggerArcJump = function (source, primary, finalDamage) {
+    var skill = source.eliteMechanic || { range: 180, damageRatio: 0.5 };
+    var candidates = [this.player].concat(this.remotePlayers || []).filter(function (target) {
+      return target && target.alive && target !== primary && Math.hypot(target.x - primary.x, target.y - primary.y) <= skill.range;
+    });
+    candidates.sort(function (a, b) {
+      return Math.hypot(a.x - primary.x, a.y - primary.y) - Math.hypot(b.x - primary.x, b.y - primary.y);
+    });
+    // 单人无尽只有玩家一个受击目标；没有“另一目标”时电弧回跳原目标，保证词条在单人可体验。
+    var target = candidates[0] || primary;
+    var damage = Math.max(0, Number(finalDamage) || 0) * skill.damageRatio;
+    if (target === this.player) {
+      this.damagePlayerFromSpecial(damage, primary.x, primary.y, { source: "arcElite" });
+    }
+    this.enemySkillFx.push({
+      type: "arc", color: "#6ef4ff", life: 0.3, maxLife: 0.3,
+      points: [{ x: primary.x, y: primary.y }, { x: target.x, y: target.y }]
+    });
+  };
+
+  Game.prototype.onEnemyDefeated = function (enemy, options) {
+    if (!enemy || enemy._defeatHandled) { return; }
+    enemy._defeatHandled = true;
+    if (enemy.unitType === "suicideCar") { this.explodeSuicideCar(enemy, options); }
+    if (enemy.variantId === "darkTunnel.elite.gas" && enemy.eliteMechanic) {
+      var gas = enemy.eliteMechanic;
+      this.addEnemyHazard({
+        type: "gasCloud", x: enemy.x, y: enemy.y, radius: gas.radius,
+        duration: gas.duration, remaining: gas.duration, tickInterval: gas.tickInterval,
+        tickTimer: gas.tickInterval, damage: gas.damage, sourceEnemy: enemy
+      });
+    }
+  };
+
+  Game.prototype.spawnBaseSpecial = function (unitType) {
+    var base = this.enemyBase;
+    if (!base || !base.alive || this.selectedMode !== "endless") { return null; }
+    if (this.enemies.some(function (enemy) { return enemy && enemy.alive && enemy.unitType === unitType; })) { return null; }
+    var point = this.getBaseSpawnPoint(base);
+    if (!point) { return null; }
+    var levelConfig = this.getActiveLevelConfig() || {};
+    var enemy = TankGame.Entities.createTank(point.x, point.y, "enemy");
+    enemy.environmentId = this.activeEnvironmentId;
+    enemy.spawnRole = unitType;
+    enemy.unitType = unitType;
+    enemy.baseOwned = true;
+    enemy.baseNormal = false;
+    enemy.fromBase = true;
+    enemy.bodyAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+    enemy.turretAngle = enemy.bodyAngle;
+    enemy.mode = Object.assign({}, this.getEnemyMode(levelConfig));
+    enemy.mode.enemySpeed = unitType === "suicideCar" ? 260 : 120;
+    enemy.health = unitType === "suicideCar" ? 60 : 180;
+    enemy.maxHealth = enemy.health;
+    enemy.bulletDamage = 0;
+    enemy.baseHealth = enemy.health;
+    enemy.fireCooldown = 9999;
+    if (unitType === "suicideCar") {
+      enemy.isSuicideCar = true;
+      enemy.radius = 18;
+      enemy.visualScale = 1;
+      enemy.explosionRadius = 80;
+      enemy.explosionDamage = 20;
+    } else {
+      enemy.isEngineer = true;
+      enemy.priorityTarget = true;
+      enemy.radius = 22;
+      enemy.visualScale = 1;
+      enemy.repairAuraRadius = 180;
+      enemy.baseRepairPerSecond = 20;
+      enemy.allyRepairPerSecond = 5;
+      enemy.repairTargets = [];
+    }
+    this.enemies.push(enemy);
+    base.spawnFlash = 0.7;
+    base.lastSpawnX = point.x;
+    base.lastSpawnY = point.y;
+    base.spawnCount += 1;
+    TankGame.Effects.ring(point.x, point.y, unitType === "suicideCar" ? "#ff715c" : "#8cf6c3", 12, 0.6);
+    TankGame.Effects.burst(point.x, point.y, unitType === "suicideCar" ? "#ff8a65" : "#8cf6c3", 18, 160);
+    if (TankGame.Audio && TankGame.Audio.play) { TankGame.Audio.play("boostPickup"); }
+    return enemy;
+  };
+
+  Game.prototype.moveSpecialUnitToward = function (enemy, targetX, targetY, speed, deltaTime) {
+    var dx = targetX - enemy.x;
+    var dy = targetY - enemy.y;
+    var distance = Math.hypot(dx, dy);
+    if (distance < 0.001) { return false; }
+    var angle = Math.atan2(dy, dx);
+    enemy.bodyAngle = angle;
+    enemy.turretAngle = angle;
+    var step = Math.min(distance, speed * deltaTime);
+    var moved = false;
+    var nextX = enemy.x + Math.cos(angle) * step;
+    var nextY = enemy.y + Math.sin(angle) * step;
+    var occupied = function (self, x, y) {
+      return self.enemies.some(function (other) {
+        return other !== enemy && other.alive && Math.hypot(other.x - x, other.y - y) < (other.radius || 23) + enemy.radius + 3;
+      });
+    };
+    if (!TankGame.Map.circleCollides(this.worldMap, { x: nextX, y: enemy.y, radius: enemy.radius }) &&
+        !occupied(this, nextX, enemy.y)) {
+      enemy.x = nextX;
+      moved = true;
+    }
+    if (!TankGame.Map.circleCollides(this.worldMap, { x: enemy.x, y: nextY, radius: enemy.radius }) &&
+        !occupied(this, enemy.x, nextY)) {
+      enemy.y = nextY;
+      moved = true;
+    }
+    return moved;
+  };
+
+  Game.prototype.explodeSuicideCar = function (enemy, options) {
+    if (!enemy || enemy.exploded) { return false; }
+    enemy.exploded = true;
+    var radius = enemy.explosionRadius || 80;
+    var damage = enemy.explosionDamage || 20;
+    if (this.player && this.player.alive && Math.hypot(this.player.x - enemy.x, this.player.y - enemy.y) <= radius) {
+      this.damagePlayerFromSpecial(damage, enemy.x, enemy.y, { source: "suicideCar" });
+    }
+    TankGame.Effects.ring(enemy.x, enemy.y, "#ff8a3d", 24, 0.42);
+    TankGame.Effects.burst(enemy.x, enemy.y, "#ffb15c", 44, 260);
+    TankGame.Effects.burst(enemy.x, enemy.y, "#ff4d24", 26, 200);
+    this.shake = Math.max(this.shake || 0, 10);
+    if (TankGame.Audio && TankGame.Audio.play) { TankGame.Audio.play("explode"); }
+    return true;
+  };
+
+  Game.prototype.updateSpecialBaseUnits = function (deltaTime) {
+    var self = this;
+    this.enemies.forEach(function (enemy) {
+      if (!enemy || !enemy.alive) { return; }
+      if (enemy.isSuicideCar) {
+        var player = self.player;
+        if (!player || !player.alive) { return; }
+        var distanceToPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+        if (distanceToPlayer <= enemy.radius + (player.radius || 23) + 2) {
+          self.explodeSuicideCar(enemy, { contact: true });
+          enemy.alive = false;
+          enemy.wreck = true;
+          enemy.wreckLife = 2;
+          enemy.wreckParticles = self.createWreckParticles(enemy);
+          enemy._killRewarded = true;
+          return;
+        }
+        self.moveSpecialUnitToward(enemy, player.x, player.y, enemy.mode.enemySpeed || 260, deltaTime);
+        if (Math.hypot(player.x - enemy.x, player.y - enemy.y) <= enemy.radius + (player.radius || 23) + 2) {
+          self.explodeSuicideCar(enemy, { contact: true });
+          enemy.alive = false;
+          enemy.wreck = true;
+          enemy.wreckLife = 2;
+          enemy.wreckParticles = self.createWreckParticles(enemy);
+          enemy._killRewarded = true;
+        }
+      } else if (enemy.isEngineer) {
+        var base = self.enemyBase;
+        if (base && base.alive) {
+          var baseDistance = Math.hypot(base.x - enemy.x, base.y - enemy.y);
+          if (baseDistance > 135) {
+            self.moveSpecialUnitToward(enemy, base.x, base.y, enemy.mode.enemySpeed || 120, deltaTime);
+          } else if (base.health < base.maxHealth) {
+            base.health = Math.min(base.maxHealth, base.health + enemy.baseRepairPerSecond * deltaTime);
+            base.repairedByEngineer = (base.repairedByEngineer || 0) + enemy.baseRepairPerSecond * deltaTime;
+          }
+        }
+        enemy.repairTargets = [];
+        self.enemies.forEach(function (ally) {
+          if (!ally || ally === enemy || !ally.alive || ally.team !== "enemy") { return; }
+          if (Math.hypot(ally.x - enemy.x, ally.y - enemy.y) > enemy.repairAuraRadius) { return; }
+          if (ally.health < ally.maxHealth) {
+            var before = ally.health;
+            ally.health = Math.min(ally.maxHealth, ally.health + enemy.allyRepairPerSecond * deltaTime);
+            enemy.repairedAmount = (enemy.repairedAmount || 0) + (ally.health - before);
+            enemy.repairTargets.push(ally);
+          }
+        });
+      }
+    });
+  };
+
+  Game.prototype.addEnemyHazard = function (definition) {
+    var hazard = Object.assign({
+      id: ++this.enemyHazardSequence,
+      delay: 0,
+      remaining: definition.duration || 0,
+      tickInterval: 0.5,
+      tickTimer: 0.5,
+      ticksDone: 0,
+      once: false,
+      alive: true,
+      activated: false
+    }, definition);
+    if (hazard.duration !== undefined && hazard.remaining === undefined) { hazard.remaining = hazard.duration; }
+    this.enemyHazards.push(hazard);
+    return hazard;
+  };
+
+  Game.prototype.applyEnemyHazardPulse = function (hazard) {
+    var player = this.player;
+    if (!player || !player.alive) { return false; }
+    var inside = Math.hypot(player.x - hazard.x, player.y - hazard.y) <= hazard.radius;
+    if (inside && hazard.damage > 0) {
+      var isDot = ["gasCloud", "poisonTrail", "emStorm", "gasEruption"].indexOf(hazard.type) !== -1;
+      this.damagePlayerFromSpecial(hazard.damage, hazard.x, hazard.y, {
+        dot: isDot,
+        electromagnetic: hazard.type === "emStorm"
+      });
+      if (hazard.slowMultiplier && player.alive) { this.applyEnemySlow(hazard.slowMultiplier, hazard.slowDuration || 0.8); }
+    }
+    var colors = {
+      gasCloud: "#b6e36d", poisonTrail: "#a7f26b", lightningStrike: "#ffe66d",
+      fallingRock: "#e2c282", gasEruption: "#b6e36d", emStorm: "#5cecff", iceRain: "#d9fbff"
+    };
+    var color = hazard.color || colors[hazard.type] || "#ffb15c";
+    TankGame.Effects.burst(hazard.x, hazard.y, color, hazard.once ? 22 : 8, hazard.once ? 190 : 90);
+    if (hazard.once) { TankGame.Effects.ring(hazard.x, hazard.y, color, 18, 0.36); }
+    return inside;
+  };
+
+  Game.prototype.updateEnemyHazards = function (deltaTime) {
+    var self = this;
+    this.enemyHazards.forEach(function (hazard) {
+      if (!hazard.alive) { return; }
+      var activeDelta = deltaTime;
+      if (hazard.delay > 0) {
+        hazard.delay -= deltaTime;
+        if (hazard.delay > 0) { return; }
+        hazard.activated = true;
+        activeDelta = Math.max(0, -hazard.delay);
+        hazard.delay = 0;
+      }
+      if (hazard.once) {
+        self.applyEnemyHazardPulse(hazard);
+        hazard.alive = false;
+        return;
+      }
+      hazard.remaining -= activeDelta;
+      hazard.tickTimer -= activeDelta;
+      var duration = hazard.duration || 0;
+      var elapsed = Math.min(duration, Math.max(0, duration - hazard.remaining));
+      var targetTicks = Math.min(Math.floor(duration / hazard.tickInterval + 0.000001), Math.floor(elapsed / hazard.tickInterval + 0.000001));
+      while ((hazard.ticksDone || 0) < targetTicks) {
+        hazard.ticksDone = (hazard.ticksDone || 0) + 1;
+        self.applyEnemyHazardPulse(hazard);
+      }
+      if (hazard.remaining <= 0.000001) { hazard.alive = false; }
+    });
+    this.enemyHazards = this.enemyHazards.filter(function (hazard) { return hazard.alive; });
+  };
+
+  Game.prototype.updateEnvironmentEliteEffects = function (deltaTime) {
+    var player = this.player;
+    if (player && player.alive && player.eliteVenomTimer > 0) {
+      player.eliteVenomTimer -= deltaTime;
+      player.eliteVenomTickTimer -= deltaTime;
+      while (player.eliteVenomTickTimer <= 0.000001 && player.eliteVenomTimer >= -0.000001 && player.alive) {
+        player.eliteVenomTickTimer += 1;
+        this.damagePlayerFromSpecial(player.eliteVenomDamage || 2, player.x, player.y, { dot: true, source: "venomElite" });
+      }
+      if (player.eliteVenomTimer <= 0) {
+        player.eliteVenomTimer = 0;
+        player.eliteVenomTickTimer = 0;
+      }
+    }
+    this.enemySkillFx.forEach(function (effect) { effect.life -= deltaTime; });
+    this.enemySkillFx = this.enemySkillFx.filter(function (effect) { return effect.life > 0; });
+  };
+
+  // ---------------------------------------------------------------- 无尽胜利规则（仅 endless）
+  // 普通关：随机钥匙 → 回出生点；BOSS 关：击败 BOSS → 逃生通道开启 → 进入通道。
+  Game.prototype.placeEndlessKey = function (options) {
+    options = options || {};
+    var map = this.worldMap;
+    this.endlessKey = null;
+    if (!map || !map.isEndlessLayout || map.isBossMap) {
+      if (map) { map.key = null; }
+      return null;
+    }
+    var candidates = map.keyCandidates && map.keyCandidates.length ? map.keyCandidates : TankGame.Map.getEndlessKeyCandidates(map);
+    if (!candidates.length) { map.key = null; return null; }
+    var traps = options.ignoreDynamic ? [] : (this.traps || []);
+    var cans = options.ignoreDynamic ? [] : (this.energyCans || []);
+    var enemies = options.ignoreDynamic ? [] : (this.enemies || []);
+    var base = map.enemyBaseAnchor || null;
+    var isFree = function (point) {
+      if (TankGame.Map.circleCollides(map, { x: point.x, y: point.y, radius: 28 })) { return false; }
+      if (traps.some(function (trap) {
+        if (!trap || trap.broken === true) { return false; }
+        return Math.hypot(trap.x - point.x, trap.y - point.y) < Math.max(76, (trap.radius || 30) + 36);
+      })) { return false; }
+      if (cans.some(function (can) {
+        return can && can.alive !== false && Math.hypot((can.x || 0) + (can.width || 0) / 2 - point.x, (can.y || 0) + (can.height || 0) / 2 - point.y) < 90;
+      })) { return false; }
+      if (enemies.some(function (enemy) {
+        return enemy && enemy.alive && Math.hypot(enemy.x - point.x, enemy.y - point.y) < 130;
+      })) { return false; }
+      if (base && Math.hypot(base.x - point.x, base.y - point.y) < 300) { return false; }
+      return true;
+    };
+    var start = Math.floor(Math.random() * candidates.length);
+    var stride = candidates.length > 1 ? candidates.length - 1 : 1;
+    for (var attempt = 0; attempt < Math.min(candidates.length, 240); attempt += 1) {
+      var point = candidates[(start + attempt * stride) % candidates.length];
+      if (!isFree(point)) { continue; }
+      map.key = { x: point.x, y: point.y, radius: 28, active: true, picked: false, column: point.column, row: point.row, zoneId: point.zoneId };
+      this.endlessKey = map.key;
+      return map.key;
+    }
+    map.key = null;
+    return null;
+  };
+
+  Game.prototype.getEndlessObjectiveText = function () {
+    if (this.selectedMode !== "endless" || !this.worldMap || !this.worldMap.isEndlessLayout) { return ""; }
+    if (this.worldMap.isBossMap) {
+      var gate = this.worldMap.escapeGate;
+      return gate && gate.open ? "进入逃生通道" : "击败 BOSS 开启逃生通道";
+    }
+    var key = this.worldMap.key;
+    if (!key || !key.active) { return "寻找钥匙"; }
+    return key.picked ? "已取得钥匙 · 返回出生点" : "寻找钥匙";
+  };
+
+  Game.prototype.updateEndlessObjectives = function (deltaTime) {
+    if (this.selectedMode !== "endless" || !this.worldMap || !this.worldMap.isEndlessLayout || !this.player) { return false; }
+    var map = this.worldMap;
+    var player = this.player;
+    if (map.isBossMap) {
+      var gate = map.escapeGate;
+      if (!gate) { return false; }
+      if (gate.open) {
+        gate.animation = Math.min(1, (gate.animation || 0) + deltaTime * 2.8);
+        if (player.alive && Math.hypot(player.x - gate.x, player.y - gate.y) <= gate.radius) {
+          this.completeLevel();
+          return true;
+        }
+        return false;
+      }
+      var bossAlive = (this.enemies || []).some(function (enemy) { return enemy && enemy.alive && enemy.isBoss; });
+      if (!bossAlive) {
+        gate.open = true;
+        gate.locked = false;
+        gate.animation = 0.001;
+        this._objectiveDirty = true;
+        this.fieldPopupMessage && this.fieldPopupMessage("逃生通道已开启 · 进入通道撤离");
+        TankGame.Effects.ring(gate.x, gate.y, "#8cf6c3", 26, 0.8);
+        TankGame.Effects.burst(gate.x, gate.y, "#8cf6c3", 36, 240);
+        TankGame.Audio.play("levelClear");
+        return false;
+      }
+      this.escapeGateHintCooldown = Math.max(0, (this.escapeGateHintCooldown || 0) - deltaTime);
+      if (player.alive && Math.hypot(player.x - gate.x, player.y - gate.y) <= gate.radius + (player.radius || 23) + 2 && this.escapeGateHintCooldown <= 0) {
+        this.escapeGateHintCooldown = 1.1;
+        this.fieldPopupMessage && this.fieldPopupMessage("击败 BOSS 才能开启");
+      }
+      return false;
+    }
+    var key = map.key;
+    if (!key || !key.active) { return false; }
+    if (!key.picked && player.alive && Math.hypot(player.x - key.x, player.y - key.y) <= 28) {
+      key.picked = true;
+      this._objectiveDirty = true;
+      this.fieldPopupMessage && this.fieldPopupMessage("已取得钥匙 · 返回出生点");
+      TankGame.Effects.ring(key.x, key.y, "#ffd166", 18, 0.55);
+      TankGame.Effects.burst(key.x, key.y, "#ffe9a8", 24, 180);
+      TankGame.Audio.play("boostPickup");
+    }
+    if (key.picked && player.alive && Math.hypot(player.x - map.playerSpawn.x, player.y - map.playerSpawn.y) <= 90) {
+      this.completeLevel();
+      return true;
+    }
+    return false;
   };
 
   Game.prototype.updateLevelMusic = function () {
@@ -997,7 +1746,6 @@ Game.prototype.start = function () {
         this.player.health = Math.min(this.player.maxHealth, this.player.health + 100 * this.runShop.healing);
       }
     }
-    this.updateFrontStepTrails(deltaTime);
     this.updateBossCloneTrails(deltaTime);
     this.updateRearGuards(deltaTime);
     this.updateSupportAircraft(deltaTime);
@@ -1029,16 +1777,26 @@ Game.prototype.start = function () {
     this.jammerFlash = Math.max(0, (this.jammerFlash || 0) - deltaTime);
     this.updateBossEnemies(deltaTime);
     this.updateEliteEnemies(deltaTime);
+    this.updateEnemyBase(deltaTime);
+    this.updateSpecialBaseUnits(deltaTime);
+    this.updateEnemyHazards(deltaTime);
+    this.updateEnvironmentEliteEffects(deltaTime);
     this.updateBossBattleEffects(deltaTime);
     this.updateFireHazards(deltaTime);
     this.updateCombat(deltaTime);
+    this.updateSkinEffects(deltaTime);
     this.updateMortarWarnings(deltaTime);
     TankGame.AI.update(this, deltaTime);
     TankGame.Effects.update(deltaTime);
     this.updatePlayerLifeCycle(deltaTime);
     this.updateCamera(deltaTime, false);
-    if (!this.enemies.some(function (enemy) { return enemy.alive && !enemy.isDrone; }) && this.state === Config.states.PLAYING && this.selectedMode !== "online") {
-      this.completeLevel();
+    if (this.state === Config.states.PLAYING && this.selectedMode !== "online") {
+      if (this.selectedMode === "endless") {
+        // 无尽不再“清光敌人即过关”：普通关看钥匙 + 出生点，BOSS 关看通道。
+        this.updateEndlessObjectives(deltaTime);
+      } else if (!this.enemies.some(function (enemy) { return enemy.alive && !enemy.isDrone; })) {
+        this.completeLevel();
+      }
     }
   };
 
@@ -1121,9 +1879,13 @@ Game.prototype.start = function () {
       this.shake = Math.max(this.shake, 5);
       return true;
     }
+    amount = this.getEnemyDamageTaken(enemy, amount);
     enemy.health = Math.max(0, enemy.health - amount);
     enemy.hitFlash = 0.12;
     TankGame.Effects.burst(effectX || enemy.x, effectY || enemy.y, "#ff8e71", 10, 130);
+    if (options.triggerSkin && enemy.team === "enemy" && amount > 0) {
+      this.onPlayerHitEnemy(enemy, amount, options);
+    }
     if (enemy.health > 0) {
       if (enemy.isBoss && this.updateBossPhase) { this.updateBossPhase(enemy); }
       return true;
@@ -1136,6 +1898,7 @@ Game.prototype.start = function () {
     TankGame.Effects.burst(enemy.x, enemy.y, "#ffb15c", 30, 230);
     TankGame.Audio.play("explode");
     enemy.burnSound = TankGame.Audio.playBurning();
+    this.onEnemyDefeated(enemy, options);
     this.registerEnemyKill(enemy);
     return true;
   };
@@ -1197,6 +1960,7 @@ Game.prototype.start = function () {
 
   Game.prototype.respawnPlayer = function () {
     var spawn = this.worldMap.playerSpawn;
+    var remainingEmShield = this.player.emShieldCharges || 0;
     this.player = TankGame.Entities.createTank(spawn.x, spawn.y, "player");
     this.player.netId = TankGame.Multiplayer && TankGame.Multiplayer.getSelfId ? TankGame.Multiplayer.getSelfId() : "";
     this.player.bodyAngle = -Math.PI / 2;
@@ -1205,6 +1969,7 @@ Game.prototype.start = function () {
     this.player.shieldTimer = 0;
     this.player.rapidTimer = this.player.levelRapid ? 999 : 0;
     this.player.shieldTimer = this.player.levelShield ? 999 : 0;
+    this.player.emShieldCharges = remainingEmShield;
     this.playerDeathHandled = false;
     TankGame.Effects.burst(spawn.x, spawn.y, "#8cf6c3", 24, 170);
     if (this.selectedMode === "normal") { TankGame.Audio.play("again"); }
@@ -1224,6 +1989,142 @@ Game.prototype.start = function () {
     this.enemies = this.enemies.filter(function (enemy) { return enemy.alive || enemy.wreck; });
     this.muzzleFlashes.forEach(function (flash) { flash.life -= deltaTime; });
     this.muzzleFlashes = this.muzzleFlashes.filter(function (flash) { return flash.life > 0; });
+  };
+
+  // ---------------------------------------------------------------- 皮肤特效（全模式）
+  // 最终伤害 = 基础伤害经过敌人减伤 / 易伤 / 单次上限后的值；连锁以其为基数。
+  Game.prototype.getEnemyDamageTaken = function (enemy, damage) {
+    var amount = Math.max(0, Number(damage) || 0);
+    if (!enemy || amount <= 0) { return 0; }
+    var variant = enemy.environmentVariant || {};
+    if (enemy.variantId === "frostOutpost.elite.frost") {
+      amount *= (variant.affix && variant.affix.damageTakenMultiplier) || 0.7;
+    }
+    if (enemy.variantId === "futureTech.elite.overload" && enemy.maxHealth > 0 &&
+        enemy.health < enemy.maxHealth * ((variant.activeSkill && variant.activeSkill.healthThreshold) || 0.5)) {
+      amount *= 1 + ((variant.affix && variant.affix.damageTakenPct) || 20) / 100;
+    }
+    if (enemy.variantId === "ancientRuins.elite.stone") {
+      amount = Math.min(amount, (variant.affix && variant.affix.maxDamagePerHit) || (variant.activeSkill && variant.activeSkill.maxDamagePerHit) || 40);
+    }
+    return Math.max(0, amount);
+  };
+
+  Game.prototype.applyLavaBurn = function (target) {
+    var definition = Rework.skinEffects.lavaCore.burn;
+    if (!target || !target.alive) { return; }
+    if (target.skinBurn) {
+      // 再次命中只刷新持续时间；不叠加层数、不重置跳伤节奏。
+      target.skinBurn.remaining = definition.duration;
+      return;
+    }
+    target.skinBurn = { remaining: definition.duration, tickTimer: definition.tickInterval };
+  };
+
+  Game.prototype.onPlayerHitEnemy = function (target, finalDamage, options) {
+    options = options || {};
+    var player = this.player;
+    var amount = Math.max(0, Number(finalDamage) || 0);
+    if (!target || !player || amount <= 0) { return; }
+    if (player.skin === "lavaCore") {
+      this.applyLavaBurn(target);
+      var meteor = Rework.skinEffects.lavaCore.meteor;
+      if (this.lavaMeteorCooldown <= 0 && Math.random() < meteor.chance) {
+        this.lavaMeteorCooldown = meteor.cooldown;
+        this.lavaMeteors.push({
+          x: target.x,
+          y: target.y,
+          radius: meteor.radius,
+          damage: meteor.damage,
+          timer: meteor.delay,
+          maxTimer: meteor.delay
+        });
+      }
+    }
+    if (player.skin === "futureTech" && Math.random() < Rework.skinEffects.futureTech.chain.chance) {
+      this.triggerChainLightning(target, amount);
+    }
+  };
+
+  Game.prototype.triggerChainLightning = function (firstTarget, finalDamage) {
+    var definition = Rework.skinEffects.futureTech.chain;
+    var hit = [firstTarget];
+    var points = [{ x: firstTarget.x, y: firstTarget.y }];
+    var current = firstTarget;
+    var baseDamage = Math.max(0, Number(finalDamage) || 0);
+    definition.jumps.forEach(function (ratio) {
+      var candidate = null;
+      var nearest = Infinity;
+      this.enemies.forEach(function (enemy) {
+        if (!enemy || !enemy.alive || hit.indexOf(enemy) !== -1) { return; }
+        var distance = Math.hypot(enemy.x - current.x, enemy.y - current.y);
+        if (distance > definition.radius || distance >= nearest) { return; }
+        candidate = enemy;
+        nearest = distance;
+      });
+      if (!candidate) { return; }
+      hit.push(candidate);
+      points.push({ x: candidate.x, y: candidate.y });
+      // 连锁伤害不是新命中：不触发灼烧 / 陨石 / 新连锁，也不会回跳。
+      this.damageEnemy(candidate, baseDamage * ratio, candidate.x, candidate.y, {
+        triggerSkin: false,
+        bypassShield: true,
+        source: "chainLightning"
+      });
+      current = candidate;
+    }, this);
+    if (points.length > 1) {
+      this.chainLightningFx.push({ points: points, life: 0.28, maxLife: 0.28 });
+    }
+  };
+
+  Game.prototype.consumeEmShield = function (player, effectX, effectY) {
+    if (!player || !(player.emShieldCharges > 0)) { return false; }
+    player.emShieldCharges -= 1;
+    this.emShieldFlash = 0.32;
+    TankGame.Effects.burst(effectX === undefined ? player.x : effectX, effectY === undefined ? player.y : effectY, "#8df7ff", 22, 190);
+    if (TankGame.Audio && TankGame.Audio.play) { TankGame.Audio.play("boostPickup"); }
+    return true;
+  };
+
+  Game.prototype.updateSkinEffects = function (deltaTime) {
+    var self = this;
+    this.lavaMeteorCooldown = Math.max(0, this.lavaMeteorCooldown - deltaTime);
+    this.emShieldFlash = Math.max(0, this.emShieldFlash - deltaTime);
+    this.chainLightningFx.forEach(function (effect) { effect.life -= deltaTime; });
+    this.chainLightningFx = this.chainLightningFx.filter(function (effect) { return effect.life > 0; });
+    var burn = Rework.skinEffects.lavaCore.burn;
+    (this.enemies || []).forEach(function (enemy) {
+      if (!enemy.skinBurn) { return; }
+      if (!enemy.alive) { delete enemy.skinBurn; return; }
+      enemy.skinBurn.remaining -= deltaTime;
+      enemy.skinBurn.tickTimer -= deltaTime;
+      while (enemy.skinBurn.tickTimer <= 0.000001 && enemy.alive && enemy.skinBurn.remaining >= -0.000001) {
+        enemy.skinBurn.tickTimer += burn.tickInterval;
+        self.damageEnemy(enemy, burn.damage, enemy.x, enemy.y, {
+          bypassShield: true,
+          triggerSkin: false,
+          source: "lavaBurn"
+        });
+      }
+      if (enemy.skinBurn && enemy.skinBurn.remaining <= 0.000001) { delete enemy.skinBurn; }
+    });
+    this.lavaMeteors.forEach(function (meteor) {
+      meteor.timer -= deltaTime;
+      if (meteor.timer > 0) { return; }
+      self.lavaMeteorCooldown = Math.min(self.lavaMeteorCooldown, 0);
+      self.enemies.forEach(function (enemy) {
+        if (!enemy || !enemy.alive || Math.hypot(enemy.x - meteor.x, enemy.y - meteor.y) > meteor.radius) { return; }
+        self.damageEnemy(enemy, meteor.damage, enemy.x, enemy.y, {
+          triggerSkin: false,
+          source: "lavaMeteor"
+        });
+      });
+      TankGame.Effects.burst(meteor.x, meteor.y, "#ff6b2c", 46, 250);
+      TankGame.Effects.burst(meteor.x, meteor.y, "#ffe39a", 20, 180);
+      self.shake = Math.max(self.shake || 0, 7);
+    });
+    this.lavaMeteors = this.lavaMeteors.filter(function (meteor) { return meteor.timer > 0; });
   };
 
   Game.prototype.updateTargetMark = function () {
@@ -1270,7 +2171,6 @@ Game.prototype.fire = function (tank) {
     var muzzleDistance = TankGame.Entities.getMuzzleDistance(tank);
     var x = tank.x + Math.cos(tank.turretAngle) * muzzleDistance;
     var y = tank.y + Math.sin(tank.turretAngle) * muzzleDistance;
-    var isPlayerSpecialMode = tank.team === "player" && ["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1;
     var splitLevel = tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(4, this.endlessPermanent.splitBullet || 0) : 0;
     var bulletCount = 1 + splitLevel;
     var spread = Math.min(Math.PI / 12, splitLevel * 5 * Math.PI / 180);
@@ -1279,13 +2179,14 @@ Game.prototype.fire = function (tank) {
     var mortarTarget = trackingActive ? this.markedTarget : null;
     var mortarTargetX = mortarTarget ? mortarTarget.x : this.input.pointer.x;
     var mortarTargetY = mortarTarget ? mortarTarget.y : this.input.pointer.y;
-    var playerShotVariant = null;
-    if (isPlayerSpecialMode && this.runShop.bomb && Math.random() < Math.min(1, this.runShop.bomb * 0.1)) {
-      playerShotVariant = "bomb";
-    } else if (isPlayerSpecialMode && this.runShop.mortar && Math.random() < Math.min(1, this.runShop.mortar * 0.01)) {
-      playerShotVariant = "mortar";
-    }
+    // 军械切换：无尽 / 勇者中已解锁的武器模式 100% 生效；没有概率、没有等级。
+    // 爆破与其它模式保持标准弹。红弹是独立的本局增伤消耗品，可与任一武器模式并存。
+    var ordnance = Rework.ordnance;
+    var weaponMode = tank.team === "player" && ordnance.modes.indexOf(this.selectedMode) !== -1 ?
+      (this.shopData && this.shopData.weaponMode) || "standard" : "standard";
+    var playerShotVariant = weaponMode === "bomb" || weaponMode === "mortar" ? weaponMode : null;
     var self = this;
+    var arcAttached = false;
     for (var bulletIndex = 0; bulletIndex < bulletCount; bulletIndex += 1) {
       var offset = bulletCount === 1 ? 0 : -spread + (spread * 2 * bulletIndex / (bulletCount - 1));
       var bullet = TankGame.Entities.createBullet(x, y, tank.turretAngle + offset, tank.team);
@@ -1325,6 +2226,10 @@ Game.prototype.fire = function (tank) {
       }
       bullet.trackingRemaining = trackingActive ? (tank.trackingTime || 0) : 0;
       if (tank.isBoss || tank.isBossClone || tank.isElite) { bullet.sourceEnemy = tank; }
+      if (tank.team === "enemy" && tank.eliteMechanic && tank.eliteMechanic.type === "arcJump" && (tank.arcCooldown || 0) <= 0) {
+        bullet.eliteArcSource = tank;
+        arcAttached = true;
+      }
       if (tank.team === "enemy" && tank.isTurret && tank.turretWeapon !== "bullet") {
         bullet.bossBomb = true;
         bullet.sourceEnemy = tank;
@@ -1343,15 +2248,10 @@ Game.prototype.fire = function (tank) {
       }
       self.bullets.push(bullet);
     }
+    if (arcAttached) { tank.arcCooldown = tank.eliteMechanic.cooldown; }
     if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.rearShot && this.rearGuardCooldown <= 0) {
       this.spawnRearGuard(tank, muzzleDistance);
       this.rearGuardCooldown = 2;
-    }
-    if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.frontStep) {
-      var startX = tank.x;
-      var startY = tank.y;
-      var teleportPath = this.movePlayerSafely(tank, tank.turretAngle, 48, startX, startY);
-      this.spawnFrontStepTrails(teleportPath, tank.bodyAngle, tank.turretAngle);
     }
     this.muzzleFlashes.push({ x: x, y: y, life: tank.skin === "futureTech" || tank.skin === "lavaCore" ? 0.14 : 0.09, color: tank.skin === "futureTech" ? "#38dfff" : (tank.skin === "lavaCore" ? "#ff5425" : (tank.team === "player" ? "#c8ffe5" : "#ff9a78")) });
     var muzzleVisualY = y - (TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0);
@@ -1452,6 +2352,10 @@ Game.prototype.fire = function (tank) {
   };
 
   Game.prototype.getEnemyFireCooldown = function (enemy, mode) {
+    if (enemy.variantId === "futureTech.elite.overload" && enemy.eliteMechanic &&
+        enemy.maxHealth > 0 && enemy.health < enemy.maxHealth * enemy.eliteMechanic.healthThreshold) {
+      return mode.fireCooldown / (1 + enemy.eliteMechanic.attackSpeedPct / 100);
+    }
     if (enemy.isTurret) { return mode.fireCooldown * Rework.fixedTurret.fireCooldownMultiplier; }
     if (enemy.isBoss || enemy.isBossClone) { return mode.fireCooldown * Rework.bossTank.mainGun.cooldownMultiplier; }
     return mode.fireCooldown;
@@ -1500,6 +2404,9 @@ Game.prototype.makeEliteEnemy = function (enemy) {
       if (enemy.winterFrozen || enemy.stunTimer > 0) {
         enemy.specialMovementLocked = true;
         return;
+      }
+      if (enemy.eliteVariant === "environment" && enemy.eliteMechanic) {
+        self.updateEnvironmentElite(enemy, deltaTime);
       }
       var elite = Rework.eliteTank;
       if (!enemy.eliteSwitchTriggered && enemy.health > 0 && enemy.health / enemy.maxHealth < elite.switchThreshold) {
@@ -1806,6 +2713,7 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     var player = this.player;
     if (!player.alive || player.invulnerable > 0) { return; }
     if (this.tryParadiseDodge && this.tryParadiseDodge(enemy.x, enemy.y)) { return; }
+    if (this.consumeEmShield(player, player.x, player.y)) { return; }
     if (player.frontShieldCharges > 0 && this.isFrontShieldHit(player, { previousX: impactX, previousY: impactY })) {
       player.frontShieldCharges -= 1;
       TankGame.Effects.burst(player.x, player.y, "#72cfff", 12, 150);
@@ -1839,23 +2747,6 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     enemy.chargeHitPlayer = false;
   };
 
-  Game.prototype.movePlayerSafely = function (tank, angle, distance, startX, startY) {
-    var nextX = tank.x + Math.cos(angle) * distance;
-    var nextY = tank.y + Math.sin(angle) * distance;
-    var canCrossWalls = tank.voidWalker && !tank.wallLocked;
-    var pathStart = { x: startX === undefined ? tank.x : startX, y: startY === undefined ? tank.y : startY };
-    if ((canCrossWalls || !TankGame.Map.circleCollides(this.worldMap, { x: nextX, y: tank.y, radius: tank.radius })) &&
-        !TankGame.Collision.tankCollidesWithWreck({ x: nextX, y: tank.y, radius: tank.radius }, this.enemies)) {
-      tank.x = nextX;
-    }
-    if ((canCrossWalls || !TankGame.Map.circleCollides(this.worldMap, { x: tank.x, y: nextY, radius: tank.radius })) &&
-        !TankGame.Collision.tankCollidesWithWreck({ x: tank.x, y: nextY, radius: tank.radius }, this.enemies)) {
-      tank.y = nextY;
-    }
-    var pathEnd = { x: tank.x, y: tank.y };
-    return [pathStart, pathEnd];
-  };
-
   Game.prototype.destroyBreakableWallsInRadius = function (x, y, radius, awardScore) {
     var self = this;
     if (!this.worldMap || !this.worldMap.obstacles) { return 0; }
@@ -1874,49 +2765,6 @@ Game.prototype.makeEliteEnemy = function (enemy) {
       TankGame.Map.removeObstacle(self.worldMap, wall);
     });
     return walls.length;
-  };
-
-  Game.prototype.spawnFrontStepTrails = function (path, bodyAngle, turretAngle) {
-    var count = 5;
-    var lengths = [];
-    var totalLength = 0;
-    var segmentIndex;
-    path = path && path.length ? path : [{ x: this.player.x, y: this.player.y }];
-    for (segmentIndex = 1; segmentIndex < path.length; segmentIndex += 1) {
-      totalLength += Math.hypot(path[segmentIndex].x - path[segmentIndex - 1].x, path[segmentIndex].y - path[segmentIndex - 1].y);
-      lengths.push(totalLength);
-    }
-    for (var i = 0; i < count; i += 1) {
-      var targetDistance = totalLength * i / count;
-      var previousLength = 0;
-      var position = path[0];
-      for (segmentIndex = 1; segmentIndex < path.length; segmentIndex += 1) {
-        if (targetDistance <= lengths[segmentIndex - 1]) {
-          var segmentLength = lengths[segmentIndex - 1] - previousLength;
-          var progress = segmentLength ? (targetDistance - previousLength) / segmentLength : 0;
-          position = {
-            x: path[segmentIndex - 1].x + (path[segmentIndex].x - path[segmentIndex - 1].x) * progress,
-            y: path[segmentIndex - 1].y + (path[segmentIndex].y - path[segmentIndex - 1].y) * progress
-          };
-          break;
-        }
-        previousLength = lengths[segmentIndex - 1];
-      }
-      this.frontStepTrails.push({
-        x: position.x,
-        y: position.y,
-        bodyAngle: bodyAngle,
-        turretAngle: turretAngle,
-        life: 0.34 + i * 0.035,
-        maxLife: 0.34 + i * 0.035,
-        opacity: 0.2 + (count - i) * 0.045
-      });
-    }
-  };
-
-  Game.prototype.updateFrontStepTrails = function (deltaTime) {
-    this.frontStepTrails.forEach(function (trail) { trail.life -= deltaTime; });
-    this.frontStepTrails = this.frontStepTrails.filter(function (trail) { return trail.life > 0; });
   };
 
 Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
@@ -2078,6 +2926,24 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       return;
     }
 
+    // 无尽敌人基地：玩家子弹 / 炸弹 / 迫击炮都能直接命中；基地不参与瞬杀掷骰。
+    var base = this.enemyBase;
+    if (bullet.team === "player" && base && base.alive &&
+        (!bullet.fieldPiercedObjects || bullet.fieldPiercedObjects.indexOf(base) === -1) &&
+        TankGame.Collision.segmentIntersectsCircle(bullet.previousX, bullet.previousY, bullet.x, bullet.y, base, bullet.radius)) {
+      var canPierceBase = bullet.fieldPierceRemaining > 0;
+      if (!canPierceBase) { bullet.alive = false; }
+      if (bullet.bossBomb) {
+        if (bullet.playerBomb || bullet.playerMortar) { this.detonatePlayerBomb(bullet); } else { this.detonateBossBomb(bullet); }
+        return;
+      }
+      this.damageEnemy(base, bullet.damage, bullet.x, bullet.y, { triggerSkin: false, source: "bullet" });
+      this.stats.hits += 1;
+      TankGame.Audio.play("hit");
+      if (canPierceBase) { this.consumeFieldPierce(bullet, base); }
+      return;
+    }
+
     var targets = bullet.team === "player" ?
       (this.selectedMode === "online" ? (bullet.remote ? (this.player.ghost ? [] : [this.player]) : (this.remotePlayers || []).concat(this.enemies)) : this.enemies) : [this.player];
     var target = targets.find(function (tank) {
@@ -2128,6 +2994,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       this.shake = Math.max(this.shake, 5);
       return;
     }
+    if (target.team === "player" && this.consumeEmShield(target, bullet.x, bullet.y)) { return; }
     if (target.team === "player" && target.frontShieldCharges > 0 && this.isFrontShieldHit(target, bullet)) {
       target.frontShieldCharges -= 1;
       TankGame.Effects.burst(bullet.x, bullet.y, "#72cfff", 12, 150);
@@ -2140,10 +3007,22 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       var instantKillChance = instantKillItem && typeof instantKillItem.chance === "number" ? instantKillItem.chance : 0.05;
       instantKilled = Math.random() < instantKillChance;
     }
+    var finalDamage = 0;
     if (instantKilled) {
+      finalDamage = Math.min(target.health, Math.max(0, Number(bullet.damage) || 0));
       target.health = 0;
+    } else if (target.team === "player") {
+      finalDamage = this.getPlayerDamage(bullet.damage, target);
+      target.health -= finalDamage;
     } else {
-      target.health -= target.team === "player" ? this.getPlayerDamage(bullet.damage, target) : bullet.damage;
+      finalDamage = this.getEnemyDamageTaken(target, bullet.damage);
+      target.health -= finalDamage;
+    }
+    if (bullet.team === "player" && target.team === "enemy" && finalDamage > 0) {
+      this.onPlayerHitEnemy(target, finalDamage, { source: "bullet" });
+    }
+    if (bullet.team === "enemy" && target.team === "player" && bullet.sourceEnemy && finalDamage > 0) {
+      this.applyEnemyEliteOnHit(bullet.sourceEnemy, finalDamage, bullet);
     }
     if (target.team === "enemy" && target.health > 0 && target.isBoss && this.updateBossPhase) {
       this.updateBossPhase(target);
@@ -2191,6 +3070,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       if (target.team === "enemy") {
         TankGame.Audio.play("explode");
         target.burnSound = TankGame.Audio.playBurning();
+        this.onEnemyDefeated(target, { source: "bullet" });
         this.registerEnemyKill(target);
       }
     }
@@ -2215,6 +3095,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
     if (!player.alive || (this.selectedMode === "online" && player.ghost) || player.invulnerable > 0) { return false; }
     if (options.electromagnetic && this.isElectromagneticImmune && this.isElectromagneticImmune()) { return false; }
     if (this.tryParadiseDodge && this.tryParadiseDodge(sourceX, sourceY)) { return false; }
+    if (this.consumeEmShield(player, player.x, player.y)) { return false; }
     if (player.frontShieldCharges > 0 && this.isFrontShieldHit(player, { previousX: sourceX, previousY: sourceY })) {
       player.frontShieldCharges -= 1;
       TankGame.Effects.burst(player.x, player.y, "#72cfff", 12, 150);
@@ -2248,8 +3129,11 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     if (bullet.mortarFragment) {
       this.enemies.forEach(function (enemy) {
         if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > enemy.radius + bullet.radius) { return; }
-        self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y);
+        self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: "mortarFragment" });
       });
+      if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= this.enemyBase.radius + bullet.radius) {
+        this.damageEnemy(this.enemyBase, bullet.damage, bullet.x, bullet.y, { triggerSkin: false, source: "mortarFragment" });
+      }
       this.destroyBreakableWallsInRadius(bullet.x, bullet.y, bullet.radius, true);
       TankGame.Effects.burst(bullet.x, bullet.y, "#ffd166", 12, 140);
       return true;
@@ -2257,8 +3141,11 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     var radius = bullet.explosionRadius || 80;
     this.enemies.forEach(function (enemy) {
       if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > radius + enemy.radius) { return; }
-      self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y);
+      self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion" });
     });
+    if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= radius + this.enemyBase.radius) {
+      this.damageEnemy(this.enemyBase, bullet.damage, bullet.x, bullet.y, { triggerSkin: false, source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion" });
+    }
     this.destroyBreakableWallsInRadius(bullet.x, bullet.y, radius, true);
     if (!bullet.mortarFragment && this.endlessPermanent.explosive) {
       if (bullet.playerMortar) {
@@ -2417,6 +3304,14 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
   Game.prototype.registerEnemyKill = function (enemy) {
     if (enemy && enemy._killRewarded) { return; }
     if (enemy) { enemy._killRewarded = true; }
+    if (enemy && enemy.isBase) {
+      // 基地不是普通敌军：只加 100 分，不发零件、不计连击 / 击杀能量，也不影响胜利硬条件。
+      this.score += Rework.enemyBase.destroyScore;
+      enemy.destroyed = true;
+      enemy.destroyedTimer = 0;
+      enemy.spawnFlash = 0;
+      return;
+    }
     this.comboCount = this.comboTimer > 0 ? this.comboCount + 1 : 1;
     this.comboTimer = 4.5;
     this.maxCombo = Math.max(this.maxCombo, this.comboCount);
@@ -2644,6 +3539,7 @@ Game.prototype.updateFireHazards = function (deltaTime) {
 
   Game.prototype.applyFireDamage = function (tank) {
     if (!tank || !tank.alive) { return; }
+    if (tank.team === "player" && this.consumeEmShield(tank, tank.x, tank.y)) { return; }
     tank.health = Math.max(0, (tank.health || 0) - (tank.team === "player" ? this.getPlayerDamage(2, tank) : 2));
     tank.hitFlash = 0.08;
     TankGame.Effects.burst(tank.x, tank.y - 14, "#ff8a24", 5, 55);
@@ -2696,6 +3592,475 @@ Game.prototype.collectSupply = function (supply) {
       context.fill();
       context.restore();
     });
+  };
+
+  Game.prototype.drawEnemyHazards = function (context) {
+    var colors = {
+      gasCloud: "#b6e36d", poisonTrail: "#a7f26b", lightningStrike: "#ffe66d", fallingRock: "#e2c282",
+      gasEruption: "#b6e36d", emStorm: "#5cecff", iceRain: "#d9fbff"
+    };
+    (this.enemyHazards || []).forEach(function (hazard) {
+      var color = hazard.color || colors[hazard.type] || "#ffb15c";
+      var radius = hazard.radius || 60;
+      context.save();
+      if (hazard.delay > 0) {
+        // 预警：贴地圆圈，跟随 2.5D 地面压扁；中心十字和脉冲环明确真实判定范围。
+        var pulse = 0.75 + Math.sin((this.elapsed || 0) * 12 + hazard.id) * 0.18;
+        context.globalAlpha = 0.18;
+        context.fillStyle = color;
+        context.beginPath();
+        context.arc(hazard.x, hazard.y, radius, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 0.92;
+        context.strokeStyle = color;
+        context.lineWidth = 3;
+        context.setLineDash([10, 7]);
+        context.beginPath();
+        context.arc(hazard.x, hazard.y, radius * pulse, 0, Math.PI * 2);
+        context.stroke();
+        context.setLineDash([]);
+        context.beginPath();
+        context.moveTo(hazard.x - 12, hazard.y); context.lineTo(hazard.x + 12, hazard.y);
+        context.moveTo(hazard.x, hazard.y - 12); context.lineTo(hazard.x, hazard.y + 12);
+        context.stroke();
+        context.restore();
+        return;
+      }
+      context.globalAlpha = 0.22;
+      context.fillStyle = color;
+      context.beginPath();
+      context.arc(hazard.x, hazard.y, radius, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 0.7;
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.setLineDash([8, 6]);
+      context.beginPath();
+      context.arc(hazard.x, hazard.y, radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+      if (["gasCloud", "poisonTrail", "gasEruption", "emStorm"].indexOf(hazard.type) !== -1) {
+        var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+        var puffs = hazard.type === "emStorm" ? 4 : 7;
+        for (var index = 0; index < puffs; index += 1) {
+          var angle = index * 2.399 + (hazard.id || 0);
+          var distance = radius * (0.18 + (index % 3) * 0.22);
+          context.save();
+          context.translate(hazard.x + Math.cos(angle) * distance, hazard.y + Math.sin(angle) * distance - lift * 0.5);
+          if (TankGame.View) { TankGame.View.billboard(context); }
+          context.globalAlpha = 0.18 + (index % 3) * 0.06;
+          context.fillStyle = color;
+          context.shadowColor = color;
+          context.shadowBlur = 12;
+          context.beginPath();
+          context.arc(0, 0, 13 + (index % 3) * 6 + Math.sin((this.elapsed || 0) * 4 + index) * 2, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+        }
+      }
+    }, this);
+  };
+
+  Game.prototype.drawEnemySkillFx = function (context) {
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var pitchK = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+    (this.enemySkillFx || []).forEach(function (effect) {
+      if (!effect.points || effect.points.length < 2) { return; }
+      var alpha = Math.max(0, effect.life / effect.maxLife);
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      context.globalAlpha = alpha;
+      context.strokeStyle = effect.color || "#6ef4ff";
+      context.lineWidth = 3;
+      context.shadowColor = effect.color || "#6ef4ff";
+      context.shadowBlur = 18;
+      for (var index = 1; index < effect.points.length; index += 1) {
+        var from = effect.points[index - 1];
+        var to = effect.points[index];
+        context.save();
+        context.translate(from.x, from.y - lift);
+        if (TankGame.View) { TankGame.View.billboard(context); }
+        var dx = to.x - from.x;
+        var dy = (to.y - from.y) * pitchK;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(dx * 0.34, dy * 0.34 + 12);
+        context.lineTo(dx * 0.68, dy * 0.68 - 10);
+        context.lineTo(dx, dy);
+        context.stroke();
+        context.restore();
+      }
+      context.restore();
+    });
+  };
+
+  // 无尽普通关钥匙：世界内 2.5D 金色钥匙（小地图永远不画它）。
+  Game.prototype.drawEndlessKey = function (context) {
+    var key = this.worldMap && this.worldMap.key;
+    if (!key || !key.active || key.picked) { return; }
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    var bob = Math.sin(time * 3.2) * 4;
+    context.save();
+    context.globalAlpha = 0.5 + Math.sin(time * 4) * 0.18;
+    context.strokeStyle = "#ffd166";
+    context.fillStyle = "rgba(255, 196, 64, 0.16)";
+    context.lineWidth = 2.5;
+    context.shadowColor = "#ffbf3c";
+    context.shadowBlur = 18;
+    context.beginPath();
+    context.ellipse(key.x, key.y + 4, 30, 15, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.restore();
+    context.save();
+    context.translate(key.x, key.y - lift - 10 + bob);
+    if (TankGame.View) { TankGame.View.billboard(context); }
+    context.rotate(-0.45 + Math.sin(time * 1.7) * 0.12);
+    context.shadowColor = "#ffcf4a";
+    context.shadowBlur = 20;
+    context.strokeStyle = "#fff1b8";
+    context.fillStyle = "#ffd166";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.beginPath();
+    context.arc(-12, 0, 9, 0, Math.PI * 2);
+    context.stroke();
+    context.beginPath();
+    context.moveTo(-3, 0); context.lineTo(24, 0);
+    context.lineTo(24, 8); context.moveTo(16, 0); context.lineTo(16, 7);
+    context.stroke();
+    context.fillStyle = "#fff8d6";
+    context.beginPath(); context.arc(-12, 0, 3, 0, Math.PI * 2); context.fill();
+    context.shadowBlur = 0;
+    [[-24, -18], [20, -20], [10, 15], [-28, 12]].forEach(function (spark, index) {
+      context.globalAlpha = 0.45 + Math.sin(time * 6 + index) * 0.35;
+      context.fillStyle = "#fff5c2";
+      context.beginPath(); context.arc(spark[0], spark[1] + bob * 0.4, 1.8, 0, Math.PI * 2); context.fill();
+    });
+    context.restore();
+  };
+
+  // BOSS 关逃生通道：关闭是带碰撞的红色闸门，BOSS 死后转绿并旋转开启。
+  Game.prototype.drawEndlessEscapeGate = function (context) {
+    var gate = this.worldMap && this.worldMap.escapeGate;
+    if (!gate) { return; }
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    var open = gate.open;
+    var progress = open ? Math.max(0.001, Math.min(1, gate.animation || 0)) : 0;
+    var color = open ? "#8cf6c3" : "#ff6b6b";
+    context.save();
+    context.globalAlpha = open ? 0.5 + progress * 0.35 : 0.42 + Math.sin(time * 5) * 0.12;
+    context.strokeStyle = color;
+    context.fillStyle = open ? "rgba(70, 230, 190, 0.18)" : "rgba(255, 83, 83, 0.12)";
+    context.lineWidth = 4;
+    context.setLineDash(open ? [] : [10, 8]);
+    context.shadowColor = color;
+    context.shadowBlur = 18;
+    context.beginPath();
+    context.ellipse(gate.x, gate.y, gate.radius * (open ? progress : 1), gate.radius * 0.48 * (open ? progress : 1), 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.setLineDash([]);
+    context.restore();
+    context.save();
+    context.translate(gate.x, gate.y - lift);
+    if (TankGame.View) { TankGame.View.billboard(context); }
+    // 两侧门柱。
+    [-1, 1].forEach(function (side) {
+      context.fillStyle = "#172126";
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.fillRect(side * 45 - 8, -65, 16, 72);
+      context.strokeRect(side * 45 - 8, -65, 16, 72);
+      context.fillStyle = color;
+      context.shadowColor = color;
+      context.shadowBlur = 12;
+      context.beginPath(); context.arc(side * 45, -61, 5, 0, Math.PI * 2); context.fill();
+    });
+    context.shadowBlur = 0;
+    if (!open) {
+      context.strokeStyle = "rgba(255, 113, 92, 0.8)";
+      context.lineWidth = 2;
+      for (var bar = -32; bar <= 32; bar += 16) {
+        context.beginPath(); context.moveTo(bar, -58); context.lineTo(bar, -2); context.stroke();
+      }
+      context.fillStyle = "#ffe1d6";
+      context.font = "700 11px Consolas, monospace";
+      context.textAlign = "center";
+      context.fillText("通道封锁", 0, -76);
+    } else {
+      context.save();
+      context.translate(0, -32);
+      context.globalCompositeOperation = "lighter";
+      context.shadowColor = "#8cf6c3";
+      context.shadowBlur = 24;
+      for (var ring = 0; ring < 3; ring += 1) {
+        context.strokeStyle = ring === 1 ? "#d9fff0" : "#54e7c0";
+        context.lineWidth = 4 - ring;
+        context.beginPath();
+        context.ellipse(0, 0, (16 + ring * 10) * progress, (28 + ring * 7) * progress, time * (ring % 2 ? -0.8 : 0.8), 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.restore();
+      context.fillStyle = "#d9fff0";
+      context.font = "700 11px Consolas, monospace";
+      context.textAlign = "center";
+      context.fillText("逃生通道 · 开启", 0, -76);
+    }
+    context.restore();
+  };
+
+  // 无尽敌人基地：2.5D 堡垒建筑（受损 / 摧毁 / 血条 / 出兵特效）。
+  Game.prototype.drawEnemyBase = function (context) {
+    var base = this.enemyBase;
+    if (!base) { return; }
+    var theme = (this.worldMap && this.worldMap.endlessTheme) || { accent: "#5cecff", wall: "#2d697c", wallLight: "#70e5ff" };
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var ratio = Math.max(0, Math.min(1, base.health / Math.max(1, base.maxHealth)));
+    var flash = base.hitFlash > 0;
+    var destroyed = !base.alive;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    // 地面阴影 / 出兵预警圈（地面贴花，随 2.5D 压扁）。
+    context.save();
+    context.fillStyle = "rgba(0, 0, 0, 0.42)";
+    context.beginPath();
+    context.ellipse(base.x, base.y + 8, 54, 27, 0, 0, Math.PI * 2);
+    context.fill();
+    if (base.spawnFlash > 0) {
+      var spawnProgress = 1 - base.spawnFlash / 0.7;
+      context.strokeStyle = "rgba(255, 177, 92, " + (0.85 * (1 - spawnProgress * 0.4)) + ")";
+      context.lineWidth = 4;
+      context.beginPath();
+      context.arc(base.lastSpawnX, base.lastSpawnY, 18 + spawnProgress * 32, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+    context.save();
+    context.translate(base.x, base.y - lift);
+    if (TankGame.View && TankGame.View.isPitched()) { TankGame.View.billboard(context); }
+    // 八边形基座 / 侧壁。
+    context.fillStyle = destroyed ? "#1c1918" : (flash ? "#b8ecff" : "#192a30");
+    context.beginPath();
+    context.moveTo(-48, -10); context.lineTo(-37, -34); context.lineTo(-14, -44); context.lineTo(18, -42);
+    context.lineTo(40, -29); context.lineTo(50, -6); context.lineTo(36, 17); context.lineTo(-2, 24); context.lineTo(-38, 14);
+    context.closePath();
+    context.fill();
+    context.strokeStyle = destroyed ? "#49433f" : theme.wallLight;
+    context.lineWidth = 2.5;
+    context.stroke();
+    if (!destroyed) {
+      context.fillStyle = theme.wall;
+      context.beginPath();
+      context.moveTo(-42, -10); context.lineTo(-31, -29); context.lineTo(-11, -37); context.lineTo(15, -35);
+      context.lineTo(34, -24); context.lineTo(42, -6); context.lineTo(30, 10); context.lineTo(-2, 16); context.lineTo(-32, 8);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "rgba(255, 255, 255, 0.12)";
+      context.beginPath();
+      context.moveTo(-38, -12); context.lineTo(-28, -28); context.lineTo(-10, -35); context.lineTo(14, -33);
+      context.lineTo(14, -27); context.lineTo(-10, -29); context.lineTo(-25, -23); context.lineTo(-33, -9);
+      context.closePath();
+      context.fill();
+      // 四角装甲块。
+      context.fillStyle = "#253d43";
+      [[-34, -17], [28, -22], [-30, 0], [27, -2]].forEach(function (bolt) {
+        context.beginPath();
+        context.arc(bolt[0], bolt[1], 5, 0, Math.PI * 2);
+        context.fill();
+        context.strokeStyle = theme.wallLight;
+        context.lineWidth = 1.2;
+        context.stroke();
+      });
+      // 中央指挥塔与反应核心。
+      context.fillStyle = "#1a2529";
+      context.fillRect(-17, -37, 34, 27);
+      context.fillStyle = theme.wall;
+      context.fillRect(-13, -34, 26, 21);
+      context.fillStyle = flash ? "#ffffff" : theme.accent;
+      context.shadowColor = theme.accent;
+      context.shadowBlur = 16;
+      context.beginPath();
+      context.arc(0, -23, 6.5 + Math.sin(time * 5) * 1.2, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+      context.fillStyle = "#0b1518";
+      context.fillRect(-7, -44, 14, 10);
+      // 雷达 / 炮塔附件：随受损阶段歪斜。
+      context.save();
+      context.translate(23, -29);
+      context.rotate((destroyed ? 0.55 : -0.25) + Math.sin(time * 1.8) * (ratio < 0.66 ? 0.05 : 0.18));
+      context.fillStyle = "#243c42";
+      context.fillRect(-3, -8, 6, 12);
+      context.fillStyle = theme.wallLight;
+      context.beginPath();
+      context.ellipse(0, -10, 11, 4.5, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+      // 左侧导弹舱 / 能源管线。
+      context.fillStyle = "#2a3538";
+      context.fillRect(-43, -26, 11, 21);
+      context.fillStyle = theme.accent;
+      context.fillRect(-41, -23, 7, 3);
+      context.fillRect(-41, -17, 7, 3);
+      context.fillRect(-41, -11, 7, 3);
+      // 受损裂纹 / 破损开口。
+      if (ratio < 0.66) {
+        context.strokeStyle = "#080c0e";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(-24, 1); context.lineTo(-13, -6); context.lineTo(-8, 3); context.lineTo(2, -2);
+        context.moveTo(20, 9); context.lineTo(27, -2); context.lineTo(20, -11);
+        context.stroke();
+      }
+      if (ratio < 0.33) {
+        context.fillStyle = "#ff8a3d";
+        context.globalAlpha = 0.55 + Math.sin(time * 9) * 0.25;
+        context.beginPath();
+        context.arc(-17, -10, 4.5, 0, Math.PI * 2);
+        context.arc(17, 3, 3.5, 0, Math.PI * 2);
+        context.fill();
+        context.globalAlpha = 1;
+      }
+      // 血条。
+      context.fillStyle = "rgba(6, 10, 11, 0.92)";
+      context.fillRect(-47, -62, 94, 9);
+      context.fillStyle = ratio > 0.5 ? "#ffb15c" : "#ff715c";
+      context.fillRect(-45, -60, 90 * ratio, 5);
+      context.strokeStyle = "rgba(255, 239, 205, 0.7)";
+      context.lineWidth = 1;
+      context.strokeRect(-47, -62, 94, 9);
+      context.fillStyle = "#ffe7bd";
+      context.font = "700 9px Consolas, monospace";
+      context.textAlign = "center";
+      context.fillText("ENEMY BASE · " + Math.ceil(base.health), 0, -67);
+    } else {
+      // 摧毁态：断壁残垣 + 暗红余烬。
+      context.fillStyle = "#2a2523";
+      context.beginPath();
+      context.moveTo(-42, 0); context.lineTo(-30, -20); context.lineTo(-10, -11); context.lineTo(5, -27);
+      context.lineTo(20, -9); context.lineTo(37, -18); context.lineTo(44, 4); context.lineTo(12, 18); context.lineTo(-24, 14);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = "#5c514b";
+      context.lineWidth = 2;
+      context.stroke();
+      context.strokeStyle = "#171414";
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(-25, -15); context.lineTo(-5, 5); context.lineTo(10, -17); context.lineTo(29, 4);
+      context.stroke();
+      context.fillStyle = "rgba(255, 112, 48, " + (0.35 + Math.sin(time * 7) * 0.2) + ")";
+      context.shadowColor = "#ff6b2c";
+      context.shadowBlur = 14;
+      context.beginPath();
+      context.arc(-9, -4, 4, 0, Math.PI * 2);
+      context.arc(18, -3, 3, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  };
+
+  Game.prototype.drawSkinGroundEffects = function (context) {
+    var self = this;
+    (this.lavaMeteors || []).forEach(function (meteor) {
+      var progress = 1 - Math.max(0, meteor.timer) / Math.max(0.001, meteor.maxTimer);
+      context.save();
+      context.globalAlpha = 0.55 + progress * 0.35;
+      context.strokeStyle = "#ffb347";
+      context.fillStyle = "rgba(255, 92, 36, 0.16)";
+      context.lineWidth = 3;
+      context.shadowColor = "#ff5a24";
+      context.shadowBlur = 16;
+      context.beginPath();
+      context.arc(meteor.x, meteor.y, meteor.radius, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.setLineDash([10, 8]);
+      context.beginPath();
+      context.arc(meteor.x, meteor.y, meteor.radius * Math.max(0.1, progress), 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.restore();
+    });
+  };
+
+  Game.prototype.drawSkinForegroundEffects = function (context) {
+    var self = this;
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var pitchK = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+    (this.lavaMeteors || []).forEach(function (meteor) {
+      var progress = 1 - Math.max(0, meteor.timer) / Math.max(0.001, meteor.maxTimer);
+      var altitude = (1 - progress) * 340;
+      context.save();
+      context.translate(meteor.x - (1 - progress) * 80, meteor.y - lift - altitude);
+      if (TankGame.View) { TankGame.View.billboard(context); }
+      context.globalAlpha = 0.92;
+      context.fillStyle = "#ffd166";
+      context.shadowColor = "#ff4b1f";
+      context.shadowBlur = 26;
+      context.beginPath();
+      context.arc(0, 0, 13, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = "rgba(255, 118, 45, 0.78)";
+      context.lineWidth = 7;
+      context.beginPath();
+      context.moveTo(-12, 14);
+      context.lineTo(-56, 106);
+      context.stroke();
+      context.restore();
+    });
+    (this.chainLightningFx || []).forEach(function (effect) {
+      var alpha = Math.max(0, effect.life / effect.maxLife);
+      context.save();
+      context.globalCompositeOperation = "lighter";
+      context.globalAlpha = alpha;
+      context.strokeStyle = "#c8fbff";
+      context.lineWidth = 3;
+      context.lineJoin = "round";
+      context.lineCap = "round";
+      context.shadowColor = "#35dfff";
+      context.shadowBlur = 18;
+      for (var index = 1; index < effect.points.length; index += 1) {
+        var from = effect.points[index - 1];
+        var to = effect.points[index];
+        context.save();
+        context.translate(from.x, from.y - lift);
+        if (TankGame.View) { TankGame.View.billboard(context); }
+        var dx = to.x - from.x;
+        var dy = (to.y - from.y) * pitchK;
+        var distance = Math.hypot(dx, dy) || 1;
+        var normalX = -dy / distance;
+        var normalY = dx / distance;
+        context.beginPath();
+        context.moveTo(0, 0);
+        for (var step = 1; step < 4; step += 1) {
+          var fraction = step / 4;
+          var jitter = (((step + index * 3) % 2) ? 1 : -1) * Math.min(22, distance * 0.12);
+          context.lineTo(dx * fraction + normalX * jitter, dy * fraction + normalY * jitter);
+        }
+        context.lineTo(dx, dy);
+        context.stroke();
+        context.restore();
+      }
+      context.restore();
+    });
+    if (this.emShieldFlash > 0 && this.player && this.player.alive) {
+      context.save();
+      context.translate(this.player.x, this.player.y - lift);
+      if (TankGame.View) { TankGame.View.billboard(context); }
+      context.globalCompositeOperation = "lighter";
+      context.globalAlpha = Math.min(1, this.emShieldFlash / 0.32);
+      context.strokeStyle = "#b5fcff";
+      context.lineWidth = 4;
+      context.shadowColor = "#48eaff";
+      context.shadowBlur = 24;
+      context.beginPath();
+      context.arc(0, 0, 42 + (0.32 - this.emShieldFlash) * 120, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    }
   };
 
   Game.prototype.render = function (interpolation) {
@@ -2796,13 +4161,16 @@ Game.prototype.collectSupply = function (supply) {
     }
     this.drawBossBattleEffects(context);
     this.drawBossFirePits(context);
+    this.drawSkinGroundEffects(context);
     if (cinematicActive) { this.cinematic.drawRotorWash(context); }
-    this.drawFrontStepTrails(context);
     this.drawBossCloneTrails(context);
     this.drawSupportAircraft(context);
     this.drawSupplies(context);
     if (this.drawTraps) { this.drawTraps(context); }
     if (this.drawEnergyCans) { this.drawEnergyCans(context); }
+    this.drawEnemyHazards(context);
+    this.drawEndlessKey(context);
+    this.drawEndlessEscapeGate(context);
     if (this.drawFieldCrystals) { this.drawFieldCrystals(context); }
     if (this.drawFieldPoisonTrails) { this.drawFieldPoisonTrails(context); }
     this.drawSpecialEnemyIndicators(context);
@@ -2825,6 +4193,9 @@ Game.prototype.collectSupply = function (supply) {
         if (TankGame.Battlefield) { TankGame.Battlefield.drawTankEffects(context, tank); }
         TankGame.Entities.drawTank(context, tank);
       };
+      if (this.enemyBase) {
+        depthItems.push({ depth: this.enemyBase.y + 26, draw: function () { this.drawEnemyBase(context); }.bind(this) });
+      }
       this.enemies.forEach(function (enemy) {
         if (cinematicActive && enemy === this.cinematic.boss) { return; }
         depthItems.push({ depth: enemy.y, draw: function () { drawDepthTank(enemy); } });
@@ -2841,6 +4212,7 @@ Game.prototype.collectSupply = function (supply) {
       depthItems.forEach(function (item) { item.draw(); });
     } else {
       // 平铺（原版风格）：保持老顺序，坦克永远压在墙上面
+      if (this.enemyBase) { this.drawEnemyBase(context); }
       this.enemies.forEach(function (enemy) {
         if (!cinematicActive || enemy !== this.cinematic.boss) { TankGame.Entities.drawTank(context, enemy); }
       }, this);
@@ -2861,10 +4233,12 @@ Game.prototype.collectSupply = function (supply) {
     }
     if (this.drawFieldSiteFront) { this.drawFieldSiteFront(context); }
     this.bullets.forEach(function (bullet) { TankGame.Entities.drawBullet(context, bullet); });
+    this.drawEnemySkillFx(context);
     if (this.drawEliteBounceBullets) { this.drawEliteBounceBullets(context); }
     if (this.drawFieldSlashes) { this.drawFieldSlashes(context); }
     if (this.drawTrapProjectiles) { this.drawTrapProjectiles(context); }
     this.drawBossLasers(context);
+    this.drawSkinForegroundEffects(context);
     this.drawMuzzleFlashes(context);
     if (this.jammerFlash > 0 && this.player.alive) {
       context.save();
@@ -2889,7 +4263,11 @@ Game.prototype.collectSupply = function (supply) {
     if (this.isBossBattleActive() && [Config.states.CINEMATIC, Config.states.COUNTDOWN].indexOf(this.state) === -1) { this.drawBossWarParticles(context); }
     if (cinematicActive) { this.cinematic.drawScreenOverlay(context); }
     if ([Config.states.COUNTDOWN, Config.states.PLAYING, Config.states.PAUSED].indexOf(this.state) !== -1) {
-      if (this.selectedMode !== "online") { this.drawTacticalRadar(context); }
+      if (this.selectedMode === "endless" && this.worldMap && this.worldMap.isEndlessLayout) {
+        // 无尽专用 2.5D 小地图是独立的 160×110 DOM canvas，由 main.js 每帧调用 drawEndlessMinimap。
+      } else if (this.selectedMode !== "online") {
+        this.drawTacticalRadar(context);
+      }
       this.drawPerspectiveIndicators(context);
       if (this.selectedMode !== "online") { this.drawLowHealthWarning(context); }
     }
@@ -3069,6 +4447,185 @@ Game.prototype.drawEliteChargePaths = function (context) {
     context.lineTo(length, 0);
     context.stroke();
     context.setLineDash([]);
+  };
+
+  // 无尽专用 160×110 2.5D 小地图（DOM canvas 覆盖层，由 main.js 每帧调用）。
+  // 安全红线：此函数只画地形 / 玩家 / 敌人 / 基地 / 目标文字 / BOSS 通道；
+  // 不读取、不绘制钥匙、钥匙携带状态或任何钥匙方向。
+  Game.prototype.drawEndlessMinimap = function (context, width, height) {
+    width = width || 160;
+    height = height || 110;
+    context.clearRect(0, 0, width, height);
+    if (!this.worldMap || !this.worldMap.isEndlessLayout) { return; }
+    var map = this.worldMap;
+    var theme = map.endlessTheme || { floor: "#16303a", floorAlt: "#224955", wall: "#2d697c", wallLight: "#70e5ff", accent: "#5cecff" };
+    var left = 6;
+    var top = 15;
+    var mapWidth = width - 24;
+    var mapHeight = height - 29;
+    var skew = 12;
+    var project = function (worldX, worldY) {
+      var u = Math.max(0, Math.min(1, worldX / Config.worldWidth));
+      var v = Math.max(0, Math.min(1, worldY / Config.worldHeight));
+      return { x: left + u * mapWidth + v * skew, y: top + v * mapHeight };
+    };
+    var drawTerrain = function (target) {
+      target.save();
+      target.fillStyle = "rgba(4, 12, 15, 0.94)";
+      target.fillRect(0, 0, width, height);
+      target.beginPath();
+      target.moveTo(left, top);
+      target.lineTo(left + mapWidth, top);
+      target.lineTo(left + mapWidth + skew, top + mapHeight);
+      target.lineTo(left + skew, top + mapHeight);
+      target.closePath();
+      target.fillStyle = theme.floor;
+      target.fill();
+      target.save();
+      target.clip();
+      target.fillStyle = theme.floorAlt;
+      for (var stripe = 0; stripe < 5; stripe += 1) {
+        var stripeV = (stripe + 0.5) / 5;
+        var stripeY = top + stripeV * mapHeight;
+        target.globalAlpha = stripe % 2 === 0 ? 0.26 : 0.12;
+        target.beginPath();
+        target.moveTo(left + stripeV * skew, stripeY);
+        target.lineTo(left + mapWidth + stripeV * skew, stripeY);
+        target.lineTo(left + mapWidth + (stripeV + 0.03) * skew, stripeY + mapHeight * 0.03);
+        target.lineTo(left + (stripeV + 0.03) * skew, stripeY + mapHeight * 0.03);
+        target.closePath();
+        target.fill();
+      }
+      target.globalAlpha = 1;
+      (map.obstacles || []).forEach(function (obstacle) {
+        if (obstacle.kind !== "#" && obstacle.kind !== "B" && obstacle.kind !== "I") { return; }
+        var x1 = obstacle.x;
+        var y1 = obstacle.y;
+        var x2 = obstacle.x + obstacle.width;
+        var y2 = obstacle.y + obstacle.height;
+        var a = project(x1, y1);
+        var b = project(x2, y1);
+        var c = project(x2, y2);
+        var d = project(x1, y2);
+        target.beginPath();
+        target.moveTo(a.x, a.y);
+        target.lineTo(b.x, b.y);
+        target.lineTo(c.x, c.y);
+        target.lineTo(d.x, d.y);
+        target.closePath();
+        target.fillStyle = obstacle.kind === "B" ? theme.wall : (obstacle.kind === "I" ? theme.wallLight : theme.wall);
+        target.globalAlpha = obstacle.kind === "B" ? 0.72 : 0.9;
+        target.fill();
+        // 2.5D 顶面高光：每块墙的上沿抬高一像素，形成斜俯视厚度。
+        target.strokeStyle = theme.wallLight;
+        target.globalAlpha = 0.28;
+        target.lineWidth = 0.8;
+        target.beginPath();
+        target.moveTo(a.x, a.y - 1.2);
+        target.lineTo(b.x, b.y - 1.2);
+        target.stroke();
+      });
+      target.restore();
+      target.globalAlpha = 1;
+      target.strokeStyle = theme.accent;
+      target.lineWidth = 1.4;
+      target.beginPath();
+      target.moveTo(left, top);
+      target.lineTo(left + mapWidth, top);
+      target.lineTo(left + mapWidth + skew, top + mapHeight);
+      target.lineTo(left + skew, top + mapHeight);
+      target.closePath();
+      target.stroke();
+      target.restore();
+    };
+    var canCache = typeof document !== "undefined" && document.createElement;
+    if (canCache) {
+      var cacheKey = map.navigationRevision + ":" + (map.obstacles || []).length + ":" + (map.environmentId || "");
+      if (!this._minimapTerrainCache || this._minimapTerrainCache.map !== map || this._minimapTerrainCache.key !== cacheKey) {
+        var cache = document.createElement("canvas");
+        cache.width = width;
+        cache.height = height;
+        var cacheContext = cache.getContext && cache.getContext("2d");
+        if (cacheContext) {
+          drawTerrain(cacheContext);
+          this._minimapTerrainCache = { map: map, key: cacheKey, canvas: cache };
+        }
+      }
+      if (this._minimapTerrainCache && this._minimapTerrainCache.map === map) {
+        context.drawImage(this._minimapTerrainCache.canvas, 0, 0);
+      } else {
+        drawTerrain(context);
+      }
+    } else {
+      drawTerrain(context);
+    }
+    context.save();
+    context.fillStyle = "rgba(235, 248, 255, 0.9)";
+    context.font = "700 9px Consolas, monospace";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillText("战术小地图 · 2.5D", 7, 8);
+    // 小地图只给目标文字，不出现“钥匙”字样 / 图标 / 方向；HUD 才显示完整携带提示。
+    var objective = map.isBossMap ? (map.escapeGate && map.escapeGate.open ? "进入逃生通道" : "击败 BOSS") : "寻找目标";
+    if (objective) {
+      context.textAlign = "center";
+      context.fillStyle = theme.accent;
+      context.fillText(objective, width / 2, height - 6);
+    }
+    // 出生点是公开的已知锚点；普通关用它作为“返回出生点”的提示，不代表钥匙位置。
+    if (!map.isBossMap && map.playerSpawn) {
+      var spawnPoint = project(map.playerSpawn.x, map.playerSpawn.y);
+      context.strokeStyle = "rgba(140, 246, 195, 0.82)";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(spawnPoint.x, spawnPoint.y, 3.4, 0, Math.PI * 2);
+      context.stroke();
+    }
+    // 可选逃生通道：只画在 BOSS 图（该图没有钥匙），不会泄露普通关钥匙。
+    if (map.isBossMap && map.escapeGate) {
+      var gatePoint = project(map.escapeGate.x, map.escapeGate.y);
+      context.fillStyle = map.escapeGate.open ? "#8cf6c3" : "#b45b6a";
+      context.strokeStyle = map.escapeGate.open ? "#e2fff1" : "#ff9eb1";
+      context.lineWidth = 1.2;
+      context.beginPath();
+      context.arc(gatePoint.x, gatePoint.y, 3.3, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
+    // 敌人基地（地图实体存在时用其实时血量；摧毁后变暗）。
+    var base = this.enemyBase || map.enemyBaseAnchor;
+    if (base) {
+      var basePoint = project(base.x, base.y);
+      var baseAlive = !this.enemyBase || this.enemyBase.alive !== false;
+      context.save();
+      context.translate(basePoint.x, basePoint.y);
+      context.rotate(Math.PI / 4);
+      context.fillStyle = baseAlive ? "#ff9b54" : "rgba(120, 112, 104, 0.65)";
+      context.strokeStyle = baseAlive ? "#fff0b3" : "rgba(200, 196, 190, 0.45)";
+      context.lineWidth = 1.2;
+      context.fillRect(-2.8, -2.8, 5.6, 5.6);
+      context.strokeRect(-2.8, -2.8, 5.6, 5.6);
+      context.restore();
+    }
+    (this.enemies || []).forEach(function (enemy) {
+      if (!enemy || !enemy.alive) { return; }
+      var point = project(enemy.x, enemy.y);
+      context.fillStyle = enemy.isBoss ? "#ffd166" : (enemy.isElite ? "#ff8f70" : "#ff715c");
+      context.beginPath();
+      context.arc(point.x, point.y, enemy.isBoss ? 3.2 : (enemy.isElite ? 2.4 : 1.8), 0, Math.PI * 2);
+      context.fill();
+    });
+    if (this.player && this.player.alive) {
+      var playerPoint = project(this.player.x, this.player.y);
+      context.fillStyle = "#8cf6c3";
+      context.strokeStyle = "#04231b";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.arc(playerPoint.x, playerPoint.y, 3.2, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
   };
 
   Game.prototype.drawTacticalRadar = function (context) {
@@ -3275,36 +4832,6 @@ Game.prototype.drawFieldSkillRadarMarker = function (context, radarX, radarY, sc
     });
   };
 
-  Game.prototype.drawFrontStepTrails = function (context) {
-    this.frontStepTrails.forEach(function (trail) {
-      var fade = Math.max(0, trail.life / trail.maxLife);
-      context.save();
-      context.globalAlpha = fade * trail.opacity;
-      context.translate(trail.x, trail.y);
-      context.rotate(trail.bodyAngle);
-      context.fillStyle = "#5ed6a6";
-      context.shadowColor = "#8cf6c3";
-      context.shadowBlur = 18;
-      context.fillRect(-21, -22, 42, 44);
-      context.fillStyle = "#8cf6c3";
-      context.fillRect(-28, -25, 9, 50);
-      context.fillRect(19, -25, 9, 50);
-      context.restore();
-
-      context.save();
-      context.globalAlpha = fade * trail.opacity;
-      context.translate(trail.x, trail.y);
-      context.rotate(trail.turretAngle);
-      context.fillStyle = "#d9eee4";
-      context.fillRect(0, -5, 42, 10);
-      context.fillStyle = "#5ed6a6";
-      context.beginPath();
-      context.arc(0, 0, 17, 0, Math.PI * 2);
-      context.fill();
-      context.restore();
-    });
-  };
-
   Game.prototype.drawWrecks = function (context) {
     var battlefield = TankGame.Battlefield;
     // 2.5D 才用新遗骸贴图；2D 保持原版的矩形 + 交叉线
@@ -3449,7 +4976,7 @@ Game.prototype.drawFieldSkillRadarMarker = function (context, radarX, radarY, sc
   }
 
   Game.prototype.drawGround = function (context, bounds) {
-    if (this.worldMap && this.worldMap.isBossMap) {
+    if (this.worldMap && (this.worldMap.isBossMap || this.worldMap.isEndlessLayout)) {
       // BOSS 图（勇者全部关卡 / 无尽每 10 关）统一走 battlefield 的缓存地面，
       // 平铺镜头和开场动画也不会再逐帧遍历整张地图的 42px 色块。
       if (TankGame.Battlefield && TankGame.Battlefield.drawGround) {
@@ -3576,7 +5103,7 @@ Game.prototype.drawFieldSkillRadarMarker = function (context, radarX, radarY, sc
   };
 
   Game.prototype.drawCampusGrid = function (context, bounds) {
-    if (this.worldMap && this.worldMap.isBossMap) { return; }
+    if (this.worldMap && (this.worldMap.isBossMap || this.worldMap.isEndlessLayout)) { return; }
     var spacing = Config.tileSize;
     var left = bounds ? Math.floor(bounds.left / spacing) * spacing : 0;
     var right = bounds ? Math.ceil(bounds.right / spacing) * spacing : Config.worldWidth;

@@ -185,8 +185,7 @@
         Object.freeze({ id: "rapidBullet", label: "急速炮弹", description: "消耗品。适用于所有模式；本局玩家发射的所有类型子弹飞行速度提升至原来的 200%。", price: 300, maxLevel: 1, effect: "本局消耗 · 子弹速度 200%" })
       ]),
       items: Object.freeze([
-        Object.freeze({ id: "bomb", label: "炸弹", description: "消耗品。本局每次购买使子弹突变为炸弹的概率提高 10%，最高 100%。", price: 2608, maxLevel: 10, allowedModes: ["endless", "brave"], effect: "本局消耗 · 每级 +10%" }),
-        Object.freeze({ id: "mortar", label: "迫击炮", description: "消耗品。本局每次购买使子弹突变为迫击炮弹的概率提高 1%，最高 100%。", price: 2604, maxLevel: 100, allowedModes: ["endless", "brave"], effect: "本局消耗 · 每级 +1%" }),
+        // 2026-12-25：炸弹 / 迫击炮已迁入进化树的军械切换，商店只保留本局消耗品。
         Object.freeze({ id: "redBullet", label: "红色子弹", description: "消耗品。本局发射的子弹全部变为红色子弹，攻击力翻倍。", price: 800, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "本局消耗 · 全部子弹攻击翻倍" }),
         Object.freeze({ id: "airSupport", label: "空中支援", description: "消耗品。所有模式本局每隔 45 秒自动获得一次随机临时增益；每次购买使本局冷却缩短 1 秒。", price: 600, maxLevel: 30, effect: "本局消耗 · 每级 -1 秒" })
       ]),
@@ -196,9 +195,9 @@
         Object.freeze({ id: "yellow", label: "黄皮", description: "黄色涂装。攻击速度 +3%。", price: 2000, image: "assets/images/tanks/yellow.webp" }),
         Object.freeze({ id: "blue", label: "蓝皮", description: "蓝色涂装。移动速度 +3%。", price: 2000, image: "assets/images/tanks/blue.webp" }),
         Object.freeze({ id: "green", label: "绿皮", description: "绿色涂装。最大生命 +20。", price: 2000, image: "assets/images/tanks/green.webp" }),
-        Object.freeze({ id: "futureTech", label: "未来科技", description: "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。攻击 +10，攻速 +3%，移速 +5%；电磁盾 / 闪电连锁数值待确认。", price: 25000, image: "assets/images/tanks/future-tech-preview.png" }),
+        Object.freeze({ id: "futureTech", label: "未来科技", description: "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。攻击 +10，攻速 +3%，移速 +5%；每关 1 层电磁盾，命中 30% 触发闪电连锁。", price: 25000, image: "assets/images/tanks/future-tech-preview.png" }),
         Object.freeze({ id: "silverTank", label: "银色战车", description: "银白复合装甲、枪灰履带与金属十字徽记。最大生命 +25，攻击 +5，攻速 +2%，移速 -2%。", price: 5000, image: "assets/images/tanks/silver-tank-preview.png" }),
-        Object.freeze({ id: "lavaCore", label: "熔岩核心", description: "黑曜石装甲与炽热裂隙构成的火山战车。最大生命 +50，攻击 +10，攻速 +1%；灼烧 / 陨石数值待确认。", price: 25000, image: "assets/images/tanks/lava-core-preview.png" })
+        Object.freeze({ id: "lavaCore", label: "熔岩核心", description: "黑曜石装甲与炽热裂隙构成的火山战车。最大生命 +50，攻击 +10，攻速 +1%；命中灼烧 3 秒，10% 召唤陨石。", price: 25000, image: "assets/images/tanks/lava-core-preview.png" })
       ])
     }),
     endlessRewards: Object.freeze({
@@ -218,7 +217,6 @@
         Object.freeze({ id: "jammer", label: "信号干扰器", description: "每次干扰敌人 0.65 秒；升级缩短冷却，最低 6 秒。", maxLevel: 21 }),
         Object.freeze({ id: "speed", label: "你跑不过我", description: "初始提升 40% 移速，每级提高 5%，最高 60%。", maxLevel: 5 }),
         Object.freeze({ id: "braveShield", label: "勇者无畏", description: "每关开始获得一次性前方护盾，等级提升抵挡次数。" }),
-        Object.freeze({ id: "frontStep", label: "前车之鉴", description: "每次发射时向前冲出一段距离。", maxLevel: 1 }),
         Object.freeze({ id: "rearShot", label: "后顾之忧", description: "每 2 秒向尾部发射消弹方块，方块停止运动在距车尾 100 像素处，最多消除 1～5 颗敌方子弹。", maxLevel: 5 }),
         Object.freeze({ id: "supportCall", label: "呼叫支援", description: "支援飞机定期空投随机临时增益，初始冷却 20 秒，每级降低 3 秒，最低 2 秒。", maxLevel: 9 }),
         Object.freeze({ id: "voidWalker", label: "虚空行者", description: "可以穿墙，但本局最多在墙内停留 5 秒。" })

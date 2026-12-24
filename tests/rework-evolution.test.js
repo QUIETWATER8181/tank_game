@@ -206,7 +206,7 @@ assert.strictEqual(maxGame.player.maxHealth, 250, "局内生命奖励仍叠加�
 // ---------------------------------------------------------------- 商店：强化下架；增益 / 道具 / 皮肤保留
 assert.deepStrictEqual(Config.shop.categories.map(function (category) { return category.id; }), ["boosts", "items", "skins"], "商店只剩 增益 / 道具 / 皮肤");
 assert.strictEqual(Config.shop.boosts.length, 5, "增益仍 5 项");
-assert.strictEqual(Config.shop.items.length, 4, "泥头车删除后道具为 4 项");
+assert.strictEqual(Config.shop.items.length, 2, "炸弹 / 迫击炮迁入进化树后商店只剩红弹 / 空援");
 assert.strictEqual(Config.shop.skins.length, 8, "皮肤仍 8 项");
 assert.strictEqual(Config.shop.upgrades.length, 3, "旧强化表只留作迁移");
 var shopGame = createGame("endless");
@@ -215,7 +215,8 @@ assert.strictEqual(shopGame.purchaseShopItem("upgrades", "health").reason, "move
 assert.strictEqual(shopGame.getShopLevel("upgrades", "health"), 0);
 assert.strictEqual(shopGame.parts, 5000);
 assert.strictEqual(shopGame.purchaseShopItem("boosts", "healing").ok, true, "增益仍在商店可买");
-assert.strictEqual(shopGame.purchaseShopItem("items", "bomb").ok, true, "道具仍在商店可买");
+assert.strictEqual(shopGame.getShopItem("items", "bomb"), null, "炸弹不再由商店出售");
+assert.strictEqual(shopGame.purchaseShopItem("items", "redBullet").ok, true, "红弹仍在商店可买");
 
 // ---------------------------------------------------------------- 旧存档迁移：强化等级 → 进化节点 + 超上限退款
 var legacy = Evolution.migrateLegacyUpgrades({ health: 1, attack: 5, speed: 3 }, Config.shop.upgrades);
@@ -237,13 +238,16 @@ localStorage.setItem("xpz-tank-shop", JSON.stringify({
 }));
 var migrated = createGame("endless", true);
 assert.deepStrictEqual(migrated.getEvolutionState(), { armor: 5, firepower: 5, mobility: 5 }, "旧档迁移到满节点");
-assert.strictEqual(migrated.parts, 7 + 68025, "超上限部分按旧价退款到零件");
+assert.strictEqual(migrated.parts, 7 + 68025 + 2608, "超上限强化与旧炸弹库存都按旧价退款到零件");
 assert.strictEqual(migrated.shopData.boosts.healing, 1, "旧档增益保留");
-assert.strictEqual(migrated.shopData.items.bomb, 2, "旧档道具保留");
+assert.strictEqual(migrated.shopData.weaponUnlocks.bomb, true, "旧炸弹库存首件转永久解锁");
+assert.strictEqual(migrated.shopData.weaponMode, "bomb", "仅解锁炸弹时默认激活炸弹");
+assert.strictEqual(migrated.shopData.items.bomb, undefined, "迁移后旧库存清零");
 var savedShop = JSON.parse(localStorage.getItem("xpz-tank-shop"));
 assert.ok(savedShop.evolution && !savedShop.upgrades, "迁移后写回 evolution，不再保留 upgrades");
+assert.ok(!savedShop.items || !savedShop.items.bomb, "迁移后旧库存不写回");
 var migratedAgain = createGame("endless", true);
-assert.strictEqual(migratedAgain.parts, 7 + 68025, "再次读取不会重复退款");
+assert.strictEqual(migratedAgain.parts, 7 + 68025 + 2608, "再次读取不会重复退款");
 assert.deepStrictEqual(migratedAgain.getEvolutionState(), { armor: 5, firepower: 5, mobility: 5 });
 
 console.log("Rework evolution tests: PASS");

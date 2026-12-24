@@ -18,7 +18,8 @@ assert.strictEqual(Object.isFrozen(config.environments[0]), true);
 assert.strictEqual(config.environments.length, 6);
 assert.strictEqual(Object.keys(config.fieldSkills).length, 6);
 assert.strictEqual(config.controls.fieldSkillKey, "KeyG");
-assert.strictEqual(config.fixedTurret.autoSpawn, false, "旧 15% 随机炮台生成必须关闭");
+assert.strictEqual(config.fixedTurret.autoSpawn, "explicit", "旧 15% 随机炮台生成已关闭，改为明确入口");
+assert.strictEqual(config.fixedTurret.spawnEntry, "spawnEndlessBaseTurret");
 
 // 普通：5 普通 + 1 额外精英，无环境。
 var normal = rules.getNormalConfig();
@@ -276,9 +277,12 @@ assert.strictEqual(rules.getPercentDamage(0, 0.2), 0);
 Object.keys(skillEnvironmentPairs).forEach(function (environmentId) {
   var variants = config.environmentVariants[environmentId];
   assert.ok(variants.eliteVariants.length >= 2 && variants.eliteVariants.length <= 3);
-  assert.strictEqual(variants.boss.status, "placeholder");
+  assert.strictEqual(variants.boss.status, "active");
+  assert.ok(variants.boss.activeSkill && variants.boss.activeSkill.id);
+  assert.ok(variants.boss.affixes.length >= 2);
   assert.strictEqual(rules.getEnvironmentVariant(environmentId, "boss").id, variants.boss.id);
-  assert.strictEqual(rules.getEnvironmentVariant(environmentId, "elite", 0).status, "placeholder");
+  assert.strictEqual(rules.getEnvironmentVariant(environmentId, "elite", 0).status, "active");
+  assert.ok(rules.getEnvironmentVariant(environmentId, "elite", 0).activeSkill);
 });
 
 console.log("Rework rules tests: PASS");

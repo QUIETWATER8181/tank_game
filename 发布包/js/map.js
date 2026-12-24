@@ -64,6 +64,85 @@
     reserveArea(reserved, to.column - half, Math.min(from.row, to.row), to.column + width - half - 1, Math.max(from.row, to.row));
   }
 
+  // ---------------------------------------------------------------- 无尽专用 2.5D 布局（2026-12-25）
+  // 一张固定骨架 × 六套环境皮。布局种子固定，不随关卡 / 环境变化；仅装饰与配色换主题。
+  var ENDLESS_LAYOUT_VERSION = "endless-fortress-v1";
+  var ENDLESS_THEMES = {
+    futureTech: {
+      label: "未来科技", floor: "#16303a", floorAlt: "#224955", wall: "#2d697c", wallLight: "#70e5ff", accent: "#5cecff", hazard: "#ff6f91",
+      decorations: ["ammoBox", "ammoBox", "crate", "drum", "tire", "rubble"]
+    },
+    ancientRuins: {
+      label: "古老遗迹", floor: "#433b2d", floorAlt: "#5b4d36", wall: "#766348", wallLight: "#e2c282", accent: "#ffd166", hazard: "#e48b45",
+      decorations: ["rock", "rock", "rubble", "deadGrass", "scorchedRoot", "sandbag"]
+    },
+    darkTunnel: {
+      label: "阴暗地道", floor: "#20282b", floorAlt: "#303b3e", wall: "#435157", wallLight: "#92b7c0", accent: "#79d9d2", hazard: "#b6e36d",
+      decorations: ["rock", "rubble", "drum", "crate", "deadGrass", "barbedWire"]
+    },
+    forbiddenLab: {
+      label: "禁区密所", floor: "#272b25", floorAlt: "#3b4432", wall: "#4e6249", wallLight: "#b4ef8a", accent: "#a7f26b", hazard: "#d382ff",
+      decorations: ["drum", "drum", "crate", "ammoBox", "rubble", "deadGrass"]
+    },
+    cloudOcean: {
+      label: "云端海洋", floor: "#294656", floorAlt: "#3c6477", wall: "#5b8ca1", wallLight: "#d5f5ff", accent: "#ffe28a", hazard: "#78dcff",
+      decorations: ["bush", "rock", "crate", "rubble", "tire", "ammoBox"]
+    },
+    frostOutpost: {
+      label: "寒霜前哨", floor: "#314650", floorAlt: "#48626d", wall: "#678592", wallLight: "#e4fbff", accent: "#9edcff", hazard: "#ff9d7d",
+      decorations: ["rock", "rock", "deadGrass", "crate", "rubble", "barbedWire"]
+    }
+  };
+  var ENDLESS_ENEMY_CELLS = [
+    [38, 20], [45, 26], [50, 30], [70, 23], [78, 30], [84, 18],
+    [25, 15], [30, 30], [20, 36], [98, 14], [104, 26], [110, 34],
+    [26, 46], [36, 52], [84, 46], [96, 52]
+  ];
+  var ENDLESS_KEY_ZONES = [
+    { id: "southwest", label: "西南外环", left: 8, top: 42, right: 34, bottom: 66 },
+    { id: "southeast", label: "东南外环", left: 86, top: 42, right: 112, bottom: 66 },
+    { id: "northwest", label: "西北外环", left: 8, top: 12, right: 36, bottom: 36 },
+    { id: "northeast", label: "东北外环", left: 86, top: 5, right: 112, bottom: 18 }
+  ];
+  var ENDLESS_ROUTE_POINTS = [
+    { id: "west-outer", label: "西侧外环", cells: [[60, 72], [48, 72], [32, 72], [16, 72], [16, 58], [16, 42], [16, 26], [22, 16], [38, 12], [48, 14], [52, 20], [60, 22]] },
+    { id: "east-outer", label: "东侧外环", cells: [[60, 72], [72, 72], [88, 72], [104, 72], [104, 58], [104, 42], [104, 26], [100, 16], [84, 12], [72, 14], [68, 20], [60, 22]] },
+    { id: "west-inner", label: "西侧内环", cells: [[60, 72], [60, 62], [48, 62], [40, 54], [40, 42], [34, 32], [38, 24], [48, 22], [60, 22]] },
+    { id: "east-inner", label: "东侧内环", cells: [[60, 72], [60, 64], [72, 64], [80, 56], [80, 44], [86, 34], [76, 28], [68, 24], [60, 22]] }
+  ];
+
+  function clearEndlessDisc(cells, center, radius) {
+    var rows = cells.length;
+    var columns = cells[0].length;
+    var reach = Math.ceil(radius);
+    for (var row = Math.max(1, center[1] - reach); row <= Math.min(rows - 2, center[1] + reach); row += 1) {
+      for (var column = Math.max(1, center[0] - reach); column <= Math.min(columns - 2, center[0] + reach); column += 1) {
+        if (Math.hypot(column - center[0], row - center[1]) <= radius + 0.001) { cells[row][column] = "."; }
+      }
+    }
+  }
+
+  function expandEndlessRoute(points) {
+    var cells = [];
+    var seen = Object.create(null);
+    for (var index = 1; index < points.length; index += 1) {
+      var from = points[index - 1];
+      var to = points[index];
+      var distance = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+      var steps = Math.max(1, Math.ceil(distance * 2));
+      for (var step = 0; step <= steps; step += 1) {
+        var progress = step / steps;
+        var column = Math.round(from[0] + (to[0] - from[0]) * progress);
+        var row = Math.round(from[1] + (to[1] - from[1]) * progress);
+        var key = column + "," + row;
+        if (seen[key]) { continue; }
+        seen[key] = true;
+        cells.push({ column: column, row: row });
+      }
+    }
+    return cells;
+  }
+
   function isBlockedCell(cells, column, row, bossMap) {
     if (row < 0 || row >= cells.length || column < 0 || column >= cells[0].length) { return true; }
     var blocked = ["#", "B", "I", "W"];
@@ -177,10 +256,246 @@
       "W": "water"
     }),
 
+    endlessThemes: ENDLESS_THEMES,
+
+    // 无尽专用：固定 120×80 堡垒骨架。四条外环 / 内环路线贯穿全图；环境只换皮。
+    createEndless: function (options) {
+      options = options || {};
+      var columns = this.columns;
+      var rows = this.rows;
+      var tile = this.tileSize;
+      var level = Math.max(1, Math.floor(Number(options.level) || 1));
+      var bossMap = level % 6 === 0;
+      var environmentId = options.environmentId;
+      var rework = TankGame.ReworkConfig;
+      if (!ENDLESS_THEMES[environmentId]) {
+        var order = rework && rework.endlessEnvironmentOrder ? rework.endlessEnvironmentOrder : ["futureTech"];
+        var layer = Math.floor((level - 1) / (rework && rework.endless ? rework.endless.levelsPerEnvironment : 6));
+        environmentId = order[layer % order.length] || "futureTech";
+      }
+      var theme = ENDLESS_THEMES[environmentId] || ENDLESS_THEMES.futureTech;
+      var cells = makeGrid(rows, columns, ".");
+      var layoutRandom = createRng(0x5EED2026);
+      for (var borderRow = 0; borderRow < rows; borderRow += 1) {
+        for (var borderColumn = 0; borderColumn < columns; borderColumn += 1) {
+          if (borderRow === 0 || borderRow === rows - 1 || borderColumn === 0 || borderColumn === columns - 1) {
+            cells[borderRow][borderColumn] = "#";
+          }
+        }
+      }
+      var targetObstacles = Math.floor(columns * rows * 0.125);
+      var placedObstacles = 0;
+      for (var obstacleTry = 0; obstacleTry < targetObstacles * 12 && placedObstacles < targetObstacles; obstacleTry += 1) {
+        var obstacleColumn = 3 + Math.floor(layoutRandom() * (columns - 6));
+        var obstacleRow = 3 + Math.floor(layoutRandom() * (rows - 6));
+        if (cells[obstacleRow][obstacleColumn] !== ".") { continue; }
+        cells[obstacleRow][obstacleColumn] = layoutRandom() < 0.48 ? "B" : "#";
+        placedObstacles += 1;
+        if (layoutRandom() < 0.42) {
+          var direction = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(layoutRandom() * 4)];
+          var nextColumn = obstacleColumn + direction[0];
+          var nextRow = obstacleRow + direction[1];
+          if (cells[nextRow] && cells[nextRow][nextColumn] === ".") {
+            cells[nextRow][nextColumn] = layoutRandom() < 0.55 ? "B" : "#";
+            placedObstacles += 1;
+          }
+        }
+      }
+
+      var playerCell = { column: 60, row: 72 };
+      var arenaCells = { left: 53, right: 66, top: 8, bottom: 17 };
+      var bossCell = { column: 60, row: 13 };
+      var gateCell = { column: 60, row: 19 };
+      var baseCell = { column: 88, row: 25 };
+      var turretCell = { column: 91, row: 25 };
+      var enemyCells = ENDLESS_ENEMY_CELLS.map(function (cell) { return { column: cell[0], row: cell[1] }; });
+      var routes = ENDLESS_ROUTE_POINTS.map(function (definition) {
+        var cellsOnRoute = expandEndlessRoute(definition.cells);
+        cellsOnRoute.forEach(function (cell) { clearEndlessDisc(cells, [cell.column, cell.row], 1.05); });
+        return {
+          id: definition.id,
+          label: definition.label,
+          cells: cellsOnRoute,
+          waypoints: definition.cells.map(function (cell) { return { column: cell[0], row: cell[1] }; })
+        };
+      });
+      var clearAnchors = [playerCell, bossCell, gateCell, baseCell, turretCell].concat(enemyCells);
+      clearAnchors.forEach(function (cell) {
+        var radius = cell === playerCell || cell === baseCell ? 4.5 : (cell === gateCell ? 3 : 2.4);
+        clearEndlessDisc(cells, [cell.column, cell.row], radius);
+      });
+      ENDLESS_KEY_ZONES.forEach(function (zone) {
+        var centerColumn = Math.round((zone.left + zone.right) / 2);
+        var centerRow = Math.round((zone.top + zone.bottom) / 2);
+        clearEndlessDisc(cells, [centerColumn, centerRow], 6.2);
+        clearEndlessDisc(cells, [zone.left + 5, centerRow], 3.2);
+        clearEndlessDisc(cells, [zone.right - 5, centerRow], 3.2);
+      });
+      for (var platformRow = arenaCells.top; platformRow <= arenaCells.bottom; platformRow += 1) {
+        for (var platformColumn = arenaCells.left; platformColumn <= arenaCells.right; platformColumn += 1) {
+          cells[platformRow][platformColumn] = "S";
+        }
+      }
+      cells[playerCell.row][playerCell.column] = "P";
+      enemyCells.forEach(function (cell) { cells[cell.row][cell.column] = "E"; });
+      cells[bossCell.row][bossCell.column] = "E";
+
+      var routeSet = Object.create(null);
+      routes.forEach(function (route) {
+        route.cells.forEach(function (cell) { routeSet[cell.column + "," + cell.row] = true; });
+      });
+      var decorationSeed = ((Number(options.seed) || 1) ^ Math.imul(level, 0x45D9F3B) ^ Math.imul(environmentId.length, 0x27D4EB2D)) >>> 0;
+      var decorationRandom = createRng(decorationSeed);
+      var decorations = [];
+      var decorationTarget = Math.floor(columns * rows * 0.014);
+      for (var decorationTry = 0; decorationTry < decorationTarget * 14 && decorations.length < decorationTarget; decorationTry += 1) {
+        var decorationColumn = 3 + Math.floor(decorationRandom() * (columns - 6));
+        var decorationRow = 3 + Math.floor(decorationRandom() * (rows - 6));
+        if (cells[decorationRow][decorationColumn] !== "." || routeSet[decorationColumn + "," + decorationRow]) { continue; }
+        var decorationX = (decorationColumn + 0.5) * tile;
+        var decorationY = (decorationRow + 0.5) * tile;
+        if (decorationRow >= arenaCells.top - 2 && decorationRow <= arenaCells.bottom + 2 &&
+            decorationColumn >= arenaCells.left - 2 && decorationColumn <= arenaCells.right + 2) { continue; }
+        if (clearAnchors.some(function (cell) { return Math.hypot((cell.column + 0.5) * tile - decorationX, (cell.row + 0.5) * tile - decorationY) < 120; })) { continue; }
+        decorations.push({
+          x: decorationX,
+          y: decorationY,
+          kind: theme.decorations[Math.floor(decorationRandom() * theme.decorations.length)],
+          scale: 0.72 + decorationRandom() * 0.4
+        });
+      }
+
+      var worldMap = {
+        cells: cells,
+        decorations: decorations,
+        obstacles: [],
+        driedGround: [],
+        obstacleGrid: makeGrid(rows, columns, null),
+        navigationRevision: 0,
+        seed: decorationSeed,
+        baseSeed: Number(options.seed) >>> 0,
+        generationAttempt: 0,
+        usedFallback: false,
+        isLargeWorld: true,
+        isEndlessLayout: true,
+        layoutVersion: ENDLESS_LAYOUT_VERSION,
+        environmentId: environmentId,
+        endlessTheme: theme,
+        terrainStyle: "endless-" + environmentId,
+        isBossMap: Boolean(bossMap),
+        firePatches: [],
+        bossArena: {
+          x: arenaCells.left * tile,
+          y: arenaCells.top * tile,
+          width: (arenaCells.right - arenaCells.left + 1) * tile,
+          height: (arenaCells.bottom - arenaCells.top + 1) * tile,
+          centerX: (bossCell.column + 0.5) * tile,
+          centerY: (bossCell.row + 0.5) * tile
+        },
+        playerSpawn: this.cellCenter(playerCell),
+        bossSpawn: this.cellCenter(bossCell),
+        enemySpawns: enemyCells.map(this.cellCenter.bind(this)),
+        enemyBaseAnchor: {
+          x: (baseCell.column + 0.5) * tile,
+          y: (baseCell.row + 0.5) * tile,
+          radius: 48,
+          column: baseCell.column,
+          row: baseCell.row
+        },
+        baseTurretAnchor: {
+          x: (turretCell.column + 0.5) * tile,
+          y: (turretCell.row + 0.5) * tile,
+          column: turretCell.column,
+          row: turretCell.row
+        },
+        escapeGateAnchor: {
+          x: (gateCell.column + 0.5) * tile,
+          y: (gateCell.row + 0.5) * tile,
+          radius: 80,
+          column: gateCell.column,
+          row: gateCell.row
+        },
+        escapeGate: bossMap ? {
+          x: (gateCell.column + 0.5) * tile,
+          y: (gateCell.row + 0.5) * tile,
+          radius: 80,
+          open: false,
+          locked: true,
+          animation: 0,
+          column: gateCell.column,
+          row: gateCell.row
+        } : null,
+        keyCandidateZones: ENDLESS_KEY_ZONES.map(function (zone) { return Object.assign({}, zone); }),
+        routes: routes,
+        key: null
+      };
+      this.rebuildObstacles(worldMap);
+      var validation = this.validate(worldMap);
+      if (!validation.valid) {
+        for (var clearRow = 1; clearRow < rows - 1; clearRow += 1) {
+          for (var clearColumn = 1; clearColumn < columns - 1; clearColumn += 1) {
+            if (cells[clearRow][clearColumn] === "#" || cells[clearRow][clearColumn] === "B") { cells[clearRow][clearColumn] = "."; }
+          }
+        }
+        for (var restoreRow = arenaCells.top; restoreRow <= arenaCells.bottom; restoreRow += 1) {
+          for (var restoreColumn = arenaCells.left; restoreColumn <= arenaCells.right; restoreColumn += 1) { cells[restoreRow][restoreColumn] = "S"; }
+        }
+        cells[playerCell.row][playerCell.column] = "P";
+        enemyCells.forEach(function (cell) { cells[cell.row][cell.column] = "E"; });
+        cells[bossCell.row][bossCell.column] = "E";
+        this.rebuildObstacles(worldMap);
+        worldMap.usedFallback = true;
+      }
+      worldMap.enemyBaseSpawnCells = [];
+      var baseSpawnOffsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
+      baseSpawnOffsets.forEach(function (offset) {
+        var column = baseCell.column + offset[0];
+        var row = baseCell.row + offset[1];
+        if (!worldMap.obstacleGrid[row] || worldMap.obstacleGrid[row][column] || cells[row][column] !== ".") { return; }
+        if (column === turretCell.column && row === turretCell.row) { return; }
+        worldMap.enemyBaseSpawnCells.push({ x: (column + 0.5) * tile, y: (row + 0.5) * tile, column: column, row: row });
+      });
+      worldMap.keyCandidates = this.getEndlessKeyCandidates(worldMap);
+      return worldMap;
+    },
+
+    getEndlessKeyCandidates: function (worldMap) {
+      if (worldMap._keyCandidateCache) { return worldMap._keyCandidateCache; }
+      if (!worldMap.isEndlessLayout) { return []; }
+      var tile = this.tileSize;
+      var candidates = [];
+      var base = worldMap.enemyBaseAnchor || { x: 0, y: 0, radius: 0 };
+      var gate = worldMap.escapeGateAnchor;
+      var arena = worldMap.bossArena;
+      (worldMap.keyCandidateZones || []).forEach(function (zone) {
+        for (var row = zone.top; row <= zone.bottom; row += 1) {
+          for (var column = zone.left; column <= zone.right; column += 1) {
+            if (worldMap.cells[row] && worldMap.cells[row][column] !== ".") { continue; }
+            var x = (column + 0.5) * tile;
+            var y = (row + 0.5) * tile;
+            if (Math.hypot(x - worldMap.playerSpawn.x, y - worldMap.playerSpawn.y) < 1200) { continue; }
+            if (Math.hypot(x - base.x, y - base.y) < Math.max(300, (base.radius || 0) + 80)) { continue; }
+            if ((worldMap.enemySpawns || []).some(function (spawn) { return Math.hypot(x - spawn.x, y - spawn.y) < 110; })) { continue; }
+            if (gate && Math.hypot(x - gate.x, y - gate.y) < gate.radius + 80) { continue; }
+            if (arena && x >= arena.x - 70 && x <= arena.x + arena.width + 70 && y >= arena.y - 70 && y <= arena.y + arena.height + 70) { continue; }
+            candidates.push({ x: x, y: y, column: column, row: row, zoneId: zone.id });
+          }
+        }
+      });
+      worldMap._keyCandidateCache = candidates;
+      return candidates;
+    },
+
     create: function (options) {
       options = options || {};
       var baseSeed = Number.isFinite(Number(options.seed)) ? Number(options.seed) >>> 0 : 1;
       var level = Math.max(1, Math.floor(Number(options.level) || 1));
+      // 2026-12-25：无尽改用专用固定堡垒布局；其它模式继续走原生成器。
+      if (options.mode === "endless") {
+        options.seed = baseSeed;
+        options.level = level;
+        return this.createEndless(options);
+      }
       var bossMap = Boolean(options.bossMap || options.mode === "brave" ||
         ((options.mode === "endless" || options.mode === "blast") && level % 6 === 0) ||
         (options.mode === "challenge" && level === 3));
@@ -474,17 +789,29 @@
           }
         });
       }
-      var anchors = [worldMap.bossSpawn].concat(worldMap.enemySpawns).map(function (point) {
+      var anchorPoints = [worldMap.bossSpawn].concat(worldMap.enemySpawns);
+      if (worldMap.enemyBaseAnchor) { anchorPoints.push(worldMap.enemyBaseAnchor); }
+      if (worldMap.baseTurretAnchor) { anchorPoints.push(worldMap.baseTurretAnchor); }
+      if (worldMap.escapeGateAnchor) { anchorPoints.push(worldMap.escapeGateAnchor); }
+      var anchors = anchorPoints.map(function (point) {
         return { column: Math.floor(point.x / this.tileSize), row: Math.floor(point.y / this.tileSize) };
       }, this);
       var allReachable = anchors.every(function (anchor) { return Boolean(visited[cellKey(anchor)]); });
       var arenaClear = this.queryObstacles(worldMap, worldMap.bossArena.x, worldMap.bossArena.y,
-        worldMap.bossArena.x + worldMap.bossArena.width, worldMap.bossArena.y + worldMap.bossArena.height).length === 0;
+        worldMap.bossArena.x + worldMap.bossArena.width - 1, worldMap.bossArena.y + worldMap.bossArena.height - 1).length === 0;
       var minimumReachable = Math.floor(this.columns * this.rows * 0.48);
+      var routesClear = true;
+      if (worldMap.isEndlessLayout) {
+        routesClear = (worldMap.routes || []).length >= 4 && worldMap.routes.every(function (route) {
+          return route.cells.length > 0 && route.cells.every(function (cell) { return !isBlockedCell(worldMap.cells, cell.column, cell.row); });
+        });
+      }
       return {
-        valid: allReachable && arenaClear && queue.length >= minimumReachable,
+        valid: allReachable && arenaClear && routesClear && queue.length >= minimumReachable,
         allReachable: allReachable,
         arenaClear: arenaClear,
+        routesClear: routesClear,
+        routeCount: worldMap.routes ? worldMap.routes.length : 0,
         reachableCells: queue.length
       };
     },
@@ -511,6 +838,14 @@
     },
 
     circleCollides: function (worldMap, circle) {
+      var gate = worldMap.escapeGate;
+      if (gate && !gate.open && Math.hypot(circle.x - gate.x, circle.y - gate.y) < gate.radius + (circle.radius || 0)) {
+        return true;
+      }
+      var base = worldMap.enemyBase;
+      if (base && base.alive !== false && Math.hypot(circle.x - base.x, circle.y - base.y) < (base.radius || 36) + (circle.radius || 0)) {
+        return true;
+      }
       return this.queryObstacles(worldMap, circle.x - circle.radius, circle.y - circle.radius,
         circle.x + circle.radius, circle.y + circle.radius).some(function (obstacle) {
         return TankGame.Collision.circleIntersectsRectangle(circle, obstacle);

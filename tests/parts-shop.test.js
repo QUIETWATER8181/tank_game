@@ -122,13 +122,13 @@ assert.strictEqual(endlessEffectGame.getSupportCooldown(), 2, "呼叫支援最�
 
 var bulkGame = createGame();
 bulkGame.setMode("endless");
-bulkGame.parts = 10000;
-var bulkResult = bulkGame.purchaseShopItemMax("items", "bomb");
+bulkGame.parts = 1800;
+var bulkResult = bulkGame.purchaseShopItemMax("items", "airSupport");
 assert.strictEqual(bulkResult.ok, true);
 assert.strictEqual(bulkResult.purchased, 3, "一键购买应尽可能多买");
-assert.strictEqual(bulkResult.cost, 2608 * 3);
-assert.strictEqual(bulkGame.shopData.items.bomb, 3);
-assert.strictEqual(bulkGame.parts, 10000 - 2608 * 3);
+assert.strictEqual(bulkResult.cost, 600 * 3);
+assert.strictEqual(bulkGame.shopData.items.airSupport, 3);
+assert.strictEqual(bulkGame.parts, 0);
 bulkGame.parts = 0;
 bulkResult = bulkGame.purchaseShopItemMax("boosts", "healing");
 assert.strictEqual(bulkResult.purchased, 0, "没有足够零件时不能购买");
@@ -137,20 +137,13 @@ assert.strictEqual(bulkResult.nextCost, 100, "零件不足时应返回下一次�
 var cappedBulkGame = createGame();
 cappedBulkGame.setMode("endless");
 cappedBulkGame.parts = 100000;
-cappedBulkGame.shopData.items.mortar = 99;
-bulkResult = cappedBulkGame.purchaseShopItemMax("items", "mortar");
+cappedBulkGame.shopData.items.airSupport = 29;
+bulkResult = cappedBulkGame.purchaseShopItemMax("items", "airSupport");
 assert.strictEqual(bulkResult.purchased, 1, "一键购买不能超过物品上限");
-assert.strictEqual(cappedBulkGame.shopData.items.mortar, 100);
-assert.strictEqual(cappedBulkGame.purchaseShopItemMax("items", "mortar").reason, "max");
+assert.strictEqual(cappedBulkGame.shopData.items.airSupport, 30);
+assert.strictEqual(cappedBulkGame.purchaseShopItemMax("items", "airSupport").reason, "max");
 
-var exclusiveBulkGame = createGame();
-exclusiveBulkGame.setMode("endless");
-exclusiveBulkGame.parts = 100000;
-exclusiveBulkGame.shopData.items.bomb = 1;
-bulkResult = exclusiveBulkGame.purchaseShopItemMax("items", "mortar");
-assert.strictEqual(bulkResult.purchased, 0);
-assert.strictEqual(bulkResult.reason, "exclusive");
-assert.strictEqual(exclusiveBulkGame.purchaseShopItemMax("items", "missing").reason, "invalid");
+assert.strictEqual(cappedBulkGame.purchaseShopItemMax("items", "missing").reason, "invalid");
 
 var futureTechGame = createGame();
 futureTechGame.shopData.skins.futureTech = true;
@@ -178,19 +171,19 @@ assert.strictEqual(lavaCoreGame.player.skin, "lavaCore", "开局玩家应使用�
 assert.strictEqual(lavaCoreGame.bullets[0].lavaCore, true, "熔岩核心发射的子弹应携带专属特效标记");
 
 game.shopData.boosts.healing = 1;
-game.shopData.items.bomb = 10;
 assert.strictEqual(game.purchaseShopItem("boosts", "healing").reason, "max");
-assert.strictEqual(game.purchaseShopItem("items", "bomb").reason, "max");
+assert.strictEqual(game.getShopItem("items", "bomb"), null, "炸弹已从商店移到进化树");
+assert.strictEqual(game.getShopItem("items", "mortar"), null, "迫击炮已从商店移到进化树");
 assert.strictEqual(game.getShopItem("items", "mudTruck"), null, "泥头车已永久下架");
 
 game.setMode("endless");
 game.shopData.boosts.healing = 1;
-game.shopData.items.bomb = 1;
+game.shopData.items.redBullet = 1;
 game.start();
 assert.strictEqual(game.runShop.healing, 1);
-assert.strictEqual(game.runShop.bomb, 1);
+assert.strictEqual(game.runShop.redBullet, 1);
 assert.strictEqual(game.shopData.boosts.healing, 0);
-assert.strictEqual(game.shopData.items.bomb, 0);
+assert.strictEqual(game.shopData.items.redBullet, 0);
 
 var endlessFailure = createGame();
 endlessFailure.setMode("endless");

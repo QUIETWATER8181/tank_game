@@ -1370,22 +1370,165 @@
       worldMap && worldMap.baseSeed || 0,
       worldMap && worldMap.generationAttempt || 0,
       worldMap && worldMap.isBossMap ? 1 : 0,
+      worldMap && worldMap.environmentId || "",
       cx,
       cy
     ].join(":");
   }
 
+  // 六环境共用无尽布局骨架，只换地面纹样与配色。每个函数都按 512 分块绘制，缓存可复用。
+  function drawEndlessGroundMotif(ctx, worldMap, left, top, right, bottom, theme) {
+    var environmentId = worldMap.environmentId || "futureTech";
+    ctx.save();
+    if (environmentId === "futureTech") {
+      for (var gy = Math.floor(top / 96) * 96; gy <= bottom + 96; gy += 96) {
+        for (var gx = Math.floor(left / 96) * 96; gx <= right + 96; gx += 96) {
+          var tone = hash(gx / 96, gy / 96, 311);
+          ctx.strokeStyle = tone > 0.5 ? "rgba(92, 236, 255, 0.24)" : "rgba(72, 151, 190, 0.2)";
+          ctx.lineWidth = tone > 0.78 ? 2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(gx + 10, gy + 28); ctx.lineTo(gx + 42, gy + 28); ctx.lineTo(gx + 54, gy + 16);
+          ctx.lineTo(gx + 82, gy + 16); ctx.stroke();
+          if (tone > 0.62) { ctx.beginPath(); ctx.arc(gx + 42, gy + 28, 3, 0, Math.PI * 2); ctx.fillStyle = "rgba(92, 236, 255, 0.32)"; ctx.fill(); }
+          ctx.fillStyle = "rgba(3, 19, 27, 0.26)";
+          ctx.fillRect(gx + 6, gy + 56, 34, 22);
+          ctx.strokeRect(gx + 6.5, gy + 56.5, 33, 21);
+        }
+      }
+    } else if (environmentId === "ancientRuins") {
+      for (var ay = Math.floor(top / 84) * 84; ay <= bottom + 84; ay += 84) {
+        for (var ax = Math.floor(left / 84) * 84; ax <= right + 84; ax += 84) {
+          var at = hash(ax / 84, ay / 84, 401);
+          ctx.strokeStyle = at > 0.55 ? "rgba(226, 194, 130, 0.22)" : "rgba(36, 28, 20, 0.3)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ax + 3, ay + 4, 76, 32);
+          ctx.beginPath(); ctx.moveTo(ax + 8, ay + 48); ctx.lineTo(ax + 27, ay + 42); ctx.lineTo(ax + 41, ay + 55); ctx.lineTo(ax + 62, ay + 47);
+          ctx.moveTo(ax + 52, ay + 12); ctx.lineTo(ax + 64, ay + 22); ctx.lineTo(ax + 58, ay + 34);
+          ctx.stroke();
+          if (at > 0.82) { ctx.strokeStyle = "rgba(255, 209, 102, 0.3)"; ctx.beginPath(); ctx.arc(ax + 62, ay + 64, 8, 0, Math.PI * 2); ctx.stroke(); }
+        }
+      }
+    } else if (environmentId === "darkTunnel") {
+      for (var dy = Math.floor(top / 120) * 120; dy <= bottom + 120; dy += 120) {
+        for (var dx = Math.floor(left / 120) * 120; dx <= right + 120; dx += 120) {
+          var dt = hash(dx / 120, dy / 120, 503);
+          ctx.fillStyle = dt > 0.55 ? "rgba(79, 143, 148, 0.14)" : "rgba(5, 10, 12, 0.28)";
+          ctx.beginPath(); ctx.ellipse(dx + 42, dy + 48, 30 + dt * 18, 13 + dt * 7, dt, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(121, 217, 210, 0.17)";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(dx + 8, dy + 98); ctx.lineTo(dx + 112, dy + 98); ctx.stroke();
+          for (var sleeper = 12; sleeper < 110; sleeper += 16) { ctx.fillStyle = "rgba(12, 19, 21, 0.42)"; ctx.fillRect(dx + sleeper, dy + 92, 5, 12); }
+        }
+      }
+    } else if (environmentId === "forbiddenLab") {
+      for (var fy = Math.floor(top / 96) * 96; fy <= bottom + 96; fy += 96) {
+        for (var fx = Math.floor(left / 96) * 96; fx <= right + 96; fx += 96) {
+          var ft = hash(fx / 96, fy / 96, 607);
+          ctx.fillStyle = "rgba(20, 30, 20, 0.22)";
+          ctx.fillRect(fx + 5, fy + 5, 86, 86);
+          ctx.strokeStyle = ft > 0.5 ? "rgba(167, 242, 107, 0.2)" : "rgba(211, 130, 255, 0.16)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(fx + 8, fy + 8, 80, 80);
+          if (ft > 0.72) {
+            ctx.fillStyle = "rgba(167, 242, 107, 0.13)";
+            ctx.beginPath(); ctx.ellipse(fx + 50, fy + 54, 23, 10, ft, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = "rgba(211, 130, 255, 0.16)";
+          ctx.fillRect(fx + 16, fy + 14, 12, 3);
+          ctx.fillRect(fx + 16, fy + 20, 7, 3);
+        }
+      }
+    } else if (environmentId === "cloudOcean") {
+      for (var cy = Math.floor(top / 110) * 110; cy <= bottom + 110; cy += 110) {
+        for (var cx = Math.floor(left / 110) * 110; cx <= right + 110; cx += 110) {
+          var ct = hash(cx / 110, cy / 110, 709);
+          ctx.strokeStyle = "rgba(213, 245, 255, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + 8, cy + 44);
+          ctx.bezierCurveTo(cx + 26, cy + 26, cx + 48, cy + 58, cx + 70, cy + 40);
+          ctx.bezierCurveTo(cx + 86, cy + 26, cx + 100, cy + 46, cx + 112, cy + 36);
+          ctx.stroke();
+          ctx.fillStyle = ct > 0.5 ? "rgba(255, 226, 138, 0.09)" : "rgba(120, 220, 255, 0.09)";
+          ctx.beginPath(); ctx.ellipse(cx + 56, cy + 84, 35, 12, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else if (environmentId === "frostOutpost") {
+      for (var iy = Math.floor(top / 100) * 100; iy <= bottom + 100; iy += 100) {
+        for (var ix = Math.floor(left / 100) * 100; ix <= right + 100; ix += 100) {
+          var it = hash(ix / 100, iy / 100, 809);
+          ctx.strokeStyle = it > 0.5 ? "rgba(228, 251, 255, 0.25)" : "rgba(158, 220, 255, 0.17)";
+          ctx.lineWidth = it > 0.76 ? 2.2 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(ix + 6, iy + 26); ctx.lineTo(ix + 34, iy + 18); ctx.lineTo(ix + 50, iy + 35); ctx.lineTo(ix + 74, iy + 22); ctx.lineTo(ix + 96, iy + 30);
+          ctx.moveTo(ix + 50, iy + 35); ctx.lineTo(ix + 58, iy + 62); ctx.lineTo(ix + 44, iy + 82);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(228, 251, 255, 0.08)";
+          ctx.beginPath(); ctx.moveTo(ix + 10, iy + 66); ctx.lineTo(ix + 32, iy + 50); ctx.lineTo(ix + 52, iy + 72); ctx.lineTo(ix + 26, iy + 86); ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawEndlessWallAccent(ctx, obstacle, worldMap) {
+    if (!worldMap || !worldMap.isEndlessLayout || !worldMap.endlessTheme || !obstacle) { return; }
+    var theme = worldMap.endlessTheme;
+    var env = worldMap.environmentId;
+    var k = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
+    var facade = Math.round((WALL_HEIGHT[obstacle.kind] || 0) / Math.max(0.25, k));
+    var x = obstacle.x;
+    var y = obstacle.y - facade;
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.strokeStyle = theme.wallLight;
+    ctx.fillStyle = theme.accent;
+    ctx.lineWidth = 1.5;
+    if (env === "futureTech") {
+      ctx.beginPath(); ctx.moveTo(x + 9, y + 18); ctx.lineTo(x + 29, y + 18); ctx.lineTo(x + 37, y + 10); ctx.lineTo(x + 50, y + 10); ctx.stroke();
+      ctx.fillRect(x + 13, y + 39, 18, 2); ctx.fillRect(x + 34, y + 39, 12, 2);
+    } else if (env === "ancientRuins") {
+      ctx.beginPath(); ctx.arc(x + 30, y + 30, 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 30, y + 14); ctx.lineTo(x + 30, y + 46); ctx.moveTo(x + 18, y + 25); ctx.lineTo(x + 42, y + 35); ctx.stroke();
+    } else if (env === "darkTunnel") {
+      [[14, 14], [46, 14], [14, 46], [46, 46]].forEach(function (p) { ctx.beginPath(); ctx.arc(x + p[0], y + p[1], 2.5, 0, Math.PI * 2); ctx.fill(); });
+      ctx.beginPath(); ctx.moveTo(x + 20, y + 30); ctx.lineTo(x + 40, y + 30); ctx.stroke();
+    } else if (env === "forbiddenLab") {
+      ctx.save(); ctx.beginPath(); ctx.rect(x + 8, y + 8, 44, 44); ctx.clip();
+      for (var stripe = -30; stripe < 70; stripe += 14) { ctx.beginPath(); ctx.moveTo(x + stripe, y + 8); ctx.lineTo(x + stripe + 32, y + 52); ctx.stroke(); }
+      ctx.restore();
+    } else if (env === "cloudOcean") {
+      ctx.beginPath(); ctx.moveTo(x + 8, y + 24); ctx.bezierCurveTo(x + 18, y + 12, x + 30, y + 34, x + 42, y + 20); ctx.bezierCurveTo(x + 48, y + 14, x + 54, y + 22, x + 58, y + 18); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 30, y + 39, 5, 0, Math.PI * 2); ctx.stroke();
+    } else if (env === "frostOutpost") {
+      ctx.beginPath(); ctx.moveTo(x + 8, y + 20); ctx.lineTo(x + 20, y + 12); ctx.lineTo(x + 30, y + 22); ctx.lineTo(x + 41, y + 14); ctx.lineTo(x + 53, y + 24); ctx.stroke();
+      ctx.fillStyle = "rgba(228, 251, 255, 0.42)";
+      ctx.beginPath(); ctx.moveTo(x + 12, y + 44); ctx.lineTo(x + 19, y + 31); ctx.lineTo(x + 23, y + 44); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // 地面底材：普通图用草地，BOSS 图用独立荒地材质；两者共用道路/弹坑/碎石/遮缝。
   function paintGroundBase(ctx, worldMap, left, top, right, bottom, options) {
     var boss = Boolean(worldMap && worldMap.isBossMap);
+    var endlessTheme = worldMap && worldMap.isEndlessLayout ? worldMap.endlessTheme : null;
     var pattern = boss ? B.patterns.wasteland : B.patterns.ground;
     var width = Math.max(1, right - left);
     var height = Math.max(1, bottom - top);
-    ctx.fillStyle = boss ? "#26221d" : "#2b2f20";
+    ctx.fillStyle = endlessTheme ? endlessTheme.floor : (boss ? "#26221d" : "#2b2f20");
     ctx.fillRect(left, top, width, height);
     if (pattern) {
+      ctx.save();
+      if (endlessTheme) { ctx.globalAlpha = boss ? 0.28 : 0.34; }
       ctx.fillStyle = pattern;
       ctx.fillRect(left, top, width, height);
+      ctx.restore();
+    }
+    if (endlessTheme) {
+      drawEndlessGroundMotif(ctx, worldMap, left, top, right, bottom, endlessTheme);
+      drawMacroPatches(ctx, left, top, right, bottom, boss);
+      if (!options || !options.skipTracks) { B.drawTracks(ctx); }
+      return;
     }
     if (boss && pattern) {
       // 第二层同材质、不同缩放/偏移：把 512 贴图的重复周期打散，
@@ -1614,11 +1757,13 @@
       var cached = B.wallSpriteCache[cacheKey];
       if (cached) {
         ctx.drawImage(cached.canvas, x + cached.offsetX, y + cached.offsetY);
+        drawEndlessWallAccent(ctx, obstacle, worldMap);
         return;
       }
       var built = B.buildWallSprite(obstacle, facade, southKind, westKind, eastKind, cacheKey, boss);
       if (built) {
         ctx.drawImage(built.canvas, x + built.offsetX, y + built.offsetY);
+        drawEndlessWallAccent(ctx, obstacle, worldMap);
         return;
       }
     }
@@ -1698,6 +1843,7 @@
         ctx.globalAlpha = 1;
       }
     }
+    drawEndlessWallAccent(ctx, obstacle, worldMap);
   };
 
   // 把一块墙的顶面/朝南立面/墙脚草预渲染成小图；相邻墙是否实心决定暴露边，
@@ -2883,11 +3029,24 @@
   }
 
   // 受击闪白 / 燃烧：和坦克贴图用同一套滤镜，避免另外维护一套配色
+  function environmentHardwareFilter(environmentId) {
+    return {
+      futureTech: "hue-rotate(170deg) saturate(1.4) brightness(1.1)",
+      ancientRuins: "sepia(0.55) saturate(1.22) hue-rotate(-15deg) brightness(1.05)",
+      darkTunnel: "brightness(0.72) saturate(0.82) hue-rotate(36deg)",
+      forbiddenLab: "hue-rotate(68deg) saturate(1.4) brightness(0.96)",
+      cloudOcean: "hue-rotate(182deg) saturate(0.84) brightness(1.2)",
+      frostOutpost: "hue-rotate(164deg) saturate(0.58) brightness(1.36)"
+    }[environmentId] || "none";
+  }
+
   function hardwareFilter(context, tank) {
     if (tank.hitFlash > 0) {
       context.filter = "brightness(1.7) saturate(0.45)";
     } else if (tank.burning) {
       context.filter = "brightness(1.22) saturate(2.8) hue-rotate(-16deg)";
+    } else if (tank.environmentId) {
+      context.filter = environmentHardwareFilter(tank.environmentId);
     }
   }
 
@@ -3825,6 +3984,7 @@
     if (pitched) { context.scale(1, 1 / k); }
     context.rotate(angle);
     context.scale(scale, scale);
+    if (wreck.environmentId) { context.filter = environmentHardwareFilter(wreck.environmentId); }
     context.drawImage(sprite.canvas, -256, -256);
     if (sprite.glow) {
       var pulse = 0.5 + Math.sin(now / 260) * 0.22 + Math.sin(now / 97) * 0.08;

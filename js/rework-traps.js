@@ -1078,6 +1078,128 @@
     if (stroke) { context.strokeStyle = stroke; context.lineWidth = lineWidth || 2; context.strokeRect(x, y, width, height); }
   }
 
+  // T5：27 种机关的 2.5D 厚度 / 立牌结构 / 四态（待机、预警、激活、破坏）叠加层。
+  // 原有逻辑与地面贴花保留；这里统一补接地阴影、环境色、厚度高光和可读的状态提示。
+  var TRAP_25D_COLORS = {
+    futureTech: "#72e6ff", ancientRuins: "#ffd166", darkTunnel: "#9bd7cb",
+    forbiddenLab: "#b6ff5a", cloudOcean: "#ffe28a", frostOutpost: "#b9e7ff"
+  };
+  var TALL_TRAPS = [
+    "electromagneticBarrier", "highVoltageCapacitor", "droneStation", "poisonArrowWall", "stonePendulum",
+    "sacredBrazier", "sacrificeAltar", "resurrectionAltar", "sarcophagus", "gasBarrel", "explosiveBarrel",
+    "gasVent", "heater", "acidDrip", "icicle", "thunderCloud"
+  ];
+
+  function trapVisualState(trap, disabled) {
+    if (disabled || trap.broken) { return "broken"; }
+    var state = trap.phase || trap.state || "idle";
+    if (state === "warning" || state === "armed" || state === "charging") { return "warning"; }
+    if (state === "active" || state === "rolling" || state === "collapsed" || state === "triggered") { return "active"; }
+    return "idle";
+  }
+
+  function drawTrap25DDetails(context, trap, definition, disabled, elapsed) {
+    var x = trap.x;
+    var y = trap.y;
+    var env = definition.environmentId || "futureTech";
+    var color = TRAP_25D_COLORS[env] || "#ffd166";
+    var state = trapVisualState(trap, disabled);
+    var lift = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 0;
+    var radius = Math.min(96, Math.max(24, definition.radius || definition.hitRadius || 30));
+    // 接地阴影 / 2.5D 厚度：所有机关都有贴地投影，结构件走 billboard 不压扁。
+    context.save();
+    context.globalAlpha = disabled ? 0.2 : 0.36;
+    context.fillStyle = "#020706";
+    context.beginPath();
+    context.ellipse(x + 4, y + 8, radius * 0.72, radius * 0.32, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+    if (TALL_TRAPS.indexOf(trap.type) !== -1) {
+      context.save();
+      context.translate(x, y - lift);
+      if (TankGame.View && TankGame.View.isPitched() && TankGame.View.billboard) { TankGame.View.billboard(context); }
+      context.globalAlpha = disabled ? 0.62 : 1;
+      if (trap.type === "droneStation") {
+        context.fillStyle = "#1a2e2d"; context.strokeStyle = color; context.lineWidth = 2;
+        context.fillRect(-15, -37, 30, 22); context.strokeRect(-15, -37, 30, 22);
+        context.beginPath(); context.arc(0, -44, 12, Math.PI, 0); context.fillStyle = "#284b47"; context.fill(); context.stroke();
+        context.fillStyle = color; context.shadowColor = color; context.shadowBlur = 12;
+        context.beginPath(); context.arc(0, -24, 4 + Math.sin(elapsed * 5) * 1, 0, Math.PI * 2); context.fill();
+      } else if (trap.type === "poisonArrowWall") {
+        context.fillStyle = "#253729"; context.strokeStyle = color; context.lineWidth = 2;
+        context.fillRect(-24, -43, 48, 24); context.strokeRect(-24, -43, 48, 24);
+        [-15, 0, 15].forEach(function (offset) { context.fillStyle = "#0c1710"; context.fillRect(offset - 3, -38, 6, 15); });
+        context.fillStyle = color; context.fillRect(-24, -43, 48, 3);
+      } else if (trap.type === "highVoltageCapacitor") {
+        context.strokeStyle = disabled ? "#777" : "#ffd166"; context.lineWidth = 3;
+        for (var coil = 0; coil < 4; coil += 1) {
+          context.beginPath(); context.ellipse(0, -8 - coil * 7, 15 - coil * 2, 5, 0, 0, Math.PI * 2); context.stroke();
+        }
+        context.fillStyle = color; context.shadowColor = color; context.shadowBlur = state === "active" ? 16 : 6;
+        context.beginPath(); context.arc(0, -39, 5, 0, Math.PI * 2); context.fill();
+      } else if (trap.type === "electromagneticBarrier") {
+        (trap.parts || []).forEach(function (pillar) {
+          var localX = pillar.x - x;
+          context.fillStyle = pillar.alive ? "#29414d" : "#2d302e"; context.strokeStyle = pillar.alive ? color : "#666"; context.lineWidth = 2;
+          context.fillRect(localX - 10, -51, 20, 18); context.strokeRect(localX - 10, -51, 20, 18);
+          context.fillStyle = pillar.alive ? color : "#555"; context.fillRect(localX - 13, -54, 26, 4);
+        });
+      } else if (trap.type === "stonePendulum") {
+        context.fillStyle = "#655b4c"; context.strokeStyle = "#e2c282"; context.lineWidth = 2;
+        context.fillRect(-18, -36, 36, 16); context.strokeRect(-18, -36, 36, 16);
+        context.beginPath(); context.arc(0, -28, 5, 0, Math.PI * 2); context.fillStyle = "#e2c282"; context.fill();
+      } else if (trap.type === "thunderCloud") {
+        context.fillStyle = disabled ? "#3a3d42" : "#46556a"; context.strokeStyle = color; context.lineWidth = 2;
+        [[-14, -39, 13], [0, -47, 17], [16, -39, 12], [2, -35, 16]].forEach(function (puff) {
+          context.beginPath(); context.arc(puff[0], puff[1], puff[2], 0, Math.PI * 2); context.fill(); context.stroke();
+        });
+        if (state === "active") {
+          context.strokeStyle = "#fff4a8"; context.lineWidth = 3; context.shadowColor = "#ffe66d"; context.shadowBlur = 14;
+          context.beginPath(); context.moveTo(4, -27); context.lineTo(-4, -15); context.lineTo(4, -13); context.lineTo(-2, 0); context.stroke();
+        }
+      } else if (trap.type === "acidDrip" || trap.type === "icicle") {
+        var dripColor = trap.type === "acidDrip" ? "#b6ff5a" : "#d9fbff";
+        context.fillStyle = "#23343a"; context.strokeStyle = dripColor; context.lineWidth = 2;
+        context.beginPath(); context.moveTo(-17, -36); context.lineTo(0, -52); context.lineTo(17, -36); context.closePath(); context.fill(); context.stroke();
+        context.fillStyle = dripColor; context.shadowColor = dripColor; context.shadowBlur = 12;
+        context.beginPath(); context.moveTo(-5, -31); context.lineTo(0, -19 - (state === "warning" ? 5 : 0)); context.lineTo(5, -31); context.closePath(); context.fill();
+      } else {
+        // 祭坛 / 石棺 / 燃料桶 / 取暖器 / 喷口：立牌基座 + 顶盖 + 环境色指示灯。
+        var height = trap.type === "sarcophagus" ? 22 : 18;
+        context.fillStyle = disabled ? "#353535" : (env === "frostOutpost" ? "#4c6470" : (env === "ancientRuins" ? "#6d5a40" : "#303f43"));
+        context.strokeStyle = disabled ? "#777" : color; context.lineWidth = 2;
+        context.fillRect(-19, -height - 13, 38, height); context.strokeRect(-19, -height - 13, 38, height);
+        context.fillStyle = disabled ? "#555" : color; context.fillRect(-21, -height - 17, 42, 4);
+        if (!disabled) {
+          context.shadowColor = color; context.shadowBlur = 10;
+          context.beginPath(); context.arc(0, -height - 8, 3.5, 0, Math.PI * 2); context.fill();
+        }
+      }
+      context.restore();
+    }
+    // 四态可读性：贴地状态环 / 顶部小标记。
+    context.save();
+    var ringColor = state === "broken" ? "#7d746b" : (state === "warning" ? "#ffd166" : (state === "active" ? color : "rgba(220,236,229,0.5)"));
+    context.globalAlpha = disabled ? 0.35 : (state === "idle" ? 0.34 : 0.78);
+    context.strokeStyle = ringColor;
+    context.lineWidth = state === "active" ? 2.5 : 1.5;
+    if (state === "warning") { context.setLineDash([7, 5]); }
+    context.beginPath();
+    context.ellipse(x, y + 3, radius * 0.92, radius * 0.42, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+    if (state === "broken") {
+      context.globalAlpha = 0.75;
+      context.strokeStyle = "#3c3430";
+      context.lineWidth = 3;
+      for (var debris = 0; debris < 4; debris += 1) {
+        var da = debris * 1.57 + (trap.id || 0) * 0.7;
+        context.beginPath(); context.moveTo(x + Math.cos(da) * 10, y + Math.sin(da) * 6); context.lineTo(x + Math.cos(da) * 24, y + Math.sin(da) * 12); context.stroke();
+      }
+    }
+    context.restore();
+  }
+
   Game.prototype.drawTraps = function (context) {
     var self = this;
     (this.traps || []).forEach(function (trap) {
@@ -1297,6 +1419,7 @@
         default:
           break;
       }
+      drawTrap25DDetails(context, trap, definition, disabled, self.elapsed || 0);
       context.restore();
     });
   };
@@ -1555,6 +1678,8 @@
     originalResetWorld.apply(this, arguments);
     ensure(this);
     this.setupEnvironmentContent();
+    // 钥匙必须在机关 / 能量罐落位后重新选点，保证不落在机关、出生点、基地或罐体上。
+    if (this.selectedMode === "endless" && this.placeEndlessKey) { this.placeEndlessKey(); }
     if (TankGame.Audio && TankGame.Audio.resetEnergyPickupStreak) { TankGame.Audio.resetEnergyPickupStreak(); }
   };
 

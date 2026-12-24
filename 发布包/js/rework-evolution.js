@@ -160,6 +160,44 @@
       return { state: state, refund: refund, migrated: migrated };
     }
 
+    // 旧炸弹 / 迫击炮库存 → 永久解锁 + 超出一件的旧价退款。
+    // 旧库存每件都是消耗品；迁移时第一件换永久解锁，其余数量逐件全额退款。
+    // 迁移后的存档不再带旧库存，所以重复读取不会再次退款。
+    function normalizeOrdnanceState(rawUnlocks, rawMode) {
+      var unlocks = {
+        bomb: Boolean(rawUnlocks && rawUnlocks.bomb === true),
+        mortar: Boolean(rawUnlocks && rawUnlocks.mortar === true)
+      };
+      var mode = rawMode === "bomb" || rawMode === "mortar" || rawMode === "standard" ? rawMode : "standard";
+      if (mode === "bomb" && !unlocks.bomb) { mode = "standard"; }
+      if (mode === "mortar" && !unlocks.mortar) { mode = "standard"; }
+      return { weaponUnlocks: unlocks, weaponMode: mode };
+    }
+
+    function migrateLegacyOrdnance(legacyItems, rawUnlocks, rawMode) {
+      var normalized = normalizeOrdnanceState(rawUnlocks, rawMode);
+      var unlocks = normalized.weaponUnlocks;
+      var refund = 0;
+      var migrated = false;
+      ["bomb", "mortar"].forEach(function (id) {
+        var quantity = Math.floor(Number(legacyItems && legacyItems[id]) || 0);
+        if (!Number.isFinite(quantity) || quantity <= 0) { return; }
+        migrated = true;
+        unlocks[id] = true;
+        refund += Math.max(0, quantity - 1) * (Number(config.ordnance.legacyPrices[id]) || 0);
+      });
+      var mode = normalized.weaponMode;
+      if (migrated && (rawMode !== "bomb" && rawMode !== "mortar" && rawMode !== "standard")) {
+        mode = unlocks.bomb ? "bomb" : (unlocks.mortar ? "mortar" : "standard");
+      }
+      return {
+        weaponUnlocks: unlocks,
+        weaponMode: mode,
+        refund: refund,
+        migrated: migrated
+      };
+    }
+
     return Object.freeze({
       getBranches: function () { return evolution.branches.slice(); },
       getNodes: function () { return evolution.nodes.slice(); },
@@ -177,6 +215,8 @@
       getBonuses: getBonuses,
       getTotals: getTotals,
       migrateLegacyUpgrades: migrateLegacyUpgrades,
+      normalizeOrdnanceState: normalizeOrdnanceState,
+      migrateLegacyOrdnance: migrateLegacyOrdnance,
       maxTier: evolution.maxTier,
       tierUnlockCount: evolution.tierUnlockCount,
       statModes: evolution.statModes.slice()
@@ -310,6 +350,67 @@
         cost: result.cost,
         level: result.level,
         state: api.normalizeState(result.state)
+      };
+    };
+
+    // ---------------------------------------------------------------- 军械切换（无等级）
+    Game.prototype.getOrdnanceState = function () {
+      if (!this.shopData) { this.shopData = this.loadShopData(); }
+      var normalized = api.normalizeOrdnanceState(this.shopData.weaponUnlocks, this.shopData.weaponMode);
+      this.shopData.weaponUnlocks = normalized.weaponUnlocks;
+      this.shopData.weaponMode = normalized.weaponMode;
+      var mode = normalized.weaponMode;
+      var unlocks = normalized.weaponUnlocks;
+      return {
+        mode: mode,
+        unlocks: unlocks,
+        nodes: config.ordnance.nodes.map(function (node) {
+          var unlocked = node.id === "standard" || unlocks[node.id] === true;
+          return {
+            id: node.id,
+            label: node.label,
+            glyph: node.glyph || "",
+            cost: node.cost,
+            description: node.description || "",
+            unlocked: unlocked,
+            active: node.id === mode,
+            status: node.id === mode ? "active" : (unlocked ? "unlocked" : "locked")
+          };
+        })
+      };
+    };
+
+    Game.prototype.setWeaponMode = function (mode) {
+      var state = this.getOrdnanceState();
+      var node = config.ordnance.nodes.find(function (candidate) { return candidate.id === mode; });
+      if (!node) { return { ok: false, reason: "invalid", mode: state.mode }; }
+      if (mode !== "standard" && !state.unlocks[mode]) { return { ok: false, reason: "locked", mode: state.mode }; }
+      this.shopData.weaponMode = mode;
+      this.saveShopData();
+      return { ok: true, mode: mode, cost: 0, unlocked: true, switched: true };
+    };
+
+    Game.prototype.purchaseOrdnance = function (mode) {
+      var state = this.getOrdnanceState();
+      var node = config.ordnance.nodes.find(function (candidate) { return candidate.id === mode; });
+      if (!node) { return { ok: false, reason: "invalid", mode: state.mode }; }
+      var alreadyUnlocked = mode === "standard" || state.unlocks[mode] === true;
+      if (mode !== "standard" && !state.unlocks[mode]) {
+        if (this.parts < node.cost) {
+          return { ok: false, reason: "parts", cost: node.cost, shortfall: node.cost - this.parts, mode: state.mode };
+        }
+        this.parts -= node.cost;
+        this.shopData.weaponUnlocks[mode] = true;
+        this.saveParts();
+      }
+      this.shopData.weaponMode = mode;
+      this.saveShopData();
+      return {
+        ok: true,
+        mode: mode,
+        unlocked: true,
+        cost: alreadyUnlocked ? 0 : node.cost,
+        switched: state.mode !== mode
       };
     };
   }

@@ -49,6 +49,12 @@ function near(actual, expected, tolerance, message) {
   assert.ok(Math.abs(actual - expected) <= (tolerance || 0.000001), (message || "数值不符") + "：" + actual + " vs " + expected);
 }
 
+function quotaEnemies(game) {
+  return game.enemies.filter(function (enemy) {
+    return ["baseGuard", "baseMinion", "baseTurret", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
+  });
+}
+
 assert.strictEqual(TankGame.Config.fieldSkills.length, 6);
 assert.deepStrictEqual(TankGame.Config.fieldSkills.map(function (skill) { return skill.label; }), [
   "机械飞升", "不死图腾", "密命王牌", "巫毒子弹", "天堂制造", "凛冽寒冬"
@@ -160,11 +166,11 @@ assert.strictEqual(domain.bullets.length, 1);
 assert.strictEqual(domain.activateFieldSkill(), true);
 assert.strictEqual(domain.fieldEnergy, 0);
 assert.strictEqual(domain.fieldTrumpDomainTimer, 30);
-assert.ok(domain.enemies.every(function (enemy) { return enemy.health === 70; }), "在飞子弹命中全图每个敌人各一次");
+assert.ok(quotaEnemies(domain).every(function (enemy) { return enemy.health === 70; }), "在飞子弹命中全图每个配额敌人各一次");
 assert.strictEqual(domain.bullets[0].alive, false);
 domain.fieldEnergy = 100;
 domain.fire(domain.player);
-assert.ok(domain.enemies.every(function (enemy) { return enemy.health === 40; }), "领域期间新发射的子弹同样必中");
+assert.ok(quotaEnemies(domain).every(function (enemy) { return enemy.health === 40; }), "领域期间新发射的子弹同样必中");
 domain.fieldEnergy = 100;
 assert.strictEqual(domain.activateFieldSkill(), true, "领域期间再次充满能量可再次释放");
 assert.strictEqual(domain.fieldTrumpDomainTimer, 30);

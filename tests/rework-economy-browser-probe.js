@@ -140,12 +140,12 @@
   document.getElementById('shopButton').click();
   await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && /今日全解锁/.test(text('economySummary')), 3000, '商店显示今日全解锁状态条');
   document.querySelector('#shopSubTabs [data-shop-subcategory="items"]').click();
-  await waitFor(() => document.querySelector('#shopItems [data-shop-id="bomb"]') && /今日免费/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent), 2500, '全解锁当天按钮显示今日免费');
+  await waitFor(() => document.querySelector('#shopItems [data-shop-id="airSupport"]') && /今日免费/.test(document.querySelector('#shopItems [data-shop-id="airSupport"]').textContent), 2500, '全解锁当天按钮显示今日免费');
   const partsBeforeFree = game.parts;
-  document.querySelector('#shopItems [data-shop-id="bomb"]').click();
-  await waitFor(() => game.parts === partsBeforeFree && game.getShopLevel('items', 'bomb') === 1, 2500, '全解锁免费购买一次');
+  document.querySelector('#shopItems [data-shop-id="airSupport"]').click();
+  await waitFor(() => game.parts === partsBeforeFree && game.getShopLevel('items', 'airSupport') === 1, 2500, '全解锁免费购买一次');
   assert(/今日全解锁免费/.test(text('shopStatus')), '提示今日全解锁免费');
-  assert(!/今日免费/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent) && /2608/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent), '同一商品免费一次后恢复原价');
+  assert(!/今日免费/.test(document.querySelector('#shopItems [data-shop-id="airSupport"]').textContent) && /600/.test(document.querySelector('#shopItems [data-shop-id="airSupport"]').textContent), '同一商品免费一次后恢复原价');
 
   game.leaderboardMock.perks = { purchaseCards: { date: today, remaining: 1 } };
   document.getElementById('shopCloseButton').click();

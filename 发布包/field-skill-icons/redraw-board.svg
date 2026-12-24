@@ -1,0 +1,269 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720">
+  <title>钢铁征途 · 场地技能图标重绘对照板</title>
+  <desc>六个场地技能的新旧文件名、普通态与前态缩略图及重绘要点。缩略图以相对 href 载入同目录的 12 个 SVG。</desc>
+  <defs>
+    <linearGradient id="boardBg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#08131f"/><stop offset=".55" stop-color="#0a1523"/><stop offset="1" stop-color="#060d17"/></linearGradient>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#0d1c2c"/><stop offset="1" stop-color="#091420"/></linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#69f6c8"/><stop offset="1" stop-color="#ffd36a"/></linearGradient>
+    <radialGradient id="glowL" cx="12%" cy="0%" r="66%"><stop stop-color="#1c9e9b" stop-opacity=".22"/><stop offset="1" stop-color="#0b1422" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowR" cx="96%" cy="2%" r="58%"><stop stop-color="#7c4dc2" stop-opacity=".2"/><stop offset="1" stop-color="#0b1422" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0v24" fill="none" stroke="#1a3248" stroke-width="1"/></pattern>
+    <clipPath id="clip-n-0"><rect x="38" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-0"><rect x="38" y="384" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-n-1"><rect x="232" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-1"><rect x="232" y="384" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-n-2"><rect x="426" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-2"><rect x="426" y="384" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-n-3"><rect x="620" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-3"><rect x="620" y="384" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-n-4"><rect x="814" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-4"><rect x="814" y="384" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-n-5"><rect x="1008" y="184" width="154" height="154" rx="9"/></clipPath>
+    <clipPath id="clip-f-5"><rect x="1008" y="384" width="154" height="154" rx="9"/></clipPath>
+  </defs>
+  <style>
+    text{font-family:'Microsoft YaHei','PingFang SC','Noto Sans SC','Segoe UI',sans-serif;}
+    .eyebrow{font-family:'Segoe UI',Arial,sans-serif;font-size:10.5px;font-weight:700;letter-spacing:2.4px;fill:#62e6ce;}
+    .title{font-size:34px;font-weight:700;letter-spacing:1px;fill:#f4f9ff;}
+    .sub{font-size:12px;letter-spacing:.3px;fill:#8fa9bd;}
+    .stat-big{font-family:'Segoe UI',Arial,sans-serif;font-size:34px;font-weight:700;fill:#ffd57a;}
+    .stat-k{font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:1.4px;fill:#7e9ab0;}
+    .stat-v{font-size:10.5px;font-weight:600;letter-spacing:.3px;fill:#eef7ff;}
+    .num{font-family:Consolas,'Courier New',monospace;font-size:10px;font-weight:700;letter-spacing:.4px;}
+    .skill{font-size:18px;font-weight:700;letter-spacing:.2px;fill:#f3f9ff;}
+    .skill-en{font-family:'Segoe UI',Arial,sans-serif;font-size:8.4px;font-weight:600;letter-spacing:1.35px;fill:#7893a9;}
+    .state{font-size:12px;font-weight:700;fill:#e9f3ff;}
+    .state-en{font-family:'Segoe UI',Arial,sans-serif;font-size:7.7px;font-weight:700;letter-spacing:1.25px;}
+    .file{font-family:Consolas,'Courier New',monospace;font-size:8.3px;fill:#a5bbce;}
+    .cue-k{font-size:7.4px;font-weight:700;letter-spacing:1.1px;fill:#6f8aa0;}
+    .cue{font-size:9.7px;fill:#b8cada;letter-spacing:.15px;}
+    .foot{font-size:10.3px;fill:#7590a5;letter-spacing:.25px;}
+    .foot-en{font-family:'Segoe UI',Arial,sans-serif;font-size:8.3px;font-weight:600;letter-spacing:1.25px;fill:#5d7890;}
+  </style>
+
+  <!-- 背景 -->
+  <rect width="1200" height="720" fill="url(#boardBg)"/>
+  <rect width="1200" height="720" fill="url(#glowL)"/>
+  <rect width="1200" height="720" fill="url(#glowR)"/>
+  <rect width="1200" height="720" fill="url(#grid)" opacity=".32"/>
+  <rect width="1200" height="3" fill="url(#accentBar)"/>
+
+  <!-- 页眉 -->
+  <rect x="24" y="24" width="4" height="64" rx="2" fill="url(#accentBar)"/>
+  <text x="40" y="32" class="eyebrow">STEEL MARCH / T5 ART REVIEW / FIELD SKILL ICONS</text>
+  <text x="40" y="68" class="title">场地技能图标重绘对照板</text>
+  <text x="40" y="94" class="sub">6 技能 × 2 状态 · 2.5D 斜俯视 · 高细节像素 / 手绘混合 · 全内联 SVG</text>
+  <g transform="translate(928 22)">
+    <rect width="248" height="68" rx="12" fill="#0a1827" stroke="#28445a" stroke-width="1.2"/>
+    <text x="18" y="45" class="stat-big">12</text>
+    <path d="M82 14v40" stroke="#28445a" stroke-width="1"/>
+    <text x="98" y="31" class="stat-k">FIELD ICON SVGS</text>
+    <text x="98" y="50" class="stat-v">6 SKILLS × 2 STATES</text>
+  </g>
+  <path d="M24 110h1152" stroke="#243b4e" stroke-width="1"/>
+
+  <!-- 六列技能卡片 -->
+  <!-- 01 · 机械飞升 -->
+  <g>
+    <rect x="24" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="38" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="38" y="133" width="24" height="18" rx="5" fill="#69f6c8" opacity=".14"/>
+    <text x="50" y="146.5" text-anchor="middle" class="num" fill="#69f6c8">01</text>
+    <text x="70" y="148" class="skill">机械飞升</text>
+    <circle cx="172" cy="142" r="3.3" fill="#69f6c8" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="182" cy="142" r="3.3" fill="#9edcd8" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="192" cy="142" r="3.3" fill="#17363b" stroke="#0a1420" stroke-width="1"/>
+    <text x="38" y="165" class="skill-en">MECHANICAL ASCENSION</text>
+    <rect x="38" y="174" width="28" height="2.4" rx="1.2" fill="#69f6c8"/>
+    <rect x="70" y="174" width="122" height="2.4" rx="1.2" fill="#69f6c8" opacity=".16"/>
+    <rect x="36.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="38" y="184" width="154" height="154" href="mechanical-ascension.svg" clip-path="url(#clip-n-0)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="38" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="38" y="355" class="state">普通态</text>
+    <text x="192" y="355" text-anchor="end" class="state-en" fill="#69f6c8">NORMAL / READY</text>
+    <text x="38" y="369" class="file">mechanical-ascension.svg</text>
+    <rect x="36.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="38" y="384" width="154" height="154" href="mechanical-ascension-front.svg" clip-path="url(#clip-f-0)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="38" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="38" y="553" class="state">前态（激活）</text>
+    <text x="192" y="553" text-anchor="end" class="state-en" fill="#69f6c8">ACTIVE / FRONT</text>
+    <text x="38" y="567" class="file">mechanical-ascension-front.svg</text>
+    <path d="M38 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="38" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="41" cy="613.5" r="2.1" fill="#69f6c8" opacity=".7"/>
+    <text x="48" y="617" class="cue">待机重甲 · 青绿核心 · 半闭环</text>
+    <circle cx="41" cy="630.5" r="2.1" fill="#69f6c8"/>
+    <text x="48" y="634" class="cue">举臂腾空 · 能量翼 · 全环光柱</text>
+  </g>
+
+  <!-- 02 · 不死图腾 -->
+  <g>
+    <rect x="218" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="232" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="232" y="133" width="24" height="18" rx="5" fill="#6ddcff" opacity=".14"/>
+    <text x="244" y="146.5" text-anchor="middle" class="num" fill="#6ddcff">02</text>
+    <text x="264" y="148" class="skill">不死图腾</text>
+    <circle cx="366" cy="142" r="3.3" fill="#6ddcff" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="376" cy="142" r="3.3" fill="#b3d0d5" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="386" cy="142" r="3.3" fill="#173d50" stroke="#0a1420" stroke-width="1"/>
+    <text x="232" y="165" class="skill-en">UNDYING TOTEM</text>
+    <rect x="232" y="174" width="28" height="2.4" rx="1.2" fill="#6ddcff"/>
+    <rect x="264" y="174" width="122" height="2.4" rx="1.2" fill="#6ddcff" opacity=".16"/>
+    <rect x="230.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="232" y="184" width="154" height="154" href="undying-totem.svg" clip-path="url(#clip-n-1)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="232" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="232" y="355" class="state">普通态</text>
+    <text x="386" y="355" text-anchor="end" class="state-en" fill="#6ddcff">NORMAL / READY</text>
+    <text x="232" y="369" class="file">undying-totem.svg</text>
+    <rect x="230.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="232" y="384" width="154" height="154" href="undying-totem-front.svg" clip-path="url(#clip-f-1)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="232" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="232" y="553" class="state">前态（激活）</text>
+    <text x="386" y="553" text-anchor="end" class="state-en" fill="#6ddcff">ACTIVE / FRONT</text>
+    <text x="232" y="567" class="file">undying-totem-front.svg</text>
+    <path d="M232 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="232" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="235" cy="613.5" r="2.1" fill="#6ddcff" opacity=".7"/>
+    <text x="242" y="617" class="cue">石雕双面 · 幽蓝灵火 · 残祠</text>
+    <circle cx="235" cy="630.5" r="2.1" fill="#6ddcff"/>
+    <text x="242" y="634" class="cue">裂柱复生 · 巨型灵面 · 灵翼光轮</text>
+  </g>
+
+  <!-- 03 · 密命王牌 -->
+  <g>
+    <rect x="412" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="426" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="426" y="133" width="24" height="18" rx="5" fill="#ffd36a" opacity=".14"/>
+    <text x="438" y="146.5" text-anchor="middle" class="num" fill="#ffd36a">03</text>
+    <text x="458" y="148" class="skill">密命王牌</text>
+    <circle cx="560" cy="142" r="3.3" fill="#ffd36a" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="570" cy="142" r="3.3" fill="#fff3c4" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="580" cy="142" r="3.3" fill="#8a5a2b" stroke="#0a1420" stroke-width="1"/>
+    <text x="426" y="165" class="skill-en">TRUMP CARD</text>
+    <rect x="426" y="174" width="28" height="2.4" rx="1.2" fill="#ffd36a"/>
+    <rect x="458" y="174" width="122" height="2.4" rx="1.2" fill="#ffd36a" opacity=".16"/>
+    <rect x="424.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="426" y="184" width="154" height="154" href="trump-card.svg" clip-path="url(#clip-n-2)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="426" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="426" y="355" class="state">普通态</text>
+    <text x="580" y="355" text-anchor="end" class="state-en" fill="#ffd36a">NORMAL / READY</text>
+    <text x="426" y="369" class="file">trump-card.svg</text>
+    <rect x="424.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="426" y="384" width="154" height="154" href="trump-card-front.svg" clip-path="url(#clip-f-2)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="426" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="426" y="553" class="state">前态（激活）</text>
+    <text x="580" y="553" text-anchor="end" class="state-en" fill="#ffd36a">ACTIVE / FRONT</text>
+    <text x="426" y="567" class="file">trump-card-front.svg</text>
+    <path d="M426 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="426" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="429" cy="613.5" r="2.1" fill="#ffd36a" opacity=".7"/>
+    <text x="436" y="617" class="cue">斜向斩刃 · 王牌护符 · 弧光</text>
+    <circle cx="429" cy="630.5" r="2.1" fill="#ffd36a"/>
+    <text x="436" y="634" class="cue">王冠立牌 · 四花色环 · 交叉领域</text>
+  </g>
+
+  <!-- 04 · 巫毒子弹 -->
+  <g>
+    <rect x="606" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="620" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="620" y="133" width="24" height="18" rx="5" fill="#dc8cff" opacity=".14"/>
+    <text x="632" y="146.5" text-anchor="middle" class="num" fill="#dc8cff">04</text>
+    <text x="652" y="148" class="skill">巫毒子弹</text>
+    <circle cx="754" cy="142" r="3.3" fill="#dc8cff" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="764" cy="142" r="3.3" fill="#c8ff7e" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="774" cy="142" r="3.3" fill="#4b2456" stroke="#0a1420" stroke-width="1"/>
+    <text x="620" y="165" class="skill-en">VOODOO BULLET</text>
+    <rect x="620" y="174" width="28" height="2.4" rx="1.2" fill="#dc8cff"/>
+    <rect x="652" y="174" width="122" height="2.4" rx="1.2" fill="#dc8cff" opacity=".16"/>
+    <rect x="618.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="620" y="184" width="154" height="154" href="voodoo-bullet.svg" clip-path="url(#clip-n-3)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="620" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="620" y="355" class="state">普通态</text>
+    <text x="774" y="355" text-anchor="end" class="state-en" fill="#dc8cff">NORMAL / READY</text>
+    <text x="620" y="369" class="file">voodoo-bullet.svg</text>
+    <rect x="618.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="620" y="384" width="154" height="154" href="voodoo-bullet-front.svg" clip-path="url(#clip-f-3)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="620" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="620" y="553" class="state">前态（激活）</text>
+    <text x="774" y="553" text-anchor="end" class="state-en" fill="#dc8cff">ACTIVE / FRONT</text>
+    <text x="620" y="567" class="file">voodoo-bullet-front.svg</text>
+    <path d="M620 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="620" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="623" cy="613.5" r="2.1" fill="#dc8cff" opacity=".7"/>
+    <text x="630" y="617" class="cue">斜掠毒弹 · 面具刻纹 · 尾羽</text>
+    <circle cx="623" cy="630.5" r="2.1" fill="#dc8cff"/>
+    <text x="630" y="634" class="cue">正面巨弹 · 四层毒环 · 双色巫眼</text>
+  </g>
+
+  <!-- 05 · 天堂制造 -->
+  <g>
+    <rect x="800" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="814" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="814" y="133" width="24" height="18" rx="5" fill="#fff0a8" opacity=".14"/>
+    <text x="826" y="146.5" text-anchor="middle" class="num" fill="#fff0a8">05</text>
+    <text x="846" y="148" class="skill">天堂制造</text>
+    <circle cx="948" cy="142" r="3.3" fill="#fff0a8" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="958" cy="142" r="3.3" fill="#f3e5be" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="968" cy="142" r="3.3" fill="#e8a24d" stroke="#0a1420" stroke-width="1"/>
+    <text x="814" y="165" class="skill-en">PARADISE MADE</text>
+    <rect x="814" y="174" width="28" height="2.4" rx="1.2" fill="#fff0a8"/>
+    <rect x="846" y="174" width="122" height="2.4" rx="1.2" fill="#fff0a8" opacity=".16"/>
+    <rect x="812.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="814" y="184" width="154" height="154" href="paradise-made.svg" clip-path="url(#clip-n-4)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="814" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="814" y="355" class="state">普通态</text>
+    <text x="968" y="355" text-anchor="end" class="state-en" fill="#fff0a8">NORMAL / READY</text>
+    <text x="814" y="369" class="file">paradise-made.svg</text>
+    <rect x="812.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="814" y="384" width="154" height="154" href="paradise-made-front.svg" clip-path="url(#clip-f-4)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="814" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="814" y="553" class="state">前态（激活）</text>
+    <text x="968" y="553" text-anchor="end" class="state-en" fill="#fff0a8">ACTIVE / FRONT</text>
+    <text x="814" y="567" class="file">paradise-made-front.svg</text>
+    <path d="M814 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="814" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="817" cy="613.5" r="2.1" fill="#fff0a8" opacity=".7"/>
+    <text x="824" y="617" class="cue">闭合天门 · 云海玉阶 · 暖光</text>
+    <circle cx="817" cy="630.5" r="2.1" fill="#fff0a8"/>
+    <text x="824" y="634" class="cue">门扇洞开 · 白金门瀑 · 翻卷圣云</text>
+  </g>
+
+  <!-- 06 · 凛冽寒冬 -->
+  <g>
+    <rect x="994" y="120" width="182" height="532" rx="14" fill="url(#cardBg)" stroke="#243c51" stroke-width="1.2"/>
+    <rect x="1008" y="121.5" width="154" height="1" fill="#bfe0ff" opacity=".1"/>
+    <rect x="1008" y="133" width="24" height="18" rx="5" fill="#9edcff" opacity=".14"/>
+    <text x="1020" y="146.5" text-anchor="middle" class="num" fill="#9edcff">06</text>
+    <text x="1040" y="148" class="skill">凛冽寒冬</text>
+    <circle cx="1142" cy="142" r="3.3" fill="#9edcff" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="1152" cy="142" r="3.3" fill="#e8fbff" stroke="#0a1420" stroke-width="1"/>
+    <circle cx="1162" cy="142" r="3.3" fill="#2b709a" stroke="#0a1420" stroke-width="1"/>
+    <text x="1008" y="165" class="skill-en">BITTER WINTER</text>
+    <rect x="1008" y="174" width="28" height="2.4" rx="1.2" fill="#9edcff"/>
+    <rect x="1040" y="174" width="122" height="2.4" rx="1.2" fill="#9edcff" opacity=".16"/>
+    <rect x="1006.5" y="182.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="1008" y="184" width="154" height="154" href="bitter-winter.svg" clip-path="url(#clip-n-5)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="1008" y="184" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="1008" y="355" class="state">普通态</text>
+    <text x="1162" y="355" text-anchor="end" class="state-en" fill="#9edcff">NORMAL / READY</text>
+    <text x="1008" y="369" class="file">bitter-winter.svg</text>
+    <rect x="1006.5" y="382.5" width="157" height="157" rx="11" fill="#050d16" stroke="#2b455b" stroke-width="1.2"/>
+    <image x="1008" y="384" width="154" height="154" href="bitter-winter-front.svg" clip-path="url(#clip-f-5)" preserveAspectRatio="xMidYMid meet"/>
+    <rect x="1008" y="384" width="154" height="154" rx="9" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="1"/>
+    <text x="1008" y="553" class="state">前态（激活）</text>
+    <text x="1162" y="553" text-anchor="end" class="state-en" fill="#9edcff">ACTIVE / FRONT</text>
+    <text x="1008" y="567" class="file">bitter-winter-front.svg</text>
+    <path d="M1008 583h154" stroke="#22394c" stroke-width="1"/>
+    <text x="1008" y="600" class="cue-k">重绘要点 / REDRAW CUES</text>
+    <circle cx="1011" cy="613.5" r="2.1" fill="#9edcff" opacity=".7"/>
+    <text x="1018" y="617" class="cue">多面冰晶 · 封冻坦克 · 霜花</text>
+    <circle cx="1011" cy="630.5" r="2.1" fill="#9edcff"/>
+    <text x="1018" y="634" class="cue">八向冰棱 · 碎晶震波 · 裂纹冰核</text>
+  </g>
+
+  <!-- 页脚 -->
+  <path d="M24 672h1152" stroke="#1d3447" stroke-width="1"/>
+  <text x="24" y="696" class="foot">仅重绘 12 个现有 SVG · 保留全部文件名与 viewBox 0 0 288 288 · 新增本对照板</text>
+  <text x="1176" y="696" text-anchor="end" class="foot-en">1200 × 720  /  RELATIVE HREF  /  NO EXTERNAL ASSETS</text>
+  <rect x=".6" y=".6" width="1198.8" height="718.8" fill="none" stroke="#2a4358" stroke-width="1.2"/>
+</svg>

@@ -1,18 +1,99 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
+  <title>密命王牌 · 前态（激活）</title>
+  <desc>王牌立起化为金色领域的核心，环形法阵、四花色徽记与交叉斩击向外展开，王冠悬于牌顶，地面金环随之点亮。</desc>
   <defs>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c49a55"/><stop offset=".25" stop-color="#674a2e"/><stop offset="1" stop-color="#171c20"/></linearGradient>
-    <filter id="shadow"><feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#080a0c" flood-opacity=".82"/></filter>
+    <radialGradient id="bg" cx="50%" cy="45%" r="78%"><stop stop-color="#4c3516"/><stop offset=".42" stop-color="#1d160d"/><stop offset="1" stop-color="#07080b"/></radialGradient>
+    <radialGradient id="aura"><stop stop-color="#ffd66e" stop-opacity=".5"/><stop offset=".55" stop-color="#bd7822" stop-opacity=".2"/><stop offset="1" stop-color="#8a501a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff9d1"/><stop offset=".3" stop-color="#ffd76b"/><stop offset=".65" stop-color="#d5912d"/><stop offset="1" stop-color="#7b471b"/></linearGradient>
+    <linearGradient id="goldBright" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffbe6"/><stop offset=".4" stop-color="#ffe38c"/><stop offset="1" stop-color="#e6a234"/></linearGradient>
+    <linearGradient id="slash" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffef9e"/><stop offset=".5" stop-color="#ffc34e"/><stop offset="1" stop-color="#cb761f"/></linearGradient>
+    <radialGradient id="cardIn" cx="50%" cy="42%" r="68%"><stop stop-color="#6a481a"/><stop offset=".55" stop-color="#1c1710"/><stop offset="1" stop-color="#080b10"/></radialGradient>
+    <radialGradient id="groundGlow"><stop stop-color="#ffe38a" stop-opacity=".58"/><stop offset=".52" stop-color="#e09a2e" stop-opacity=".22"/><stop offset="1" stop-color="#a3641e" stop-opacity="0"/></radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff6ca" stop-opacity=".7"/><stop offset=".6" stop-color="#ffd166" stop-opacity=".3"/><stop offset="1" stop-color="#e9a33b" stop-opacity="0"/></linearGradient>
+    <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-25%" y="-20%" width="150%" height="155%"><feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#020203" flood-opacity=".88"/></filter>
   </defs>
-  <!-- Command-table edge: the opening above it is transparent. -->
-  <g filter="url(#shadow)" stroke="#171b20" stroke-width="8" stroke-linejoin="round">
-    <path d="M0 220h288v68H0Z" fill="url(#front)"/>
-    <path d="M0 220h288v19H0Z" fill="#e2bd69" opacity=".68"/>
-    <path d="M0 239h288v49H0Z" fill="#272b2b"/>
-    <path d="M0 239h288" stroke="#fff0a1" stroke-width="4" opacity=".5"/>
-    <path d="M18 252h70v19H18Zm182 0h70v19h-70Z" fill="#4a3b2a"/>
-    <path d="M104 239h80v49h-80Z" fill="#1e2728"/>
-    <path d="M111 247h66v8h-66Z" fill="#8a7047"/>
-    <circle cx="114" cy="270" r="5" fill="#ffd166"/><circle cx="174" cy="270" r="5" fill="#ffd166"/>
+
+  <!-- 01 · 领域背景：指挥台地坪、放射金光 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <circle cx="144" cy="142" r="140" fill="url(#aura)"/>
+  <g fill="none" stroke="#ffd166" stroke-width="2" opacity=".15"><path d="M144 142 10 17m134 125 134-125M144 142 0 240m144-98 144 98M144 142V0m0 142v146M0 142h288M30 60l228 164M258 60 30 224"/></g>
+  <path d="M0 0h40l11 39-24 17L0 41Zm288 0h-40l-11 39 24 17 27-15Z" fill="#08090c" opacity=".86"/>
+  <path d="M14 14h19v4H14Zm241 0h19v4h-19Z" fill="#a77e3d" opacity=".55"/>
+  <path d="M0 210 63 188h162l63 22v78H0Z" fill="#0d0f12" opacity=".86"/>
+  <path d="M0 210h288M20 234h248M55 262h178M144 188v100M71 193l47 95M217 193l-47 95" fill="none" stroke="#8c6a36" stroke-width="2" opacity=".36"/>
+  <path d="M122 0h44l-3 86h-38Z" fill="url(#beam)" opacity=".8" filter="url(#glow)"/>
+  <path d="M140 0h8v85h-8Z" fill="#fff5cc" opacity=".55"/>
+
+  <!-- 02 · 展开的金色领域环 -->
+  <circle cx="144" cy="140" r="127" fill="none" stroke="#3b2c18" stroke-width="9"/>
+  <circle cx="144" cy="140" r="120" fill="none" stroke="#ffe09a" stroke-width="3" stroke-dasharray="2 10" opacity=".68"/>
+  <circle cx="144" cy="140" r="110" fill="none" stroke="#241b11" stroke-width="13"/>
+  <circle cx="144" cy="140" r="110" fill="none" stroke="url(#gold)" stroke-width="6" stroke-dasharray="80 9 30 7 54 10 38 9" transform="rotate(-8 144 140)" filter="url(#glow)"/>
+  <circle cx="144" cy="140" r="91" fill="none" stroke="#ffe7a0" stroke-width="2" stroke-dasharray="16 8" opacity=".58"/>
+  <circle cx="144" cy="140" r="68" fill="none" stroke="#ffd166" stroke-width="2.5" opacity=".52"/>
+  <circle cx="144" cy="140" r="76" fill="none" stroke="#c58b34" stroke-width="5" stroke-dasharray="2 15" opacity=".65"/>
+  <g fill="url(#gold)" stroke="#1b1108" stroke-width="4"><path d="M144 4 157 18 144 32 131 18Z"/><path d="M5 140 19 127 33 140 19 153Z"/><path d="M255 140 269 127 283 140 269 153Z"/></g>
+  <g fill="#1c140b"><path d="m144 11 7 7-7 7-7-7Zm-128 129 7-7 7 7-7 7Zm256 0 7-7 7 7-7 7Z"/></g>
+
+  <!-- 03 · 交叉展开的黄金斩击 -->
+  <g filter="url(#glow)" stroke="#3b250e" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M17 50C70 66 116 93 152 135c20 24 31 50 38 84-26-41-55-75-88-102-25-20-52-39-85-67Z" fill="url(#slash)" opacity=".92"/>
+    <path d="M271 50C218 66 172 93 136 135c-20 24-31 50-38 84 26-41 55-75 88-102 25-20 52-39 85-67Z" fill="url(#slash)" opacity=".92"/>
+    <path d="M12 146C38 124 66 115 102 110c-26 17-49 38-68 63Zm264 0c-26-22-54-31-90-36 26 17 49 38 68 63Z" fill="url(#slash)" opacity=".88"/>
+    <path d="M24 55C75 72 120 98 151 134M264 55C213 72 168 98 137 134M21 143c24-17 48-26 78-30m168 30c-24-17-48-26-78-30" fill="none" stroke="#fff8da" stroke-width="2.5" opacity=".8"/>
   </g>
-  <path d="m23 224 17-6 17 6-17 6Zm208 0 17-6 17 6-17 6Z" fill="#fff0a1" opacity=".7"/>
+
+  <!-- 04 · 四花色领域徽记 -->
+  <g filter="url(#drop)" stroke="#1a1209" stroke-width="3" stroke-linejoin="round">
+    <g transform="translate(64 67)">
+      <path d="M0-22 15-15 22 0 15 15 0 22-15 15-22 0-15-15Z" fill="#18140d" stroke="#f3c35a" stroke-width="3"/>
+      <path d="M0-13C-4-5-14 0-14 8c0 7 8 9 13 4l-3 10h8l-3-10c5 5 13 3 13-4 0-8-10-13-14-21Z" fill="url(#goldBright)" stroke="#36240e" stroke-width="2"/>
+    </g>
+    <g transform="translate(224 67)">
+      <path d="M0-22 15-15 22 0 15 15 0 22-15 15-22 0-15-15Z" fill="#18140d" stroke="#f3c35a" stroke-width="3"/>
+      <path d="M0 14C-7 9-15 3-15-4c0-8 9-10 15-3 6-7 15-5 15 3 0 7-8 13-15 18Z" fill="url(#goldBright)" stroke="#36240e" stroke-width="2"/>
+    </g>
+    <g transform="translate(60 211)">
+      <path d="M0-22 15-15 22 0 15 15 0 22-15 15-22 0-15-15Z" fill="#18140d" stroke="#f3c35a" stroke-width="3"/>
+      <path d="M0-15 12 0 0 15-12 0Z" fill="url(#goldBright)" stroke="#36240e" stroke-width="2"/>
+      <path d="M0-7 5 0 0 7-5 0Z" fill="#3a2811" stroke="none"/>
+    </g>
+    <g transform="translate(228 211)">
+      <path d="M0-22 15-15 22 0 15 15 0 22-15 15-22 0-15-15Z" fill="#18140d" stroke="#f3c35a" stroke-width="3"/>
+      <g fill="url(#goldBright)" stroke="#36240e" stroke-width="2"><circle cx="0" cy="-8" r="6"/><circle cx="-7" cy="2" r="6"/><circle cx="7" cy="2" r="6"/><path d="M-2 5h4l-2 12h-6l3-7c-2 1-4 0-5-2Z"/></g>
+    </g>
+  </g>
+
+  <!-- 05 · 地面展开的金环与裂纹 -->
+  <ellipse cx="144" cy="255" rx="128" ry="30" fill="url(#groundGlow)"/>
+  <ellipse cx="144" cy="251" rx="114" ry="25" fill="#17130d" stroke="#05070a" stroke-width="6"/>
+  <ellipse cx="144" cy="251" rx="110" ry="23" fill="none" stroke="url(#gold)" stroke-width="6" filter="url(#glow)"/>
+  <ellipse cx="144" cy="251" rx="86" ry="17" fill="none" stroke="#fff0b5" stroke-width="2.5" opacity=".75"/>
+  <ellipse cx="144" cy="251" rx="70" ry="13" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="13 7" opacity=".8"/>
+  <g fill="none" stroke="#ffd166" stroke-width="2.5" opacity=".65"><path d="m29 253 27-9 19 7m157 2 20-8 22 7M76 272l17-10m118 9-15-10M56 234l12-3m152 4 13-4"/></g>
+
+  <!-- 06 · 立起的王牌：牌框、黑桃、A 标记与王冠 -->
+  <g filter="url(#drop)">
+    <path d="M107 50h74l14 14v172l-14 14h-74l-14-14V64Z" fill="url(#gold)" stroke="#160f08" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M110 64h68l8 8v158l-8 8h-68l-8-8V72Z" fill="#15171c" stroke="#4e3516" stroke-width="3"/>
+    <rect x="112" y="72" width="64" height="158" rx="3" fill="url(#cardIn)" stroke="#e6b551" stroke-width="1.5" opacity=".95"/>
+    <path d="M106 54h75l11 10" fill="none" stroke="#fff8db" stroke-width="3" opacity=".8"/>
+    <path d="M94 71v150m100-150v150" fill="none" stroke="#ffe69a" stroke-width="3" opacity=".62" filter="url(#glow)"/>
+    <path d="M120 48 128 25l16 11 16-11 8 23Z" fill="url(#gold)" stroke="#180f07" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="128" cy="30" r="3" fill="#ff7a57" stroke="#36140d" stroke-width="1.5"/><circle cx="160" cy="30" r="3" fill="#ff7a57" stroke="#36140d" stroke-width="1.5"/>
+    <path d="m144 29 5 6-5 7-5-7Z" fill="#fff8d4" stroke="#4d3515" stroke-width="1.5"/>
+    <path d="M144 84c-10 22-43 38-43 68 0 20 22 28 37 16l-9 30h30l-9-30c15 12 37 4 37-16 0-30-33-46-43-68Z" fill="url(#goldBright)" stroke="#3a240d" stroke-width="3.5"/>
+    <path d="M131 124c5-10 10-18 15-27-2 13-4 25-9 37Z" fill="#fffce7" opacity=".58"/>
+    <path d="m144 198 7 9-7 9-7-9Zm-19 0 4 5-4 5-4-5Zm38 0 4 5-4 5-4-5Z" fill="#ffe7a1" stroke="#3d2910" stroke-width="1.5"/>
+    <path d="M114 89 119 72l5 17h-3l-1-4h-4l-1 4Zm2-7h3l-1.5-5Z" fill="#ffe7a1" fill-rule="evenodd"/>
+    <path d="M174 225 169 242l-5-17h3l1 4h4l1-4Zm-2 7h-3l1.5 5Z" fill="#ffe7a1" fill-rule="evenodd"/>
+    <path d="m118 196 5-5 5 5-5 5Zm38 12 5-5 5 5-5 5Zm-21-27 6 7-6 7-6-7Z" fill="none" stroke="#ffd166" stroke-width="2" opacity=".65"/>
+  </g>
+
+  <!-- 07 · 金色碎光与悬浮粒子 -->
+  <g fill="#ffe798"><path d="m49 49 5-9 4 10-8 7Zm186 5 6-8 3 10-8 6Zm-214 88 7-5 2 8-8 4Zm243 31 7-5 2 8-8 4ZM45 194l6-5 2 8-8 4Zm187 35 7-5 2 8-8 4ZM100 38l5-5 3 7-7 3Z"/><rect x="27" y="115" width="4" height="4"/><rect x="257" y="111" width="3" height="3"/><rect x="89" y="86" width="3" height="3"/><rect x="191" y="98" width="2" height="2"/><rect x="88" y="244" width="3" height="3"/><rect x="197" y="242" width="3" height="3"/></g>
+  <g fill="none" stroke="#fff5ca" stroke-width="2" opacity=".8"><path d="m31 81 7 7m-7 0 7-7m218 32 6 6m-6 0 6-6M55 174l6 6m-6 0 6-6m168 28 6 6m-6 0 6-6M97 18l7 7m-7 0 7-7m89-1 7 7m-7 0 7-7"/></g>
+  <g fill="#ffd166" filter="url(#glow)"><circle cx="54" cy="159" r="3"/><circle cx="234" cy="167" r="3"/><circle cx="81" cy="34" r="2.5"/><circle cx="208" cy="38" r="2.5"/><circle cx="29" cy="228" r="2.5"/><circle cx="263" cy="220" r="2.5"/></g>
+  <path d="M45 280h198" stroke="#4b3a21" stroke-width="2" opacity=".65"/>
 </svg>

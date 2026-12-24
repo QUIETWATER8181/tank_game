@@ -54,6 +54,12 @@ function setLevel(game, level) {
   game.state = TankGame.Config.states.PLAYING;
 }
 
+function quotaEnemies(game) {
+  return game.enemies.filter(function (enemy) {
+    return ["baseGuard", "baseMinion", "baseTurret", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
+  });
+}
+
 function assertNormals(game, count, health, damage, speed, reaction, fire, aim, strafe) {
   var normals = game.enemies.filter(function (enemy) { return enemy.spawnRole === "normal"; });
   assert.strictEqual(normals.length, count);
@@ -83,8 +89,11 @@ assert.strictEqual(game.lives, 1);
 assert.strictEqual(game.player.maxHealth, 125);
 assert.strictEqual(game.player.health, 125);
 assert.strictEqual(game.player.bulletDamage, 30);
-assert.strictEqual(game.enemies.length, 4);
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite || enemy.isBoss || enemy.isTurret; }).length, 0);
+assert.strictEqual(quotaEnemies(game).length, 4);
+assert.strictEqual(quotaEnemies(game).filter(function (enemy) { return enemy.isElite || enemy.isBoss || enemy.isTurret; }).length, 0);
+assert.ok(game.enemyBase && game.enemyBase.alive, "无尽每关有敌人基地");
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseGuard"; }).length, 1, "基地开局自带 1 个守卫");
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseTurret"; }).length, 1, "每个基地旁有 1 座固定炮台");
 assertNormals(game, 4, 100, 20, 86.7, 0.261, 1.5225, 0.056, 0.62);
 assert.strictEqual(game.activeEnvironmentId, "futureTech");
 assert.strictEqual(game.endlessFieldSkill, null, "开局没有场地技能，必须永久解锁");
@@ -149,28 +158,28 @@ assert.strictEqual(game.endlessFieldSkill, "mechanicalAscension");
 setLevel(game, 7);
 assert.strictEqual(game.activeEnvironmentId, "ancientRuins");
 assert.strictEqual(game.fieldEnergy, 0, "换环境能量清零");
-assert.strictEqual(game.enemies.length, 5);
+assert.strictEqual(quotaEnemies(game).length, 5);
 assertNormals(game, 5, 115, 25, 91.8, 0.234, 1.3797, 0.04935, 0.668);
 setLevel(game, 13);
-assert.strictEqual(game.enemies.length, 6);
+assert.strictEqual(quotaEnemies(game).length, 6);
 assertNormals(game, 6, 130, 30, 96.9, 0.207, 1.2369, 0.0427, 0.716);
 setLevel(game, 31);
-assert.strictEqual(game.enemies.length, 9);
+assert.strictEqual(quotaEnemies(game).length, 9);
 assertNormals(game, 9, 175, 45, 112.2, 0.126, 0.8085, 0.02275, 0.86);
 setLevel(game, 37);
-assert.strictEqual(game.enemies.length, 10);
+assert.strictEqual(quotaEnemies(game).length, 10);
 assertNormals(game, 10, 190, 50, 112.2, 0.126, 0.8085, 0.02275, 0.86);
 setLevel(game, 49);
-assert.strictEqual(game.enemies.length, 12);
+assert.strictEqual(quotaEnemies(game).length, 12);
 assertNormals(game, 12, 220, 60, 112.2, 0.126, 0.8085, 0.02275, 0.86);
 
 // 每层配额：第 1 关无额外单位；第 2 关普通精英；第 3–5 关普通+环境精英；第 6 关再加环境 BOSS。
 setLevel(game, 2);
-assert.strictEqual(game.enemies.length, 5);
+assert.strictEqual(quotaEnemies(game).length, 5);
 assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 1);
 assert.strictEqual(game.enemies.find(function (enemy) { return enemy.isElite; }).eliteVariant, "normal");
 setLevel(game, 3);
-assert.strictEqual(game.enemies.length, 6);
+assert.strictEqual(quotaEnemies(game).length, 6);
 var normalElite = game.enemies.find(function (enemy) { return enemy.spawnRole === "normalElite"; });
 var environmentElite = game.enemies.find(function (enemy) { return enemy.spawnRole === "environmentElite"; });
 assert.ok(normalElite && environmentElite, "普通精英和环境精英同场");
@@ -188,7 +197,7 @@ assert.strictEqual(environmentElite.environmentId, game.activeEnvironmentId);
   assert.strictEqual(elite.eliteState, "idle");
 });
 setLevel(game, 6);
-assert.strictEqual(game.enemies.length, 7);
+assert.strictEqual(quotaEnemies(game).length, 7);
 assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.isElite; }).length, 2);
 var boss = game.findLevelBoss();
 assert.ok(boss instanceof TankGame.Entities.BossEnemy);
@@ -200,10 +209,12 @@ assert.strictEqual(boss.radius, 31.05);
 assert.strictEqual(boss.visualScale, 1.35);
 assert.strictEqual(boss.boss_skills.length, 3);
 assert.strictEqual(new Set(boss.boss_skills).size, 3);
-assert.ok(boss.boss_skills.every(function (skill) { return TankGame.ReworkConfig.bossTank.skillPool.indexOf(skill) !== -1; }));
+var bossVariant = TankGame.ReworkRules.getEnvironmentVariant(game.activeEnvironmentId, "boss");
+assert.strictEqual(boss.boss_skills[0], bossVariant.activeSkill.id, "环境 BOSS 专属技能占第一个轮转槽");
+assert.ok(boss.boss_skills.slice(1).every(function (skill) { return TankGame.ReworkConfig.bossTank.skillPool.indexOf(skill) !== -1; }), "其余两个来自通用技能池");
 assert.strictEqual(game.worldMap.isBossMap, true);
 setLevel(game, 36);
-assert.strictEqual(game.enemies.length, 12, "第 6 层第 6 关：9 普通 + 2 精英 + BOSS");
+assert.strictEqual(quotaEnemies(game).length, 12, "第 6 层第 6 关：9 普通 + 2 精英 + BOSS");
 var layerSixBoss = game.findLevelBoss();
 assert.strictEqual(layerSixBoss.health, 1400);
 assert.strictEqual(layerSixBoss.bulletDamage, 79);

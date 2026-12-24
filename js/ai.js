@@ -62,6 +62,8 @@
 
   function isWalkable(worldMap, column, row) {
     if (row < 0 || row >= TankGame.Map.rows || column < 0 || column >= TankGame.Map.columns) { return false; }
+    var gate = worldMap.escapeGate;
+    if (gate && !gate.open && column === gate.column && row === gate.row) { return false; }
     return ["#", "B", "I", "W"].indexOf(worldMap.cells[row][column]) === -1;
   }
 
@@ -196,6 +198,7 @@
     updateEnemy: function (game, enemy, deltaTime) {
       if (enemy.wreck) { return; }
       if (enemy.isDrone) { return; }
+      if (enemy.isSuicideCar || enemy.isEngineer) { return; }
       var player = game.player;
       var mode = enemy.mode;
       var dx = player.x - enemy.x;

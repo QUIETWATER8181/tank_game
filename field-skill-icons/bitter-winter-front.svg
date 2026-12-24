@@ -1,18 +1,98 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
+  <title>凛冽寒冬 · 前态（激活）</title>
+  <desc>冰封巨晶炸裂成八向冰棱，冰蓝冲击波与碎晶向四周飞散；中央冰核白光大盛，被冰封的坦克在裂纹后显现。</desc>
   <defs>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#c2e9f2"/><stop offset=".24" stop-color="#608c9d"/><stop offset="1" stop-color="#1a3545"/></linearGradient>
-    <filter id="shadow"><feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#071521" flood-opacity=".88"/></filter>
+    <radialGradient id="bg" cx="50%" cy="48%" r="78%"><stop stop-color="#e8fcff"/><stop offset=".24" stop-color="#85d6ee"/><stop offset=".5" stop-color="#2b709a"/><stop offset=".78" stop-color="#0c2c49"/><stop offset="1" stop-color="#04101f"/></radialGradient>
+    <radialGradient id="aura"><stop stop-color="#ffffff" stop-opacity=".86"/><stop offset=".5" stop-color="#9cecff" stop-opacity=".42"/><stop offset="1" stop-color="#57c8ee" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shardIce" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".3" stop-color="#cdf5ff"/><stop offset=".65" stop-color="#67c0e7"/><stop offset="1" stop-color="#1a5b8c"/></linearGradient>
+    <linearGradient id="shardLight" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".4" stop-color="#b4edff"/><stop offset="1" stop-color="#3992c4"/></linearGradient>
+    <linearGradient id="coreIce" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6feff"/><stop offset=".3" stop-color="#c1efff"/><stop offset=".65" stop-color="#58acd9"/><stop offset="1" stop-color="#194970"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6b97ae"/><stop offset=".45" stop-color="#315c77"/><stop offset="1" stop-color="#102b43"/></linearGradient>
+    <linearGradient id="snowPlume" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset=".5" stop-color="#b6ecfc"/><stop offset="1" stop-color="#4ba9d5"/></linearGradient>
+    <radialGradient id="groundGlow"><stop stop-color="#e7fcff" stop-opacity=".8"/><stop offset=".5" stop-color="#7ddcf6" stop-opacity=".35"/><stop offset="1" stop-color="#3da6d3" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-25%" y="-25%" width="150%" height="155%"><feDropShadow dx="0" dy="6" stdDeviation="3.5" flood-color="#031427" flood-opacity=".8"/></filter>
+    <path id="ray" d="M0 0-28-188H-6Z"/>
+    <path id="shard" d="M144 12 163 58 158 103 144 119 130 103 125 58Z"/>
+    <path id="facet" d="M144 12 125 58 130 103 144 119Z"/>
+    <path id="chunk" d="M0-16 12-4 8 14-5 17-13 4Z"/>
+    <g id="flake" fill="none" stroke="#edfcff" stroke-width="2.4" stroke-linecap="round"><path d="M0-10V10M-9-5 9 5M-9 5 9-5M0-10l-4-4m4 4 4-4M0 10l-4 4m4-4 4 4M-9-5l2 6m14-6-2 6M-9 5l2-6m14 6-2-6"/></g>
   </defs>
-  <!-- Frozen berm: its transparent upper opening lets the tank enter the artillery pit. -->
-  <g filter="url(#shadow)" stroke="#112332" stroke-width="8" stroke-linejoin="round">
-    <path d="M0 220h288v68H0Z" fill="url(#front)"/>
-    <path d="M0 220h288v18H0Z" fill="#e9fbff" opacity=".82"/>
-    <path d="M0 238h288v50H0Z" fill="#284d60"/>
-    <path d="M0 238h288" stroke="#d9f8ff" stroke-width="4" opacity=".7"/>
-    <path d="M16 248h62v24H16Zm194 0h62v24h-62Z" fill="#487487"/>
-    <path d="M91 244h106v44H91Z" fill="#1a3545"/>
-    <path d="M98 250h92" stroke="#bfeeff" stroke-width="5" stroke-dasharray="15 11"/>
-    <path d="m77 223 12-16 12 16-12 17Zm100 0 12-16 12 16-12 17Z" fill="#e9fbff"/>
+
+  <!-- 01 · 冰爆核心：炽白闪光、放射光束与冲击环 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <circle cx="144" cy="148" r="139" fill="url(#aura)"/>
+  <g fill="#ffffff" opacity=".19" transform="translate(144 148)"><use href="#ray"/><use href="#ray" transform="rotate(30)"/><use href="#ray" transform="rotate(60)"/><use href="#ray" transform="rotate(90)"/><use href="#ray" transform="rotate(120)"/><use href="#ray" transform="rotate(150)"/><use href="#ray" transform="rotate(180)"/><use href="#ray" transform="rotate(210)"/><use href="#ray" transform="rotate(240)"/><use href="#ray" transform="rotate(270)"/><use href="#ray" transform="rotate(300)"/><use href="#ray" transform="rotate(330)"/></g>
+  <g fill="none" stroke="#f0fdff" stroke-width="3" opacity=".55"><path d="M144 0v14m0 267v7M0 148h13m262 0h13M35 37l10 10m198 202 10 10M253 37l-10 10M45 249l-10 10"/></g>
+  <circle cx="144" cy="148" r="131" fill="none" stroke="#e7fcff" stroke-width="3" stroke-dasharray="66 12 20 10 44 12 18 9" transform="rotate(-14 144 148)" filter="url(#glow)" opacity=".86"/>
+  <circle cx="144" cy="148" r="113" fill="none" stroke="#f5feff" stroke-width="4" stroke-dasharray="2 12" opacity=".72"/>
+  <circle cx="144" cy="148" r="96" fill="none" stroke="#d6f7ff" stroke-width="3" opacity=".55"/>
+  <path d="M0 0h33l13 30-24 16L0 34Zm288 0h-33l-13 30 24 16 22-12Z" fill="#051426" opacity=".55"/>
+
+  <!-- 02 · 裂冰湖面与扩散震波 -->
+  <ellipse cx="144" cy="250" rx="133" ry="32" fill="url(#groundGlow)"/>
+  <path d="M0 215 61 196h166l61 19v77H0Z" fill="#123b5a"/>
+  <ellipse cx="144" cy="250" rx="122" ry="28" fill="#194b6e" stroke="#a9e4f8" stroke-width="2" opacity=".85"/>
+  <g fill="none" stroke="#d8f7ff" stroke-width="2.5" opacity=".7"><path d="M144 251 21 229m123 22L58 276m86-25 97-21m-97 21 69 23m-69-23-36 24m36-24 41 25M97 218l47 33 50-35"/></g>
+  <ellipse cx="144" cy="251" rx="118" ry="26" fill="none" stroke="#ecfcff" stroke-width="5" stroke-dasharray="80 11 28 10 58 11 34 10" transform="rotate(-8 144 251)" filter="url(#glow)"/>
+  <ellipse cx="144" cy="250" rx="77" ry="16" fill="none" stroke="#ffffff" stroke-width="3" opacity=".85"/>
+
+  <!-- 03 · 八向冰棱与崩裂碎块 -->
+  <g filter="url(#drop)" fill="url(#shardIce)" stroke="#04131f" stroke-width="6" stroke-linejoin="round">
+    <use href="#shard"/><use href="#shard" transform="rotate(45 144 148)"/><use href="#shard" transform="rotate(90 144 148)"/><use href="#shard" transform="rotate(135 144 148)"/>
+    <use href="#shard" transform="rotate(180 144 148)"/><use href="#shard" transform="rotate(225 144 148)"/><use href="#shard" transform="rotate(270 144 148)"/><use href="#shard" transform="rotate(315 144 148)"/>
   </g>
-  <path d="M0 276h288" stroke="#e9fbff" stroke-width="4" opacity=".52"/>
+  <g fill="#ffffff" opacity=".3" stroke="none">
+    <use href="#facet"/><use href="#facet" transform="rotate(45 144 148)"/><use href="#facet" transform="rotate(90 144 148)"/><use href="#facet" transform="rotate(135 144 148)"/>
+    <use href="#facet" transform="rotate(180 144 148)"/><use href="#facet" transform="rotate(225 144 148)"/><use href="#facet" transform="rotate(270 144 148)"/><use href="#facet" transform="rotate(315 144 148)"/>
+  </g>
+  <g fill="none" stroke="#1a5d89" stroke-width="2.5" opacity=".6"><path d="M148 34 146 55l6 17-5 18m51-43 3 21-7 17 3 14m68-47 3 21-8 16 3 16m-41 68 4 18-6 16m-52-6-4-17 6-18-5-17m-47 4-3-21 7-17-4-15m-30 48-4-19 8-16-4-15"/></g>
+  <g fill="url(#shardLight)" stroke="#04131f" stroke-width="4" stroke-linejoin="round">
+    <use href="#chunk" transform="translate(50 52) rotate(-24) scale(1.05)"/><use href="#chunk" transform="translate(239 53) rotate(22) scale(1.05)"/>
+    <use href="#chunk" transform="translate(25 158) rotate(-74) scale(.82)"/><use href="#chunk" transform="translate(263 158) rotate(74) scale(.82)"/>
+    <use href="#chunk" transform="translate(55 248) rotate(48) scale(.85)"/><use href="#chunk" transform="translate(236 247) rotate(-48) scale(.85)"/>
+    <use href="#chunk" transform="translate(99 26) rotate(14) scale(.62)"/><use href="#chunk" transform="translate(188 25) rotate(-14) scale(.62)"/>
+  </g>
+  <g fill="none" stroke="#effdff" stroke-width="3" stroke-linecap="round" opacity=".75"><path d="M75 35 86 45m137-12-10 11M43 147l-11 4m222-6 10 5M43 198l-10 8m214-4 9 7M76 262l9-10m132 10-9-10"/></g>
+
+  <!-- 04 · 中央冰核：裂纹中显露的冰封坦克 -->
+  <path d="M144 58 174 91 184 144 166 196 144 238 122 196 104 144 114 91Z" fill="#e6fbff" filter="url(#glow)" opacity=".6"/>
+  <g filter="url(#drop)" stroke="#04131f" stroke-width="6" stroke-linejoin="round">
+    <path d="M144 58 174 91 184 144 166 196 144 238 122 196 104 144 114 91Z" fill="url(#coreIce)"/>
+  </g>
+  <g stroke="none"><path d="M144 58 114 91 104 144 124 155 133 102Z" fill="#ffffff" opacity=".34"/><path d="M144 58 174 91 184 144 164 150 155 102Z" fill="#0c3f65" opacity=".25"/><path d="M104 144 124 155 138 203 122 196Z" fill="#d9f6ff" opacity=".26"/><path d="M184 144 164 150 152 200 166 196Z" fill="#0e4167" opacity=".25"/><path d="M124 155 164 150 152 200 144 238 138 203Z" fill="#ffffff" opacity=".16"/></g>
+  <g fill="none" stroke="#f4feff" stroke-width="2.5" opacity=".6"><path d="M144 58 133 102 124 155 138 203 144 238M144 58 155 102 164 150 152 200 144 238M104 144 124 155 164 150 184 144"/></g>
+
+  <g transform="translate(144 178) scale(.82) translate(-144 -178)" stroke="#04131f" stroke-width="4" stroke-linejoin="round">
+    <path d="M131 166 100 154l-3 10 32 15Z" fill="#2b526e"/>
+    <path d="M98 153 91 156l4 13 7 2Z" fill="#173850"/>
+    <path d="M123 188 130 164h33l16 24Z" fill="url(#steel)"/>
+    <path d="M137 165h15v8h-15Z" fill="#7ba4b8" stroke-width="3"/>
+    <path d="M156 164v-20" fill="none" stroke-width="3"/><circle cx="156" cy="143" r="3" fill="#d8f6ff" stroke="none"/>
+    <path d="M109 191 119 179h55l15 13-8 19h-63Z" fill="#39617c"/>
+    <path d="M115 184h61l7 7h-72Z" fill="#8ab3c7" opacity=".4" stroke="none"/>
+    <path d="M119 195h58" fill="none" stroke="#17354d" stroke-width="2.5"/>
+    <rect x="108" y="211" width="72" height="15" rx="5" fill="#112a40"/>
+    <g fill="#547f97" stroke-width="2"><circle cx="120" cy="218" r="4.5"/><circle cx="137" cy="218" r="4.5"/><circle cx="154" cy="218" r="4.5"/><circle cx="171" cy="218" r="4.5"/></g>
+    <circle cx="119" cy="184" r="2.5" fill="#ffc77b" stroke="none"/>
+  </g>
+  <ellipse cx="144" cy="172" rx="25" ry="44" fill="#eafcff" opacity=".22" filter="url(#glow)"/>
+  <g fill="#e8fbff" opacity=".22" stroke="none"><path d="M112 164 139 157 134 180 107 174Z"/><path d="M135 193 151 183 171 194 153 210 132 205Z"/></g>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"><path d="M144 68 150 103 141 132 153 160 144 190 149 218 144 232" stroke="#ffffff" stroke-width="5"/><path d="M144 108 130 120l5 17m13 16 17 9-4 15m-21-16-17 8-6 16m52-51 14 9-5 13" stroke="#e9fcff" stroke-width="3" opacity=".9"/></g>
+  <path d="M144 58 174 91 184 144 166 196 144 238 122 196 104 144 114 91Z" fill="none" stroke="#04131f" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M144 62 117 93 107 143M171 91l10 50-10 35M120 200l14 23" fill="none" stroke="#ffffff" stroke-width="2.5" opacity=".8"/>
+  <g fill="#dff9ff" stroke="#04131f" stroke-width="2"><path d="m115 104 8-5 3 13-6 5Zm42-4 8 2-4 12-6-2Zm-40 89 6 0-2 11-5-2Z"/></g>
+
+  <!-- 05 · 雪尘、冰屑与霜花 -->
+  <g fill="url(#snowPlume)" opacity=".62"><path d="M-8 250c17-23 44-26 64-9 10-22 38-27 56-8 10-13 26-14 36-3 8-12 23-14 33-5l5 59H-8Z"/><path d="M296 250c-17-23-44-26-64-9-10-22-38-27-56-8-10-13-26-14-36-3-8-12-23-14-33-5l-5 59h194Z"/></g>
+  <g fill="none" stroke="#f1fdff" stroke-width="4" stroke-linecap="round" opacity=".8"><path d="M6 252c17-20 42-20 60-5 10-18 32-22 49-8M282 252c-17-20-42-20-60-5-10-18-32-22-49-8M19 267c16-13 36-13 51-1 11-12 28-13 40-3M269 267c-16-13-36-13-51-1-11-12-28-13-40-3"/></g>
+  <g fill="#d7f6ff" opacity=".85"><path d="m40 225 7-10 5 12-9 6Zm201-8 8-10 5 12-10 7ZM63 91l6-8 4 10-8 5Zm164 7 6-8 4 10-8 5Z"/></g>
+  <use href="#flake" transform="translate(45 113) scale(.95)"/>
+  <use href="#flake" transform="translate(244 122) scale(1.1)"/>
+  <use href="#flake" transform="translate(242 212) scale(.7)"/>
+  <use href="#flake" transform="translate(79 224) scale(.65)"/>
+  <use href="#flake" transform="translate(190 34) scale(.7)"/>
+  <g fill="#ffffff"><circle cx="89" cy="73" r="2.5"/><circle cx="204" cy="79" r="2"/><circle cx="20" cy="185" r="2"/><circle cx="271" cy="189" r="2.5"/><circle cx="104" cy="277" r="2"/><circle cx="197" cy="280" r="2"/><circle cx="127" cy="20" r="2"/><circle cx="167" cy="21" r="2"/><rect x="57" y="68" width="3" height="3"/><rect x="231" y="96" width="3" height="3"/><rect x="29" y="219" width="3" height="3"/><rect x="255" y="231" width="3" height="3"/></g>
+  <g fill="none" stroke="#e8fcff" stroke-width="2.5" opacity=".8"><path d="m25 70 8 8m-8 0 8-8m220 14 7 7m-7 0 7-7M36 170l6 6m-6 0 6-6m214 37 7 7m-7 0 7-7M111 12l7 7m-7 0 7-7m62 8 7 7m-7 0 7-7"/></g>
+  <path d="M40 284h208" stroke="#a3dbef" stroke-width="2" opacity=".55"/>
 </svg>

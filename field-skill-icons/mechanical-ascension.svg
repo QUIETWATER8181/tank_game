@@ -1,34 +1,113 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
+  <title>机械飞升 · 普通态</title>
+  <desc>待机于锻造平台上的重型机械装甲，胸口青绿能量核心半亮，背后飞升环尚未闭合。</desc>
   <defs>
-    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#263a3c"/><stop offset="1" stop-color="#101a22"/></linearGradient>
-    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b9d2d0"/><stop offset=".45" stop-color="#607b7f"/><stop offset="1" stop-color="#26363d"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <filter id="drop" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="6" dy="9" stdDeviation="3" flood-color="#050b10" flood-opacity=".78"/></filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#17363b"/><stop offset=".48" stop-color="#0b1c23"/><stop offset="1" stop-color="#050c12"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d7ebe7"/><stop offset=".28" stop-color="#86a8a8"/><stop offset=".64" stop-color="#45666b"/><stop offset="1" stop-color="#20363e"/></linearGradient>
+    <linearGradient id="darkSteel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#65888a"/><stop offset=".45" stop-color="#35535a"/><stop offset="1" stop-color="#172b33"/></linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e9fff8"/><stop offset=".35" stop-color="#85ffe0"/><stop offset="1" stop-color="#19a68f"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c9fff0"/><stop offset=".5" stop-color="#53e7c2"/><stop offset="1" stop-color="#1d8e83"/></linearGradient>
+    <radialGradient id="floor" cx="50%" cy="40%" r="68%"><stop stop-color="#31565a"/><stop offset=".55" stop-color="#142b32"/><stop offset="1" stop-color="#071116"/></radialGradient>
+    <radialGradient id="coreGlow"><stop stop-color="#84ffe2" stop-opacity=".6"/><stop offset="1" stop-color="#53e7c2" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="3" flood-color="#02080c" flood-opacity=".82"/></filter>
   </defs>
-  <!-- Layer 1: cracked industrial floor -->
-  <rect width="288" height="288" fill="url(#ground)"/>
-  <path d="M0 198 62 176l63 16 64-25 99 33v88H0Z" fill="#31484a"/>
-  <path d="m17 55 54 14-16 31m205-48-68 30 25 27M100 288l17-50-34-28m120 78-19-55 39-39" fill="none" stroke="#75918b" stroke-width="7" opacity=".55"/>
-  <path d="M0 77h288M0 143h288M0 216h288" stroke="#17272d" stroke-width="5" opacity=".6"/>
-  <ellipse cx="145" cy="238" rx="104" ry="19" fill="#050b10" opacity=".52"/>
-  <!-- Layer 2: ascension forge and tank -->
-  <g stroke="#101820" stroke-width="7" stroke-linejoin="round" filter="url(#drop)">
-    <path d="M46 232h196l-18 25H64Z" fill="#18262c"/>
-    <rect x="65" y="194" width="158" height="39" rx="7" fill="url(#steel)"/>
-    <path d="m79 194 17-29h96l17 29Z" fill="#4f696d"/>
-    <rect x="113" y="132" width="62" height="64" rx="10" fill="#6f8989"/>
-    <path d="M113 153h62M125 137v55M163 137v55" stroke="#c1d9d3" stroke-width="4"/>
-    <rect x="138" y="103" width="12" height="31" fill="#d7e6df"/>
-    <path d="M89 205h42v16H89ZM157 205h42v16h-42Z" fill="#15262c"/>
-    <path d="M63 217h-24v-39h27l21 16M225 217h24v-39h-27l-21 16" fill="none"/>
-    <circle cx="144" cy="173" r="15" fill="#75f3c7" filter="url(#glow)"/>
-    <path d="m144 162 8 11-8 11-8-11Z" fill="#e4fff5"/>
+
+  <!-- 01 · 锻造机库：顶梁、立柱与透视地坪 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <path d="M0 0h288v112l-48 34H48L0 112Z" fill="#0b1a21"/>
+  <path d="M0 0h56l38 35v87l-38 12L0 117Zm288 0h-56l-38 35v87l38 12 56-17Z" fill="#071218"/>
+  <path d="M17 0h22v162l-22 12Zm232 0h22v174l-22-12Z" fill="#153038" stroke="#285059" stroke-width="2"/>
+  <path d="M27 24v112m234-112v116" stroke="#4d7e7d" stroke-width="3" stroke-dasharray="16 9" opacity=".45"/>
+  <path d="M72 0v113m144-113v113" stroke="#1b3d44" stroke-width="3"/>
+  <path d="M0 174 64 141h160l64 33v114H0Z" fill="url(#floor)"/>
+  <path d="M0 174h288M24 197h240M62 222h164M94 254h100M144 143v145M75 156l69 132M213 156l-69 132" fill="none" stroke="#568586" stroke-width="2" opacity=".38"/>
+  <path d="M44 183 19 168m225 15 25-15M44 243l-25 17m225-17 25 17" stroke="#09151b" stroke-width="5" opacity=".65"/>
+  <path d="M20 132h16l5 7H15Zm232 0h16l5 7h-26Z" fill="#b98745" opacity=".8"/>
+  <path d="M78 40h15m102 0h15M78 52h8m116 0h8" stroke="#34616a" stroke-width="3" opacity=".7"/>
+
+  <!-- 02 · 未闭合的飞升环 -->
+  <circle cx="144" cy="146" r="115" fill="none" stroke="#38686a" stroke-width="3" stroke-dasharray="2 12" opacity=".62"/>
+  <circle cx="144" cy="146" r="108" fill="none" stroke="#16363d" stroke-width="11"/>
+  <circle cx="144" cy="146" r="108" fill="none" stroke="url(#ring)" stroke-width="7" stroke-dasharray="82 34 50 26 62 34 40 28" transform="rotate(-28 144 146)" filter="url(#glow)" opacity=".94"/>
+  <g fill="none" stroke="#9fffe4" stroke-width="3" opacity=".8">
+    <path d="M41 105 55 96m-8 21 15-5M247 105l-14-9m8 21-15-5M49 208l11-10m-3 19 8-13"/>
   </g>
-  <path d="M67 195h154l-17 7H84Z" fill="#e1f2e9" opacity=".28"/>
-  <path d="M65 233h158l-10 13H75Z" fill="#071016" opacity=".72"/>
-  <!-- Layer 3: mechanical halo -->
-  <g fill="none" stroke="#8cf6c3" stroke-width="6" opacity=".85" filter="url(#glow)">
-    <circle cx="144" cy="144" r="101" stroke-dasharray="10 13"/>
-    <path d="m144 22 12 18-12 18-12-18Z M245 144l-18 12-18-12 18-12Z M144 266l-12-18 12-18 12 18Z M43 144l18-12 18 12-18 12Z"/>
+  <path d="m144 31 9 8-9 8-9-8Zm-108 113 9 8-9 8-9-8Z" fill="#9ef8df" stroke="#0a252a" stroke-width="3"/>
+  <path d="m242 150 10 6-8 9-11-7Z" fill="#65b5a9" opacity=".65"/>
+
+  <!-- 03 · 落地阴影、电缆与升降台 -->
+  <ellipse cx="144" cy="245" rx="118" ry="25" fill="#02070b" opacity=".82"/>
+  <path d="M100 117C87 92 77 76 62 66m126 51c13-25 23-41 38-51" fill="none" stroke="#051016" stroke-width="11" stroke-linecap="round"/>
+  <path d="M100 117C87 92 77 76 62 66m126 51c13-25 23-41 38-51" fill="none" stroke="#47696d" stroke-width="5" stroke-linecap="round"/>
+  <path d="M62 66 48 54l9-10 14 14Z" fill="#1a333b" stroke="#061015" stroke-width="5"/>
+  <path d="M226 66 240 54l-9-10-14 14Z" fill="#1a333b" stroke="#061015" stroke-width="5"/>
+  <path d="M30 222 68 201h152l38 21-34 24H64Z" fill="#29464c" stroke="#061015" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M64 246h160l-11 18H77Z" fill="#10252c" stroke="#061015" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M37 222 70 203h148l34 19" fill="none" stroke="#8aafac" stroke-width="3" opacity=".55"/>
+  <path d="M61 222 81 211h126l20 11-18 13H79Z" fill="none" stroke="#537d7e" stroke-width="2" opacity=".7"/>
+  <path d="M49 228h12l6 5H48Zm178 0h12l6 5h-19ZM121 254h46l-4 5h-38Z" fill="#7cffe1" opacity=".8" filter="url(#glow)"/>
+  <path d="M80 251h19m90 0h19" stroke="#426a6c" stroke-width="3" opacity=".8"/>
+
+  <!-- 04 · 机械装甲：垂臂待机的重型机体 -->
+  <g filter="url(#drop)" stroke="#061015" stroke-width="6" stroke-linejoin="round">
+    <path d="M91 125 79 103l12-8 16 25Zm106 0 12-22-12-8-16 25Z" fill="#3c5b61"/>
+    <path d="M77 95h15v10H77Zm119 0h15v10h-15Z" fill="#1c343c" stroke-width="4"/>
+
+    <path d="M65 184 59 209l8 20 23 3 13-21-9-27Z" fill="url(#steel)"/>
+    <path d="M64 203 82 197l17 14-7 14-22-1Z" fill="#41656c" stroke="#07151b" stroke-width="3"/>
+    <path d="M69 227h22l-1 13H72Z" fill="#213b42" stroke-width="4"/>
+    <path d="M223 184 229 209l-8 20-23 3-13-21 9-27Z" fill="url(#steel)"/>
+    <path d="M224 203 206 197l-17 14 7 14 22-1Z" fill="#41656c" stroke="#07151b" stroke-width="3"/>
+    <path d="M219 227h-22l1 13h18Z" fill="#213b42" stroke-width="4"/>
+
+    <path d="M109 217h70l9 26h-88Z" fill="#29454c"/>
+    <path d="M120 225h48v7h-48Z" fill="#0d2128" stroke="#07151b" stroke-width="3"/>
+    <path d="M141 238h6v5h-6Z" fill="#d6aa60" stroke="none"/>
+
+    <path d="M108 122 144 112l36 10 16 41-16 56h-72l-16-56Z" fill="url(#darkSteel)"/>
+    <path d="M112 129 144 120l32 9 13 34-13 46h-64l-13-46Z" fill="url(#steel)" stroke="#071116" stroke-width="3"/>
+    <path d="M112 129 144 120l32 9 13 34-45 11-45-11Z" fill="#d5ede8" opacity=".28" stroke="none"/>
+    <path d="M111 204h66l-7 17h-52Z" fill="#122930" stroke="#071116" stroke-width="3"/>
+    <path d="M108 153h16m-14 9h13m-13 9h15m88-18h-16m14 9h-13m13 9h-15" stroke="#081a20" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="144" cy="166" r="26" fill="#081b20" stroke="#6df1cd" stroke-width="4"/>
+    <circle cx="144" cy="166" r="17" fill="url(#mint)" filter="url(#glow)" stroke="none"/>
+    <path d="m144 156 8 10-8 10-8-10Z" fill="#f0fff9" stroke="none"/>
+    <path d="M135 157 143 153l7 5-9 5Z" fill="#ffffff" opacity=".8" stroke="none"/>
+
+    <path d="M103 121 73 122 49 144 51 176 74 193 102 183 114 151Z" fill="url(#steel)"/>
+    <path d="M100 127 74 129 57 146 67 152 88 143 102 141Z" fill="#e0f3ee" opacity=".33" stroke="none"/>
+    <path d="M55 169 74 180 95 173 90 188 72 191 57 179Z" fill="#142c34" opacity=".76" stroke="none"/>
+    <path d="M58 158 82 150 86 162 61 171Z" fill="#3a5d64" stroke="#081820" stroke-width="3"/>
+    <path d="m55 150 5-4 6 7-5 4Zm-4 12 5-4 6 7-5 4Z" fill="#d8a85a" stroke="none"/>
+    <circle cx="77" cy="140" r="2.3" fill="#d4e9e4" stroke="none"/><circle cx="92" cy="134" r="1.8" fill="#89a8a8" stroke="none"/>
+    <path d="M185 121 215 122 239 144 237 176 214 193 186 183 174 151Z" fill="url(#steel)"/>
+    <path d="M188 127 214 129 231 146 221 152 200 143 186 141Z" fill="#e0f3ee" opacity=".3" stroke="none"/>
+    <path d="M233 169 214 180 193 173 198 188 216 191 231 179Z" fill="#142c34" opacity=".76" stroke="none"/>
+    <path d="M230 158 206 150 202 162 227 171Z" fill="#3a5d64" stroke="#081820" stroke-width="3"/>
+    <path d="M206 143l13 4m-16 5 13 4m-17 5 13 4" stroke="#10252c" stroke-width="3" fill="none"/>
+    <path d="m224 154 5 8-5 4-6-8Z" fill="#d8a85a" stroke="none"/>
+    <circle cx="210" cy="138" r="2.3" fill="#d4e9e4" stroke="none"/><circle cx="195" cy="134" r="1.8" fill="#89a8a8" stroke="none"/>
+
+    <path d="M120 102 144 113 168 102 181 119 144 137 107 119Z" fill="url(#steel)"/>
+    <path d="M121 106 144 116 167 106l7 8-30 15-30-15Z" fill="#d7ede9" opacity=".32" stroke="none"/>
+    <path d="M131 94h26l7 11h-40Z" fill="#203b42"/>
+
+    <path d="M121 91V65l13-20 20 0 13 20v26l-10 13h-26Z" fill="url(#steel)"/>
+    <path d="M129 88V67l8-12h14l8 12v21l-6 8h-18Z" fill="#10262d" stroke="#061015" stroke-width="3"/>
+    <path d="M132 76h24v6h-8v13h-8V82h-8Z" fill="#a2ffe4" filter="url(#glow)" stroke="none"/>
+    <path d="M117 68h9v23h-9Zm45 0h9v23h-9Z" fill="#29474e" stroke-width="4"/>
+    <path d="m156 46 17-19 5 5-15 21Z" fill="#648a8c" stroke-width="4"/>
+    <path d="M170 31l5-5 5 6-5 4Z" fill="#a2ffe4" stroke="none"/>
+    <path d="M136 45 140 34h8l4 11Z" fill="#a3c0bd" stroke-width="4"/>
   </g>
+  <ellipse cx="144" cy="166" rx="68" ry="49" fill="url(#coreGlow)" opacity=".7" pointer-events="none"/>
+
+  <!-- 05 · 冷光溢出、蒸汽与像素火星 -->
+  <path d="M84 93c-9-8 6-12 1-21m-8 8c-5-5 4-8 1-12m136 28c9-8-6-12-1-21m8 8c5-5-4-8-1-12" fill="none" stroke="#91bbb8" stroke-width="3" stroke-linecap="round" opacity=".42"/>
+  <g fill="#8dffe2">
+    <rect x="38" y="74" width="4" height="4"/><rect x="244" y="88" width="3" height="3"/><rect x="30" y="198" width="4" height="4"/><rect x="252" y="206" width="3" height="3"/>
+    <rect x="107" y="42" width="3" height="3" opacity=".7"/><rect x="179" y="49" width="2" height="2" opacity=".7"/><rect x="83" y="218" width="3" height="3"/><rect x="199" y="217" width="3" height="3"/>
+  </g>
+  <path d="M70 270h148" stroke="#1d3e45" stroke-width="2" opacity=".8"/>
 </svg>

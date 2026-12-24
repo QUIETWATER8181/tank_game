@@ -1,15 +1,120 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
+  <title>不死图腾 · 前态（激活）</title>
+  <desc>图腾柱崩解复生，巨型幽蓝灵面从裂口升起，展开灵翼、光轮与重生光柱，碎石悬浮在爆发气浪中。</desc>
   <defs>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8faeb5"/><stop offset=".25" stop-color="#4a6875"/><stop offset="1" stop-color="#142532"/></linearGradient>
-    <filter id="shadow"><feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#030b12" flood-opacity=".85"/></filter>
+    <radialGradient id="bg" cx="50%" cy="36%" r="78%"><stop stop-color="#1d5b80"/><stop offset=".45" stop-color="#0a2239"/><stop offset="1" stop-color="#020811"/></radialGradient>
+    <radialGradient id="aura"><stop stop-color="#b8f3ff" stop-opacity=".6"/><stop offset=".5" stop-color="#45b4e5" stop-opacity=".24"/><stop offset="1" stop-color="#2784ba" stop-opacity="0"/></radialGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e4f7fb"/><stop offset=".28" stop-color="#96c4d1"/><stop offset=".65" stop-color="#48768c"/><stop offset="1" stop-color="#1c3c55"/></linearGradient>
+    <linearGradient id="stone2" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b9dfe8"/><stop offset=".45" stop-color="#6296aa"/><stop offset="1" stop-color="#234862"/></linearGradient>
+    <linearGradient id="ghost" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".32" stop-color="#c4f6ff"/><stop offset=".66" stop-color="#62d1f6"/><stop offset="1" stop-color="#2388c4"/></linearGradient>
+    <linearGradient id="ghostDark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b3edfb"/><stop offset=".5" stop-color="#64c7ed"/><stop offset="1" stop-color="#287fb4"/></linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f4ffff"/><stop offset=".4" stop-color="#9ceaff"/><stop offset="1" stop-color="#2b97d1"/></linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f3ffff" stop-opacity=".86"/><stop offset=".55" stop-color="#78dbff" stop-opacity=".42"/><stop offset="1" stop-color="#3ab0e4" stop-opacity="0"/></linearGradient>
+    <radialGradient id="groundGlow"><stop stop-color="#a7efff" stop-opacity=".62"/><stop offset=".52" stop-color="#45b7e8" stop-opacity=".25"/><stop offset="1" stop-color="#2c94c5" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-25%" y="-20%" width="150%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#020912" flood-opacity=".84"/></filter>
   </defs>
-  <!-- Broken shrine arch leaves a clear opening for the tank body. -->
-  <g fill="none" stroke="#101a26" stroke-width="11" stroke-linejoin="round" filter="url(#shadow)">
-    <path d="M24 288V225c0-43 31-70 62-70h116c31 0 62 27 62 70v63" fill="#2b4653"/>
-    <path d="M24 225h42v63H24m198-63h42v63h-42" fill="url(#front)"/>
-    <path d="M67 218c4-31 25-48 47-48h60c22 0 43 17 47 48" stroke="#77959f" stroke-width="15"/>
-    <path d="M67 218c4-31 25-48 47-48h60c22 0 43 17 47 48" stroke="#d6f4fa" stroke-width="4" opacity=".55"/>
+
+  <!-- 01 · 复生仪式场：放射灵光与贯通天地的光柱 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <circle cx="144" cy="103" r="134" fill="url(#aura)"/>
+  <g fill="none" stroke="#8ee6ff" stroke-width="2" opacity=".2"><path d="M144 104 7 24m137 80 137-80M144 104 0 196m144-92 144 92M144 104V0m0 104v84"/></g>
+  <path d="M0 0h45l27 48v109L0 136Zm288 0h-45l-27 48v109l72-21Z" fill="#061726" opacity=".78"/>
+  <path d="M20 0v137l18 12V0m232 0v149l-18 12V0" fill="#102f48" stroke="#2b6386" stroke-width="2"/>
+  <path d="M117 0h54l-10 89h-34Z" fill="url(#beam)" filter="url(#glow)" opacity=".9"/>
+  <path d="M139 0h10l-2 79h-6Z" fill="#f2ffff" opacity=".75"/>
+  <path d="M119 139h50l-4 90h-42Z" fill="url(#beam)" opacity=".6" filter="url(#glow)"/>
+
+  <!-- 02 · 复生光轮 -->
+  <circle cx="144" cy="97" r="116" fill="none" stroke="#a7efff" stroke-width="3" stroke-dasharray="2 10" opacity=".62"/>
+  <circle cx="144" cy="97" r="103" fill="none" stroke="#2b7fa9" stroke-width="8"/>
+  <circle cx="144" cy="97" r="103" fill="none" stroke="#9eeeff" stroke-width="5" stroke-dasharray="72 13 28 10 49 12 35 11" transform="rotate(-18 144 97)" filter="url(#glow)"/>
+  <circle cx="144" cy="97" r="84" fill="none" stroke="#d5faff" stroke-width="2.5" stroke-dasharray="15 8" opacity=".6"/>
+  <g fill="#baf4ff" stroke="#082338" stroke-width="3"><path d="m144 10 8 10-8 10-8-10Zm-103 87 10-8 10 8-10 8Zm206 0 10-8 10 8-10 8Z"/></g>
+  <g fill="none" stroke="#cdf8ff" stroke-width="3" opacity=".8"><path d="m68 41 8 9m152-9-8 9M27 126l12-4m234 4-12-4M75 164l8-9m130 9-8-9"/></g>
+
+  <!-- 03 · 灵翼 -->
+  <g filter="url(#glow)" stroke="#0a3852" stroke-width="3" stroke-linejoin="round">
+    <g fill="url(#wing)" opacity=".82">
+      <path d="M116 112C87 106 52 88 22 55c33 10 63 14 93 16-22-12-44-34-58-56 34 16 64 40 82 73Z"/>
+      <path d="M108 126C74 128 42 121 14 105c30 3 60 1 89-6Z"/>
+      <path d="M104 139C78 151 50 157 26 152c23-8 48-18 75-27Z"/>
+      <path d="M172 112c29-6 64-24 94-57-33 10-63 14-93 16 22-12 44-34 58-56-34 16-64 40-82 73Z"/>
+      <path d="M180 126c34 2 66-5 94-21-30 3-60 1-89-6Z"/>
+      <path d="M184 139c26 12 54 18 78 13-23-8-48-18-75-27Z"/>
+    </g>
+    <path d="M105 111C81 103 57 90 36 72m60 45c-25 0-47-5-66-16m67 29c-20 5-38 8-55 8M183 111c24-8 48-21 69-39m-60 45c25 0 47-5 66-16m-67 29c20 5 38 8 55 8" fill="none" stroke="#f4ffff" stroke-width="2" opacity=".7"/>
   </g>
-  <path d="M0 254h73v34H0Zm215 0h73v34h-73Z" fill="#162a36" stroke="#0b151e" stroke-width="7"/>
-  <path d="M8 259h57m168 0h48" stroke="#72cfff" stroke-width="4" opacity=".7"/>
+
+  <!-- 04 · 裂地祭台与腾空碎石 -->
+  <ellipse cx="144" cy="247" rx="128" ry="29" fill="url(#groundGlow)"/>
+  <ellipse cx="144" cy="247" rx="101" ry="22" fill="none" stroke="#8ee9ff" stroke-width="5" stroke-dasharray="82 12 30 10 62 12 36 10" transform="rotate(-9 144 247)" filter="url(#glow)"/>
+  <ellipse cx="144" cy="247" rx="63" ry="13" fill="none" stroke="#e1fbff" stroke-width="2.5" opacity=".72"/>
+  <path d="M37 240 74 220h140l37 20-35 22H72Z" fill="#31566d" stroke="#04111e" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M72 262h144l-13 15H85Z" fill="#142c40" stroke="#04111e" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M45 240 76 223h136l32 17" fill="none" stroke="#b6e6f0" stroke-width="3" opacity=".5"/>
+  <path d="M48 247l18-10 8 5-17 11Zm164-5 19 9 5 7-17-6ZM116 270h54l-5 5h-44Z" fill="#8ce8ff" filter="url(#glow)" opacity=".85"/>
+  <g fill="none" stroke="#8fe7ff" stroke-width="3" opacity=".7"><path d="m32 248 23-6 19 7m151-1-20-6-17 6M76 273l19-9m117 7-16-9M92 268l-6-16m109 13 7-15"/></g>
+  <g fill="#2e536c" stroke="#04111e" stroke-width="4" stroke-linejoin="round">
+    <path d="m66 143 16-13 19 6 2 20-18 12-17-8Z"/><path d="m204 137 14-11 17 7 0 17-15 10-15-7Z"/>
+    <path d="m45 193 11-10 13 4 1 12-12 9-12-5Z"/><path d="m222 185 12-9 14 5-1 13-12 8-12-6Z"/>
+    <path d="m73 219 9-8 11 5 1 11-9 6-11-5Z"/><path d="m198 216 9-7 11 5 0 10-8 7-11-5Z"/>
+  </g>
+  <g fill="none" stroke="#c7f7ff" stroke-width="2.5" opacity=".85"><path d="m69 145 12 8 9-3m115-1 10 6 9-5M48 195l9 5 7-2m159-4 10 5 6-3"/></g>
+  <g fill="none" stroke="#9cecff" stroke-width="3" stroke-linecap="round" opacity=".55"><path d="m80 121 8-11m130 6-8-10M54 179l7-9m175 4-8-8M75 198l4-9m136 4-4-8"/></g>
+
+  <!-- 05 · 断裂的图腾柱与喷涌的魂火 -->
+  <g filter="url(#drop)" stroke="#05131f" stroke-width="6" stroke-linejoin="round">
+    <path d="M102 242 108 188 117 176 111 161 125 167 136 155 146 166 156 154 166 167 176 160 170 177 181 189l3 53Z" fill="url(#stone2)"/>
+    <path d="M160 188h17l5 52-14 2Z" fill="#071a2c" opacity=".35" stroke="none"/>
+    <path d="M110 190 117 179l5 8-5 39h-7Z" fill="#e2f8fc" opacity=".26" stroke="none"/>
+    <path d="M144 165 154 187 147 211 152 232 144 245 136 232 141 211 134 187Z" fill="#b3f1ff" filter="url(#glow)" stroke="#0a304b" stroke-width="3"/>
+    <path d="m144 172 4 14-4 13-4-13Z" fill="#ffffff" stroke="none"/>
+    <circle cx="144" cy="214" r="19" fill="#0b2c45" stroke="#a7efff" stroke-width="4"/>
+    <circle cx="144" cy="214" r="11" fill="#154e70" stroke="#5cc7ec" stroke-width="2"/>
+    <path d="m144 204 8 10-8 10-8-10Z" fill="#d5faff" filter="url(#glow)" stroke="#123e5c" stroke-width="2"/>
+    <path d="M120 203l7 7-7 8m6 7-6 6m47-28-7 7 7 8m-6 7 6 6" fill="none" stroke="#0b2c45" stroke-width="3"/>
+    <path d="M119 231h50" stroke="#09253c" stroke-width="4"/>
+    <path d="M132 158l4 8-2 8m28 32 5 7-3 8m-30 13 5 7-3 6" fill="none" stroke="#0a2b45" stroke-width="2.5"/>
+    <path d="M103 241c8-6 16-6 24-2l-4 8h-18Zm54-28 11-4 4 7-12 4Z" fill="#3a7c84" opacity=".65" stroke="none"/>
+    <path d="M98 244c-14-2-24 7-37 12m129-12c14-2 24 7 37 12" fill="none" stroke="#06131f" stroke-width="8" stroke-linecap="round"/>
+    <path d="M98 244c-14-2-24 7-37 12m129-12c14-2 24 7 37 12" fill="none" stroke="#347b91" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 06 · 从裂口升起的巨型复生灵面 -->
+  <g filter="url(#glow)" opacity=".7"><path d="M144 29 168 37 188 60 191 89 177 113 160 131 144 145 128 131 111 113 97 89 100 60 120 37Z" fill="#6dd9fb"/></g>
+  <g stroke="#061a2c" stroke-width="6" stroke-linejoin="round">
+    <path d="M122 59C108 35 84 23 55 21c25 15 36 31 45 51Z" fill="url(#ghost)"/>
+    <path d="M166 59C180 35 204 23 233 21c-25 15-36 31-45 51Z" fill="url(#ghost)"/>
+    <path d="M108 44C96 31 81 25 66 24m114 20c12-13 27-19 42-20" fill="none" stroke="#efffff" stroke-width="3" opacity=".65"/>
+    <path d="M144 25 153 39 144 50 135 39Z" fill="#f1ffff"/>
+    <path d="M144 29 168 37 188 60 191 89 177 113 160 131 144 145 128 131 111 113 97 89 100 60 120 37Z" fill="url(#ghost)"/>
+    <path d="M144 49 164 56 177 73 181 91 168 108 154 123 144 132 134 123 120 108 107 91 111 73 124 56Z" fill="url(#ghostDark)" stroke="#0c314b" stroke-width="3"/>
+    <path d="M113 76 136 70 141 93 122 101Z" fill="#031a2d" stroke="#061c2f" stroke-width="3"/>
+    <path d="M175 76 152 70 147 93 166 101Z" fill="#031a2d" stroke="#061c2f" stroke-width="3"/>
+    <path d="M119 80 133 76l3 11-12 4Z" fill="#f2ffff" filter="url(#glow)" stroke="none"/>
+    <path d="M169 80 155 76l-3 11 12 4Z" fill="#f2ffff" filter="url(#glow)" stroke="none"/>
+    <path d="M144 86 151 102 144 110 137 102Z" fill="#08243b" stroke="#061c2f" stroke-width="3"/>
+    <path d="M139 103h3m4 0h3" stroke="#061c2f" stroke-width="2"/>
+    <path d="M124 110 144 118 164 110 158 131 144 140 130 131Z" fill="#031626" stroke="#061c2f" stroke-width="3"/>
+    <path d="M132 115l5 9 5-10 4 10 5-10 5 10 5-10 5 9-7 3-5 6-5-6-7-1Z" fill="#ecffff" stroke="none"/>
+    <path d="M134 132l6-4 3 8 4-7 4 7 3-8 6 4-5 6-8-2-8 2Z" fill="#c4f5ff" stroke="none"/>
+    <path d="M144 51 151 62 144 72 137 62Z" fill="#f6ffff" filter="url(#glow)" stroke="#17618b" stroke-width="3"/>
+    <path d="m144 55 3 7-3 6-3-6Z" fill="#46b6e7" stroke="none"/>
+    <path d="M115 105l8 6-3 6m49-12-8 6 3 6" fill="none" stroke="#0e3b58" stroke-width="3"/>
+    <path d="M164 57l-5 9m-37 38 6 6-2 7m25-20 6 7-4 7" fill="none" stroke="#17618b" stroke-width="2.5"/>
+    <path d="M144 30 150 38 144 46 138 38Z" fill="#f5ffff" stroke="#145578" stroke-width="3"/>
+  </g>
+
+  <!-- 07 · 悬浮符文、灵屑与回旋气浪 -->
+  <g fill="none" stroke="#b6f2ff" stroke-width="2.5" filter="url(#glow)">
+    <circle cx="44" cy="98" r="12"/><path d="m44 90 6 8-6 8-6-8Zm189 4 6 8-6 8-6-8Z"/>
+    <circle cx="249" cy="111" r="9"/><path d="m249 105 5 6-5 6-5-6Zm-218 74 6 6-6 6-6-6Z"/>
+  </g>
+  <g fill="none" stroke="#b7f2ff" stroke-width="3" opacity=".65"><path d="M92 259c-22-12-17-31 2-38m102 38c22-12 17-31-2-38M57 222c7-17 19-22 31-19m143 19c-7-17-19-22-31-19"/></g>
+  <g fill="#c7f7ff"><rect x="207" y="52" width="3" height="3"/><rect x="261" y="158" width="3" height="3"/><rect x="60" y="198" width="3" height="3"/><rect x="228" y="200" width="3" height="3"/><rect x="100" y="144" width="2" height="2"/><rect x="184" y="139" width="2" height="2"/><rect x="111" y="24" width="3" height="3"/><rect x="177" y="22" width="3" height="3"/></g>
+  <g fill="none" stroke="#f0ffff" stroke-width="2" opacity=".8"><path d="m29 78 7 7m-7 0 7-7m226 49 6 6m-6 0 6-6m-204 77 6 6m-6 0 6-6m141-11 6 6m-6 0 6-6M136 12l8 8m-8 0 8-8"/></g>
+  <g fill="#d5faff" filter="url(#glow)"><circle cx="83" cy="177" r="3"/><circle cx="207" cy="178" r="3"/><circle cx="68" cy="69" r="2.5"/><circle cx="220" cy="72" r="2.5"/></g>
+  <path d="M51 274c23-9 37 5 59-1m70 1c23 5 38-9 59-2" fill="none" stroke="#88def8" stroke-width="3" stroke-linecap="round" opacity=".35" filter="url(#glow)"/>
+  <path d="M72 281h144" stroke="#24516e" stroke-width="2" opacity=".8"/>
 </svg>

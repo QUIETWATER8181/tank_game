@@ -1,14 +1,102 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 288">
-  <defs><linearGradient id="ice" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#29465a"/><stop offset=".5" stop-color="#183242"/><stop offset="1" stop-color="#0e1d2c"/></linearGradient><filter id="frost"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="drop" x="-25%" y="-25%" width="150%" height="170%"><feDropShadow dx="6" dy="9" stdDeviation="3" flood-color="#071521" flood-opacity=".84"/></filter></defs>
-  <!-- Layer 1: frozen yard -->
-  <rect width="288" height="288" fill="url(#ice)"/><path d="M0 206 49 171l51 21 48-30 63 29 77-42v139H0Z" fill="#31576a"/><path d="M0 65h288M0 133h288M0 229h288M48 0l34 288M231 0l-31 288" stroke="#72a9ba" stroke-width="7" opacity=".46"/><g fill="#bfeeff" opacity=".75"><path d="m35 192 14-24 14 24-14 25Z"/><path d="m227 167 18-31 18 31-18 30Z"/></g>
-  <ellipse cx="145" cy="238" rx="94" ry="18" fill="#071521" opacity=".62"/>
-  <!-- Layer 2: frozen artillery and immobilized enemy -->
-  <g stroke="#112332" stroke-width="8" stroke-linejoin="round" filter="url(#drop)">
-    <path d="M42 235h204l-16 26H58Z" fill="#172938"/><rect x="71" y="191" width="151" height="42" fill="#708d99"/><path d="M85 191v-45h104l27 45" fill="#4a6878"/><path d="M110 146 130 116h39l18 30" fill="#84a6ae"/><path d="M144 116V91"/><path d="M136 91h16V73h-16Z" fill="#caeff8"/><circle cx="144" cy="173" r="22" fill="#9edcff" filter="url(#frost)"/><path d="M144 154v38M125 173h38M131 160l26 26M157 160l-26 26" stroke="#ecfbff" stroke-width="5"/><path d="M101 211h33m20 0h34" stroke="#d2f5ff" stroke-width="5"/>
+  <title>凛冽寒冬 · 普通态</title>
+  <desc>极夜冰原上，一辆重装坦克被完整封冻在巨大的多面冰晶里；霜晶簇、裂纹冰湖和细雪环绕，寒气沉静凝聚。</desc>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="80%"><stop stop-color="#194661"/><stop offset=".48" stop-color="#0c233c"/><stop offset="1" stop-color="#040b18"/></radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#285574"/><stop offset="1" stop-color="#0b2038"/></linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5feff"/><stop offset=".26" stop-color="#b7e9fb"/><stop offset=".58" stop-color="#62acd8"/><stop offset=".82" stop-color="#2c6698"/><stop offset="1" stop-color="#133653"/></linearGradient>
+    <linearGradient id="iceLight" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6feff"/><stop offset=".4" stop-color="#a9e2f8"/><stop offset="1" stop-color="#367fb6"/></linearGradient>
+    <linearGradient id="iceDark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#79b7db"/><stop offset=".5" stop-color="#316a99"/><stop offset="1" stop-color="#153551"/></linearGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e8f8ff"/><stop offset=".45" stop-color="#88b4cf"/><stop offset="1" stop-color="#294b68"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6e98af"/><stop offset=".45" stop-color="#365f7b"/><stop offset="1" stop-color="#142d45"/></linearGradient>
+    <radialGradient id="moon"><stop stop-color="#c8f0ff" stop-opacity=".55"/><stop offset="1" stop-color="#73bfe4" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="drop" x="-25%" y="-20%" width="150%" height="155%"><feDropShadow dx="0" dy="7" stdDeviation="4" flood-color="#020917" flood-opacity=".86"/></filter>
+    <g id="flake" fill="none" stroke="#dcf7ff" stroke-width="2" stroke-linecap="round"><path d="M0-9V9M-8-4 8 4M-8 4 8-4M0-9-4-6m4 6 4-3M0 9l-4-3m4 3 4-3M-8-4l1 5m15-5-1 5M-8 4l1-5m15 5-1-5"/></g>
+  </defs>
+
+  <!-- 01 · 极夜冰原：月晕、极光与远山 -->
+  <rect width="288" height="288" fill="url(#bg)"/>
+  <circle cx="61" cy="65" r="55" fill="url(#moon)"/>
+  <circle cx="61" cy="65" r="24" fill="#d9f6ff" opacity=".32" filter="url(#glow)"/>
+  <path d="M-12 52C38 29 72 65 119 41c29-15 55 0 77-10s55-15 102 4M-8 83c45-16 82 12 130-6 31-11 56 4 79-3s56-8 94 5" fill="none" stroke="#4dd4de" stroke-width="13" opacity=".15" filter="url(#glow)"/>
+  <g fill="#e5f8ff" opacity=".72"><circle cx="24" cy="29" r="1.5"/><circle cx="97" cy="24" r="1"/><circle cx="143" cy="46" r="1.5"/><circle cx="191" cy="22" r="1"/><circle cx="224" cy="53" r="1.5"/><circle cx="266" cy="33" r="1"/><circle cx="41" cy="108" r="1"/><circle cx="255" cy="103" r="1"/></g>
+  <path d="M0 189 40 148l29 25 38-42 36 35 31-31 37 36 39-27 38 38v42H0Z" fill="#102b45" stroke="#071424" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m40 148 12 15 13-8 12 14 6-19 10-11-18 9Zm77 13 13-16 14 14-10-3-7 8-6-2Zm68 1 17-14 17 16-11-5-8 7Z" fill="#78b3d1" opacity=".5"/>
+  <path d="M0 197 62 180h164l62 17v91H0Z" fill="url(#ground)"/>
+  <ellipse cx="144" cy="248" rx="123" ry="29" fill="#1a4565" stroke="#7ab9d9" stroke-width="2" opacity=".72"/>
+  <g fill="none" stroke="#a4dbef" stroke-width="2" opacity=".55"><path d="M144 248 35 232m109 16L64 266m80-18 92-17m-92 17 68 23m-68-23-32 24m32-24 36 25M102 213l42 35 50-36"/></g>
+  <g fill="none" stroke="#8bc9e3" stroke-width="2" opacity=".36"><path d="M17 237c27-6 42 5 65 1m123 1c23-6 42-2 64 7M46 272c18-8 35-6 52-2m93-1c21 5 40 2 60-5"/></g>
+  <ellipse cx="144" cy="249" rx="102" ry="23" fill="#020916" opacity=".75"/>
+
+  <!-- 02 · 侧翼霜晶簇与雪堆 -->
+  <g stroke="#061321" stroke-width="5" stroke-linejoin="round">
+    <path d="M49 249 41 217 55 187 67 207 77 179 86 221 76 249Z" fill="url(#iceLight)"/>
+    <path d="M217 247 214 208 225 176 233 201 244 184 251 222 240 247Z" fill="url(#iceLight)"/>
+    <path d="m55 187 8 31-14 29 10 2 13-31Zm170-11 7 35-11 33 10 3 9-34Z" fill="#d8f5ff" opacity=".4" stroke="none"/>
   </g>
-  <path d="M71 191h151l-13 8H84Z" fill="#effcff" opacity=".3"/>
-  <path d="M71 233h151l-14 16H85Z" fill="#081824" opacity=".78"/>
-  <!-- Layer 3: snow curtains and frost crystal -->
-  <g fill="none" stroke="#9edcff" stroke-width="5" opacity=".8" filter="url(#frost)"><path d="M20 42c37 19 37 51 0 70m248-70c-37 19-37 51 0 70M18 130c47 20 47 60 0 80m252-80c-47 20-47 60 0 80"/><path d="m144 12 16 32-16 28-16-28Z"/><path d="M144 225v47M108 248l36 24 36-24"/></g>
+  <path d="m58 203 12-9-5 28m177-17 12-8-5 29" fill="none" stroke="#f2fdff" stroke-width="2.5" opacity=".65"/>
+  <g stroke="#061321" stroke-width="3" stroke-linejoin="round">
+    <path d="M-10 252c28-22 62-18 84 4 10 10 17 22 19 34H-10Z" fill="url(#snow)"/>
+    <path d="M298 252c-28-22-62-18-84 4-10 10-17 22-19 34h103Z" fill="url(#snow)"/>
+    <path d="M17 258c16-12 36-12 52 1 10-12 28-14 41-3 8-5 19-3 27 4M271 258c-16-12-36-12-52 1-10-12-28-14-41-3-8-5-19-3-27 4" fill="none" stroke="#e8f9ff" stroke-width="3" opacity=".65"/>
+  </g>
+  <g fill="#a8dcf2" opacity=".75"><path d="m72 261 9-14 10 15-8 12Zm147-4 10-15 10 15-9 12Z"/></g>
+
+  <!-- 03 · 冰封巨晶：多面切层、重装坦克与冰层高光 -->
+  <g filter="url(#drop)" stroke="#061321" stroke-width="6" stroke-linejoin="round">
+    <path d="M144 24 174 60 186 100 202 128 196 171 212 213 192 245 96 245 77 214 90 170 80 128 98 100 112 59Z" fill="url(#ice)"/>
+  </g>
+  <g stroke="none">
+    <path d="M144 24 112 59 98 100 80 128 104 140 130 100 140 55Z" fill="#f5fdff" opacity=".35"/>
+    <path d="M144 24 174 60 186 100 202 128 179 136 156 100 148 55Z" fill="#113c64" opacity=".3"/>
+    <path d="M80 128 104 140 113 177 90 170Z" fill="#d1f1fd" opacity=".36"/>
+    <path d="M202 128 179 136 177 178 196 171Z" fill="#0f355a" opacity=".34"/>
+    <path d="M132 48 151 48 163 95 150 124 135 96Z" fill="#ffffff" opacity=".25"/>
+    <path d="M90 170 113 177 127 209 112 241 96 245 77 214Z" fill="#c5ecfb" opacity=".23"/>
+    <path d="M196 171 177 178 164 208 177 245 192 245 212 213Z" fill="#123c60" opacity=".3"/>
+    <path d="M127 209 164 208 177 245 112 245Z" fill="#e5f8ff" opacity=".14"/>
+  </g>
+  <g fill="none" stroke="#f2fcff" stroke-width="2.5" opacity=".6"><path d="M144 24 140 55 130 100 135 145 127 209 144 245M144 24 148 55 156 100 150 132 164 208 144 245M80 128 135 145 202 128M90 170 135 145 196 171M77 214 127 209 164 208 212 213"/></g>
+  <g fill="none" stroke="#235c87" stroke-width="2" opacity=".65"><path d="M112 59 130 100l5 45 16 23 16-22 7-47 18-39M98 100l36 18 39-3 31-17M90 170l45-25 42 33M96 245l31-36 17-40 34 44 17 32"/></g>
+
+  <!-- 被封在冰中的坦克 -->
+  <g stroke="#061321" stroke-width="4" stroke-linejoin="round">
+    <path d="M131 166 100 154l-3 10 32 15Z" fill="#2d526c"/>
+    <path d="M98 153 91 156l4 13 7 2Z" fill="#193950"/>
+    <path d="M123 188 130 164h33l16 24Z" fill="url(#steel)"/>
+    <path d="M137 165h15v8h-15Z" fill="#7ba4b8" stroke-width="3"/>
+    <path d="M156 164v-20" fill="none" stroke-width="3"/>
+    <circle cx="156" cy="143" r="3" fill="#d8f6ff" stroke="none"/>
+    <path d="M109 191 119 179h55l15 13-8 19h-63Z" fill="#3b637d"/>
+    <path d="M115 184h61l7 7h-72Z" fill="#8ab3c7" opacity=".45" stroke="none"/>
+    <path d="M119 195h58" fill="none" stroke="#17354d" stroke-width="2.5"/>
+    <rect x="108" y="211" width="72" height="15" rx="5" fill="#132b40"/>
+    <g fill="#547f97" stroke-width="2"><circle cx="120" cy="218" r="4.5"/><circle cx="137" cy="218" r="4.5"/><circle cx="154" cy="218" r="4.5"/><circle cx="171" cy="218" r="4.5"/></g>
+    <path d="M126 217h2m15 0h2m15 0h2" stroke="#b6e0ef" stroke-width="2"/>
+    <circle cx="119" cy="184" r="2.5" fill="#ffc77b" stroke="none"/>
+    <path d="M140 190h20m-29 8h39" fill="none" stroke="#183950" stroke-width="2.5"/>
+  </g>
+  <g stroke="none">
+    <path d="M102 150 136 164 128 178 106 174Z" fill="#d4f4ff" opacity=".22"/>
+    <path d="M129 193 147 181 167 192 150 207 127 205Z" fill="#d8f6ff" opacity=".17"/>
+    <path d="M147 166 163 172 170 195 155 201 147 186Z" fill="#d8f6ff" opacity=".13"/>
+  </g>
+  <g fill="none" stroke="#e0f8ff" stroke-width="2.5" opacity=".8"><path d="M112 170l13 10-4 12m48-22-10 9 4 11m-43 15 12-7 10 8"/></g>
+  <path d="M144 24 174 60 186 100 202 128 196 171 212 213 192 245 96 245 77 214 90 170 80 128 98 100 112 59Z" fill="none" stroke="#061321" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M144 28 114 61 101 99M91 130l9 10" fill="none" stroke="#ffffff" stroke-width="2.5" opacity=".72"/>
+  <path d="M108 101c10-6 22-5 32 0l-6 6h-22Zm54 43 12 4-4 9-8-3Z" fill="#edfbff" opacity=".7"/>
+  <g fill="#d6f4ff" stroke="#061321" stroke-width="2"><path d="m88 167 7-2 2 15-5 5Zm12 16 5-2 2 11-4 4Zm94-28 7 1-3 15-5 2Z"/></g>
+
+  <!-- 04 · 雪尘、霜花与冷雾 -->
+  <use href="#flake" transform="translate(39 74) scale(1.3)"/>
+  <use href="#flake" transform="translate(246 88) scale(1.05)"/>
+  <use href="#flake" transform="translate(59 136) scale(.75)"/>
+  <use href="#flake" transform="translate(233 138) scale(.8)"/>
+  <use href="#flake" transform="translate(27 166) scale(.65)"/>
+  <use href="#flake" transform="translate(263 196) scale(.7)"/>
+  <use href="#flake" transform="translate(184 40) scale(.55)"/>
+  <g fill="#e4f8ff"><circle cx="76" cy="113" r="2"/><circle cx="212" cy="115" r="2"/><circle cx="42" cy="190" r="1.5"/><circle cx="256" cy="160" r="2"/><circle cx="118" cy="12" r="1.5"/><circle cx="222" cy="62" r="1.5"/><rect x="90" y="76" width="3" height="3"/><rect x="240" y="115" width="2" height="2"/><rect x="34" y="151" width="3" height="3"/></g>
+  <g fill="none" stroke="#a8ddef" stroke-width="4" stroke-linecap="round" opacity=".35" filter="url(#glow)"><path d="M33 265c23-11 39 7 63-2m90 2c23 6 40-7 62-1M18 279c28-9 47 4 68-1"/></g>
+  <path d="M54 283h184" stroke="#4e83a4" stroke-width="2" opacity=".55"/>
 </svg>

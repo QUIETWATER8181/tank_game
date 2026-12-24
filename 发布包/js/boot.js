@@ -48,31 +48,31 @@
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "c4e632c6",
-    "js/rework-config.js": "a631270e",
+    "js/config.js": "de0f7421",
+    "js/rework-config.js": "afa389c0",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",
     "js/collision.js": "b0306051",
-    "js/entities.js": "f512742d",
+    "js/entities.js": "ba7482dd",
     "js/cinematic.js": "d1665e54",
-    "js/map.js": "83feff53",
-    "js/battlefield.js": "deb574ad",
-    "js/ai.js": "43126e02",
+    "js/map.js": "9ed24812",
+    "js/battlefield.js": "157e3751",
+    "js/ai.js": "4dabf7eb",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "8b0dc0d5",
-    "js/shop.js": "d7ace2c1",
+    "js/game.js": "e7ff0917",
+    "js/shop.js": "2951f184",
     "js/result.js": "060f9a10",
-    "js/boss.js": "6aa181fd",
+    "js/boss.js": "e49d1d58",
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
-    "js/rework-traps.js": "d137ba54",
+    "js/rework-traps.js": "b609a690",
     "js/rework-economy.js": "2fe0b769",
-    "js/rework-evolution.js": "f56ef84c",
+    "js/rework-evolution.js": "61447216",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "1895376d"
+    "js/main.js": "b345d272"
   };
   // @generated-end
 

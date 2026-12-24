@@ -336,11 +336,11 @@ withNow(perkNow, function () {
   assert.strictEqual(fullGame.parts, 0, "免费不扣零件");
   assert.strictEqual(fullGame.getShopLevel("boosts", "healing"), 1);
   assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 100, "同一件商品免费一次后恢复原价");
-  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 0, "其他商品仍然免费");
-  assert.strictEqual(fullGame.purchaseShopItem("items", "bomb").free, true, "消耗品也适用");
-  assert.strictEqual(fullGame.getShopLevel("items", "bomb"), 1);
-  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 2608, "已用过的道具恢复原价");
-  assert.strictEqual(fullGame.purchaseShopItem("items", "bomb").reason, "parts", "已用过的商品不再免费");
+  assert.strictEqual(fullGame.getShopCost("items", "airSupport"), 0, "其他商品仍然免费");
+  assert.strictEqual(fullGame.purchaseShopItem("items", "airSupport").free, true, "消耗品也适用");
+  assert.strictEqual(fullGame.getShopLevel("items", "airSupport"), 1);
+  assert.strictEqual(fullGame.getShopCost("items", "airSupport"), 600, "已用过的道具恢复原价");
+  assert.strictEqual(fullGame.purchaseShopItem("items", "airSupport").reason, "parts", "已用过的商品不再免费");
   assert.strictEqual(fullGame.purchaseShopItem("skins", "red").free, true, "皮肤也适用");
   assert.strictEqual(fullGame.shopData.skins.red, true);
   assert.strictEqual(fullGame.getRefitItem("fieldSkill:mechanicalAscension").cost, 1200, "进化树不免费");
@@ -348,7 +348,7 @@ withNow(perkNow, function () {
   assert.strictEqual(Object.keys(fullGame.getDailyPerkStatus(perkNow).fullUnlockUsed).length, 3);
 });
 withNow(perkNext, function () {
-  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 2608, "全解锁次日失效");
+  assert.strictEqual(fullGame.getShopCost("items", "airSupport"), 600, "全解锁次日失效");
   assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 100);
 });
 var fullReloaded = createGame("endless", null, true);
@@ -361,18 +361,18 @@ cardGame.parts = 0;
 cardGame.leaderboardMock.perks = { purchaseCards: { date: perkDay, remaining: 2 } };
 assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 2);
 withNow(perkNow, function () {
-  assert.strictEqual(cardGame.purchaseShopItem("items", "bomb").reason, "parts", "有卡也不会自动扣卡");
-  var cardBuy1 = cardGame.purchaseShopItem("items", "bomb", { useCard: true });
+  assert.strictEqual(cardGame.purchaseShopItem("items", "airSupport").reason, "parts", "有卡也不会自动扣卡");
+  var cardBuy1 = cardGame.purchaseShopItem("items", "airSupport", { useCard: true });
   assert.strictEqual(cardBuy1.ok, true);
   assert.strictEqual(cardBuy1.usedCard, true);
   assert.strictEqual(cardBuy1.cost, 0);
-  assert.strictEqual(cardGame.getShopLevel("items", "bomb"), 1);
+  assert.strictEqual(cardGame.getShopLevel("items", "airSupport"), 1);
   assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 1);
-  var cardBuy2 = cardGame.purchaseShopItem("items", "bomb", { useCard: true });
+  var cardBuy2 = cardGame.purchaseShopItem("items", "airSupport", { useCard: true });
   assert.strictEqual(cardBuy2.ok, true);
-  assert.strictEqual(cardGame.getShopLevel("items", "bomb"), 2, "购买卡可叠用同一商品");
+  assert.strictEqual(cardGame.getShopLevel("items", "airSupport"), 2, "购买卡可叠用同一商品");
   assert.strictEqual(cardGame.getDailyPerkStatus(perkNow).purchaseCards, 0);
-  assert.strictEqual(cardGame.purchaseShopItem("items", "bomb", { useCard: true }).reason, "no-card");
+  assert.strictEqual(cardGame.purchaseShopItem("items", "airSupport", { useCard: true }).reason, "no-card");
 });
 withNow(perkNext, function () {
   assert.strictEqual(cardGame.getDailyPerkStatus(perkNext).purchaseCards, 0, "购买卡跨日失效");

@@ -130,7 +130,7 @@
       drawTankSide(context, image, tank, angle, drawY, definition, extrude);
     }
     context.save();
-    context.globalAlpha = shadow ? 0.48 : (tank.ghost ? 0.28 : 1);
+    context.globalAlpha = shadow ? 0.48 : (tank.stealthed ? 0.18 : (tank.ghost ? 0.28 : 1));
     context.translate(tank.x, drawY);
     billboard(context);
     context.rotate(angle);
@@ -148,6 +148,15 @@
       context.filter = "brightness(1.75) saturate(0.45)";
     } else if (tank.burning) {
       context.filter = "brightness(1.2) saturate(3.4) hue-rotate(-18deg)";
+    } else if (tank.team === "enemy" && tank.environmentId && !shadow) {
+      context.filter = {
+        futureTech: "hue-rotate(170deg) saturate(1.45) brightness(1.12)",
+        ancientRuins: "sepia(0.55) saturate(1.25) hue-rotate(-16deg) brightness(1.05)",
+        darkTunnel: "brightness(0.68) saturate(0.8) hue-rotate(38deg)",
+        forbiddenLab: "hue-rotate(68deg) saturate(1.45) brightness(0.96)",
+        cloudOcean: "hue-rotate(182deg) saturate(0.85) brightness(1.22)",
+        frostOutpost: "hue-rotate(164deg) saturate(0.58) brightness(1.38)"
+      }[tank.environmentId] || "none";
     } else if (shadow) {
       context.filter = "sepia(0.9) saturate(2.2) hue-rotate(225deg) brightness(0.72)";
     }
@@ -314,6 +323,281 @@
       context.fill();
     });
     context.restore();
+  }
+
+  var ENVIRONMENT_VARIANT_COLORS = {
+    futureTech: "#5cecff", ancientRuins: "#e2c282", darkTunnel: "#79d9d2",
+    forbiddenLab: "#a7f26b", cloudOcean: "#ffe28a", frostOutpost: "#9edcff"
+  };
+
+  // 环境精英 / BOSS 的辨识附件：通用底盘 + 环境色 + 核心 / 肩甲 / 王冠 / 专属部件。
+  function drawEnvironmentVariantOverlay(context, tank, drawY) {
+    if (!tank || tank.team !== "enemy" || !tank.variantId) { return; }
+    var envId = tank.environmentId || String(tank.variantId).split(".")[0];
+    var color = tank.variantColor || ENVIRONMENT_VARIANT_COLORS[envId] || "#ffd166";
+    var boss = Boolean(tank.isBoss);
+    var scale = tank.visualScale || 1;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    context.save();
+    context.translate(tank.x, drawY);
+    billboard(context);
+    context.scale(scale, scale);
+    context.globalAlpha = tank.stealthed ? 0.24 : 1;
+    context.globalCompositeOperation = "lighter";
+    context.strokeStyle = color;
+    context.lineWidth = boss ? 3 : 2.2;
+    context.shadowColor = color;
+    context.shadowBlur = boss ? 18 : 12;
+    context.beginPath();
+    context.arc(0, 0, (boss ? 40 : 31) + Math.sin(time * 4 + tank.x * 0.01) * 1.5, 0, Math.PI * 2);
+    context.stroke();
+    context.globalCompositeOperation = "source-over";
+    context.shadowBlur = 0;
+    // 双肩识别件（至少两个附件）。
+    [-1, 1].forEach(function (side) {
+      context.save();
+      context.translate(side * (boss ? 31 : 24), boss ? -12 : -9);
+      context.rotate(side * 0.32);
+      context.fillStyle = "#1b262a";
+      context.strokeStyle = color;
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.moveTo(-5, 6); context.lineTo(-3, -8); context.lineTo(5, -11); context.lineTo(8, 4); context.lineTo(2, 10);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = color;
+      context.fillRect(-1, -7, 3, 10);
+      context.restore();
+    });
+    // 环境核心。
+    context.fillStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.arc(0, boss ? -3 : -2, boss ? 5 : 3.8, 0, Math.PI * 2);
+    context.fill();
+    context.shadowBlur = 0;
+    if (boss) {
+      // BOSS 王冠：三叉冠 + 环境宝石。
+      context.fillStyle = "#f7d87c";
+      context.strokeStyle = "#553d12";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.moveTo(-22, -35); context.lineTo(-17, -47); context.lineTo(-9, -38);
+      context.lineTo(0, -52); context.lineTo(9, -38); context.lineTo(17, -47); context.lineTo(22, -35);
+      context.lineTo(14, -31); context.lineTo(-14, -31);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = color;
+      context.beginPath();
+      context.arc(0, -41, 3.2, 0, Math.PI * 2);
+      context.fill();
+    }
+    var variantKey = String(tank.variantId).split(".").pop();
+    if (!boss) {
+      if (variantKey === "arc") {
+        context.strokeStyle = "#d9fbff";
+        context.lineWidth = 1.8;
+        [-1, 1].forEach(function (side) {
+          context.beginPath();
+          context.arc(side * 27, -14, 6, 0, Math.PI * 2);
+          context.stroke();
+          context.beginPath();
+          context.moveTo(side * 27, -20); context.lineTo(side * 30, -25); context.lineTo(side * 24, -28);
+          context.stroke();
+        });
+      } else if (variantKey === "overload") {
+        context.fillStyle = "#ff7a45";
+        [-1, 1].forEach(function (side) {
+          context.fillRect(side * 22 - 2, -4, 4, 10);
+          context.fillRect(side * 26 - 2, 2, 4, 8);
+        });
+      } else if (variantKey === "venom" || variantKey === "gas" || variantKey === "toxin") {
+        context.fillStyle = variantKey === "venom" ? "#8be04e" : (variantKey === "gas" ? "#b6e36d" : "#a7f26b");
+        [-1, 1].forEach(function (side) {
+          context.beginPath();
+          context.arc(side * 25, 0, 4.2, 0, Math.PI * 2);
+          context.fill();
+          context.fillRect(side * 25 - 2, -9, 4, 8);
+        });
+      } else if (variantKey === "stone") {
+        context.fillStyle = "#c9b28a";
+        [-1, 1].forEach(function (side) {
+          context.fillRect(side * 25 - 4, -13, 8, 17);
+          context.fillRect(side * 24 - 3, 4, 6, 7);
+        });
+      } else if (variantKey === "ambush") {
+        context.fillStyle = "rgba(35, 69, 72, 0.85)";
+        [-1, 1].forEach(function (side) {
+          context.beginPath();
+          context.moveTo(side * 18, -16); context.lineTo(side * 34, -7); context.lineTo(side * 20, 8);
+          context.closePath();
+          context.fill();
+        });
+      } else if (variantKey === "acid") {
+        context.fillStyle = "#d382ff";
+        context.beginPath();
+        context.arc(24, 4, 5.5, 0, Math.PI * 2);
+        context.fill();
+        context.fillRect(20, -4, 8, 5);
+      } else if (variantKey === "storm") {
+        context.strokeStyle = "#ffe66d";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(0, -20); context.lineTo(0, -30); context.lineTo(-5, -34); context.lineTo(5, -38);
+        context.stroke();
+        context.fillStyle = "#fff4a8";
+        context.beginPath(); context.arc(0, -39, 3.2, 0, Math.PI * 2); context.fill();
+      } else if (variantKey === "gale") {
+        context.strokeStyle = "#78dcff";
+        context.lineWidth = 2;
+        [-1, 1].forEach(function (side) {
+          context.beginPath();
+          context.moveTo(side * 25, 0); context.lineTo(side * 35, -8);
+          context.moveTo(side * 25, 2); context.lineTo(side * 35, 10);
+          context.stroke();
+        });
+      } else if (variantKey === "frost") {
+        context.fillStyle = "#c9f4ff";
+        [-1, 1].forEach(function (side) {
+          context.beginPath();
+          context.moveTo(side * 24, -13); context.lineTo(side * 29, -23); context.lineTo(side * 31, -10);
+          context.closePath();
+          context.fill();
+        });
+      } else if (variantKey === "ice") {
+        context.fillStyle = "#d9fbff";
+        [-1, 0, 1].forEach(function (offset) {
+          context.beginPath();
+          context.moveTo(offset * 9 - 3, -17); context.lineTo(offset * 9, -29 - Math.abs(offset) * 2); context.lineTo(offset * 9 + 3, -17);
+          context.closePath();
+          context.fill();
+        });
+      }
+    } else {
+      // 环境 BOSS 专属轮廓：在通用王冠 / 肩甲之外再叠环境标志。
+      if (envId === "futureTech") {
+        context.strokeStyle = "#5cecff"; context.lineWidth = 2;
+        context.beginPath(); context.ellipse(0, 0, 34, 17, time * 0.5, 0, Math.PI * 2); context.stroke();
+      } else if (envId === "ancientRuins") {
+        context.fillStyle = "#c9b28a";
+        [-1, 1].forEach(function (side) { context.fillRect(side * 28 - 5, -24, 10, 34); });
+      } else if (envId === "darkTunnel") {
+        context.fillStyle = "#62777b";
+        context.beginPath(); context.moveTo(-11, 21); context.lineTo(0, 42); context.lineTo(11, 21); context.closePath(); context.fill();
+      } else if (envId === "forbiddenLab") {
+        context.fillStyle = "#8be04e";
+        [-1, 1].forEach(function (side) { context.beginPath(); context.arc(side * 29, -3, 7, 0, Math.PI * 2); context.fill(); });
+      } else if (envId === "cloudOcean") {
+        context.fillStyle = "rgba(120, 220, 255, 0.7)";
+        [-1, 1].forEach(function (side) {
+          context.beginPath(); context.moveTo(side * 24, -8); context.lineTo(side * 52, -22); context.lineTo(side * 34, 3); context.closePath(); context.fill();
+        });
+      } else if (envId === "frostOutpost") {
+        context.fillStyle = "#d9fbff";
+        [-28, -14, 0, 14, 28].forEach(function (x, index) {
+          var height = 15 + (index % 2) * 8;
+          context.beginPath(); context.moveTo(x - 4, -34); context.lineTo(x, -34 - height); context.lineTo(x + 4, -34); context.closePath(); context.fill();
+        });
+      }
+    }
+    context.restore();
+  }
+
+  function drawSpecialUnitHealthBar(context, tank, drawY, color) {
+    var scale = tank.visualScale || 1;
+    context.save();
+    context.translate(tank.x, drawY);
+    billboard(context);
+    context.fillStyle = "rgba(4, 10, 8, 0.86)";
+    context.fillRect(-29 * scale, -39 * scale, 58 * scale, 6);
+    context.fillStyle = color;
+    context.fillRect(-27 * scale, -37 * scale, 54 * scale * Math.max(0, tank.health / Math.max(1, tank.maxHealth)), 4);
+    context.restore();
+  }
+
+  function drawSuicideCar(context, tank, drawY) {
+    var scale = tank.visualScale || 1;
+    var flash = tank.hitFlash > 0;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    context.save();
+    context.translate(tank.x, drawY);
+    billboard(context);
+    context.rotate(tank.bodyAngle);
+    context.scale(scale, scale);
+    context.shadowColor = "rgba(0, 0, 0, 0.65)";
+    context.shadowBlur = 10;
+    context.shadowOffsetY = 6;
+    // 四轮与低矮车体：和履带坦克明显不同的独立剪影。
+    context.fillStyle = "#111718";
+    [[-17, -16], [7, -16], [-17, 9], [7, 9]].forEach(function (wheel) { context.fillRect(wheel[0], wheel[1], 12, 8); });
+    context.fillStyle = flash ? "#fff3d0" : "#b73d2d";
+    context.beginPath();
+    context.moveTo(-24, -11); context.lineTo(14, -12); context.lineTo(28, -6); context.lineTo(31, 6); context.lineTo(14, 12); context.lineTo(-24, 10);
+    context.closePath();
+    context.fill();
+    context.shadowColor = "transparent";
+    context.strokeStyle = "#2b1713";
+    context.lineWidth = 2;
+    context.stroke();
+    // 前部尖刺撞角。
+    context.fillStyle = "#d8d2be";
+    context.beginPath(); context.moveTo(27, -10); context.lineTo(38, 0); context.lineTo(27, 10); context.closePath(); context.fill();
+    // 车顶炸药桶与警示灯。
+    context.fillStyle = "#2c2925";
+    context.beginPath(); context.arc(-3, -4, 10, 0, Math.PI * 2); context.fill();
+    context.fillStyle = "#ffb347";
+    context.fillRect(-10, -8, 14, 3);
+    context.fillRect(-10, 0, 14, 3);
+    context.fillStyle = "#ffd166";
+    context.shadowColor = "#ff4b1f";
+    context.shadowBlur = 14;
+    context.beginPath(); context.arc(-3, -16, 3 + Math.sin(time * 10) * 0.8, 0, Math.PI * 2); context.fill();
+    context.restore();
+    drawSpecialUnitHealthBar(context, tank, drawY, "#ff8a65");
+  }
+
+  function drawEngineerTruck(context, tank, drawY) {
+    var scale = tank.visualScale || 1;
+    var flash = tank.hitFlash > 0;
+    var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+    context.save();
+    context.translate(tank.x, drawY);
+    billboard(context);
+    context.rotate(tank.bodyAngle);
+    context.scale(scale, scale);
+    context.shadowColor = "rgba(0, 0, 0, 0.65)";
+    context.shadowBlur = 11;
+    context.shadowOffsetY = 6;
+    context.fillStyle = "#101817";
+    [[-19, -17], [7, -17], [-19, 10], [7, 10]].forEach(function (wheel) { context.fillRect(wheel[0], wheel[1], 12, 8); });
+    context.fillStyle = flash ? "#f3ffe8" : "#32745c";
+    context.beginPath();
+    context.moveTo(-25, -14); context.lineTo(10, -15); context.lineTo(25, -9); context.lineTo(25, 10); context.lineTo(-25, 12);
+    context.closePath();
+    context.fill();
+    context.shadowColor = "transparent";
+    context.strokeStyle = "#0f2a21";
+    context.lineWidth = 2;
+    context.stroke();
+    // 绿色十字维修标识。
+    context.fillStyle = "#d9ffe9";
+    context.fillRect(-12, -10, 6, 18);
+    context.fillRect(-18, -4, 18, 6);
+    // 尾部吊臂 / 扳手与琥珀信号灯。
+    context.strokeStyle = "#e2c282";
+    context.lineWidth = 4;
+    context.beginPath(); context.moveTo(-17, -9); context.lineTo(-26, -27); context.lineTo(-12, -31); context.stroke();
+    context.fillStyle = "#e2c282";
+    context.beginPath(); context.arc(-10, -31, 5, 0.3, Math.PI * 1.5); context.stroke();
+    context.fillStyle = "#ffd166";
+    context.shadowColor = "#ffd166";
+    context.shadowBlur = 12;
+    context.beginPath(); context.arc(15, -16, 3 + Math.sin(time * 7) * 0.7, 0, Math.PI * 2); context.fill();
+    context.restore();
+    drawSpecialUnitHealthBar(context, tank, drawY, "#8cf6c3");
   }
 
   function drawTankSprites(context, tank, drawY, shadow) {
@@ -579,6 +863,16 @@
         this.drawWreck(context, tank);
         return;
       }
+      if (tank.isSuicideCar) {
+        drawSuicideCar(context, tank, drawY);
+        drawBurningEffect(context, tank, drawY);
+        return;
+      }
+      if (tank.isEngineer) {
+        drawEngineerTruck(context, tank, drawY);
+        drawBurningEffect(context, tank, drawY);
+        return;
+      }
       if (turret) {
         drawFixedTurret(context, tank, drawY);
         context.save();
@@ -655,6 +949,8 @@
         }
         context.restore();
       }
+
+      if (!shadow) { drawEnvironmentVariantOverlay(context, tank, drawY); }
 
       context.save();
       context.globalAlpha = shadow ? 0.48 : (tank.ghost ? 0.28 : 1);
@@ -752,6 +1048,31 @@
         context.arc(0, 0, 31 + Math.sin(performance.now() / 140) * 1.5, 0, Math.PI * 2);
         context.stroke();
         context.setLineDash([]);
+        context.restore();
+      }
+
+      if (tank.team === "player" && tank.emShieldCharges > 0) {
+        // 未来科技电磁盾：始终按立牌绘制，2.5D 下不压扁。断续电弧是护盾本身的识别特征。
+        var emTime = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
+        context.save();
+        context.translate(tank.x, drawY);
+        billboard(context);
+        context.globalCompositeOperation = "lighter";
+        context.strokeStyle = "rgba(112, 244, 255, 0.9)";
+        context.lineWidth = 2.4;
+        context.shadowColor = "#46dfff";
+        context.shadowBlur = 16;
+        context.beginPath();
+        context.arc(0, 0, 40 + Math.sin(emTime * 5) * 2, 0, Math.PI * 2);
+        context.stroke();
+        for (var emIndex = 0; emIndex < 4; emIndex += 1) {
+          var emAngle = emTime * 1.8 + emIndex * Math.PI / 2;
+          context.beginPath();
+          context.moveTo(Math.cos(emAngle) * 38, Math.sin(emAngle) * 38);
+          context.lineTo(Math.cos(emAngle + 0.12) * 43, Math.sin(emAngle + 0.12) * 43);
+          context.lineTo(Math.cos(emAngle + 0.24) * 40, Math.sin(emAngle + 0.24) * 40);
+          context.stroke();
+        }
         context.restore();
       }
 
@@ -859,6 +1180,45 @@
       var pitchedLift = pitched ? TankGame.View.lift : 0;
       var pitchK = pitched ? TankGame.View.k : 1;
       var drawY = bullet.y - pitchedLift;
+      if (bullet.iceShard) {
+        context.save();
+        context.translate(bullet.x, drawY);
+        billboard(context);
+        context.rotate(bullet.angle);
+        context.shadowColor = "#9edcff";
+        context.shadowBlur = 16;
+        context.fillStyle = "#d9fbff";
+        context.strokeStyle = "#68cfff";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(14, 0); context.lineTo(0, -6); context.lineTo(-10, 0); context.lineTo(0, 6);
+        context.closePath();
+        context.fill();
+        context.stroke();
+        context.strokeStyle = "rgba(158, 220, 255, 0.55)";
+        context.lineWidth = 3;
+        context.beginPath(); context.moveTo(-12, 0); context.lineTo(-28, 0); context.stroke();
+        context.restore();
+        return;
+      }
+      if (bullet.bossAcidShot) {
+        context.save();
+        context.translate(bullet.x, drawY);
+        billboard(context);
+        context.shadowColor = "#a7f26b";
+        context.shadowBlur = 18;
+        context.fillStyle = "#c7ff7b";
+        context.strokeStyle = "#4d8f35";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(0, 0, bullet.radius + 2, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = "rgba(255, 255, 255, 0.55)";
+        context.beginPath(); context.arc(-2, -2, 2.2, 0, Math.PI * 2); context.fill();
+        context.restore();
+        return;
+      }
       if (bullet.fixedTurretMortar || bullet.mortarProjectile) {
         var progress = 1 - Math.max(0, bullet.flightTimer) / bullet.flightDuration;
         var height = Math.sin(progress * Math.PI) * (bullet.mortarFragment ? 28 : 56);
