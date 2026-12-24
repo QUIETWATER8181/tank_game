@@ -78,7 +78,7 @@
       }
       this.saveShopData();
     }
-    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
+    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
     this.shopHealingTimer = 10;
     this.comboCount = 0;
     this.comboTimer = 0;
@@ -256,7 +256,7 @@
   Game.prototype.loadShopData = function () {
     var parsed;
     var evolutionApi = TankGame.ReworkEvolution || null;
-    var data = { evolution: evolutionApi ? evolutionApi.getDefaultState() : { armor: 0, firepower: 0, mobility: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
+    var data = { evolution: evolutionApi ? evolutionApi.getDefaultState() : { armor: 0, firepower: 0, mobility: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
     try {
       parsed = JSON.parse(window.localStorage.getItem("xpz-tank-shop")) || {};
       ["boosts", "items"].forEach(function (category) {
@@ -265,6 +265,8 @@
           if (Number.isFinite(value) && value >= 0) { data[category][id] = Math.floor(value); }
         });
       });
+      // 2026-12-24：瞬杀改为仅 1 级；旧存档多买的等级收拢为 1，不保留旧等级。
+      data.boosts.instantKill = Math.min(1, data.boosts.instantKill || 0);
       // 2026-12-24：旧商店强化等级 → 进化树节点。新存档带 evolution；旧存档只有 upgrades。
       if (evolutionApi) {
         if (parsed.evolution && typeof parsed.evolution === "object") {
@@ -441,7 +443,6 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
   Game.prototype.createRewardOptions = function (pool, count) {
     var available = pool.filter(function (reward) {
       var level = this.endlessPermanent[reward.id] || 0;
-      if (reward.id === "frontStep" && this.runShop.mudTruck) { return false; }
       return !reward.maxLevel || level < reward.maxLevel;
     }, this);
     var shuffled = available.slice();
@@ -622,25 +623,29 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     if (permanentStatMode) { this.player.moveSpeedMultiplier += evolutionBonuses.speedPct / 100 + (this.runShop.frenzy ? 0.05 : 0); }
     // A3 次日单次对局狂暴：任意单机模式（普通 / 挑战也吃满攻速 + 移速），联机不生效。
     else if (this.selectedMode !== "online" && this.runShop.frenzy) { this.player.moveSpeedMultiplier += 0.05; }
-    if ((this.selectedMode === "endless" || this.selectedMode === "blast") && this.runShop.mudTruck) {
-      this.player.moveSpeedMultiplier *= 1.1;
-      this.player.visualScale = 1.1;
-      this.player.radius = 23 * 1.1;
-    }
     this.player.baseVisualScale = this.player.visualScale || 1;
     this.player.baseRadius = this.player.radius || 23;
-    if (this.runShop.frenzy) {
-      this.player.bulletDamage = Math.round(this.player.bulletDamage * (1 + 0.15 * this.runShop.frenzy));
-    }
     this.player.character = this.shopData.equippedCharacter || "standard";
     this.player.skin = this.shopData.equippedSkin;
-    var skinBonus = (Rework.skinBonuses && Rework.skinBonuses[this.player.skin]) || { healthPct: 0, damagePct: 0, speedPct: 0 };
+    var skinBonus = (Rework.skinBonuses && Rework.skinBonuses[this.player.skin]) || { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 };
+    if (skinBonus.healthFlat) {
+      this.player.maxHealth = Math.max(1, this.player.maxHealth + skinBonus.healthFlat);
+      this.player.health = this.player.maxHealth;
+    }
+    if (skinBonus.attackFlat) { this.player.bulletDamage = Math.round((this.player.bulletDamage + skinBonus.attackFlat) * 100) / 100; }
     if (skinBonus.healthPct) {
       this.player.maxHealth = Math.max(1, Math.round(this.player.maxHealth * (1 + skinBonus.healthPct)));
       this.player.health = this.player.maxHealth;
     }
     if (skinBonus.damagePct) { this.player.bulletDamage = Math.round(this.player.bulletDamage * (1 + skinBonus.damagePct) * 100) / 100; }
+    if (this.runShop.frenzy) {
+      this.player.bulletDamage = Math.round(this.player.bulletDamage * (1 + 0.15 * this.runShop.frenzy));
+    }
+    if (skinBonus.attackSpeedPct) {
+      this.player.fireRateMultiplier = (this.player.fireRateMultiplier || 1) / (1 + skinBonus.attackSpeedPct / 100);
+    }
     if (skinBonus.speedPct) { this.player.moveSpeedMultiplier *= 1 + skinBonus.speedPct; }
+    if (skinBonus.moveSpeedPct) { this.player.moveSpeedMultiplier *= 1 + skinBonus.moveSpeedPct / 100; }
     this.player.blueShieldActive = Boolean(this.runShop.blueShield);
     this.player.trackingTime = (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(5, this.endlessPermanent.tracking ? 2 + (this.endlessPermanent.tracking - 1) * 0.5 : 0) : 0;
     this.player.levelRepair = (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessTemp.repair;
@@ -1342,7 +1347,7 @@ Game.prototype.fire = function (tank) {
       this.spawnRearGuard(tank, muzzleDistance);
       this.rearGuardCooldown = 2;
     }
-    if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && (this.endlessPermanent.frontStep || this.runShop.mudTruck)) {
+    if (tank.team === "player" && (this.selectedMode === "endless" || this.selectedMode === "blast") && this.endlessPermanent.frontStep) {
       var startX = tank.x;
       var startY = tank.y;
       var teleportPath = this.movePlayerSafely(tank, tank.turretAngle, 48, startX, startY);
@@ -1839,9 +1844,6 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     var nextY = tank.y + Math.sin(angle) * distance;
     var canCrossWalls = tank.voidWalker && !tank.wallLocked;
     var pathStart = { x: startX === undefined ? tank.x : startX, y: startY === undefined ? tank.y : startY };
-    if (tank.team === "player" && this.runShop.mudTruck) {
-      this.destroyBreakableWallsAlongPath(pathStart, { x: nextX, y: nextY }, tank.radius, true);
-    }
     if ((canCrossWalls || !TankGame.Map.circleCollides(this.worldMap, { x: nextX, y: tank.y, radius: tank.radius })) &&
         !TankGame.Collision.tankCollidesWithWreck({ x: nextX, y: tank.y, radius: tank.radius }, this.enemies)) {
       tank.x = nextX;
@@ -1851,18 +1853,7 @@ Game.prototype.makeEliteEnemy = function (enemy) {
       tank.y = nextY;
     }
     var pathEnd = { x: tank.x, y: tank.y };
-    if (tank.team === "player" && this.runShop.mudTruck && Math.hypot(pathEnd.x - pathStart.x, pathEnd.y - pathStart.y) > 1) {
-      this.damageEnemiesAlongPath(pathStart, pathEnd, (tank.bulletDamage || Config.bulletDamage) * 2);
-    }
     return [pathStart, pathEnd];
-  };
-
-  Game.prototype.damageEnemiesAlongPath = function (start, end, damage) {
-    var self = this;
-    this.enemies.forEach(function (enemy) {
-      if (!enemy.alive || !TankGame.Collision.segmentIntersectsCircle(start.x, start.y, end.x, end.y, enemy, enemy.radius)) { return; }
-      self.damageEnemy(enemy, damage, end.x, end.y);
-    });
   };
 
   Game.prototype.destroyBreakableWallsInRadius = function (x, y, radius, awardScore) {
@@ -1871,27 +1862,6 @@ Game.prototype.makeEliteEnemy = function (enemy) {
     var circle = { x: x, y: y, radius: Math.max(0, radius || 0) };
     var walls = this.worldMap.obstacles.slice().filter(function (obstacle) {
       return (obstacle.kind === "B" || obstacle.kind === "C") && TankGame.Collision.circleIntersectsRectangle(circle, obstacle);
-    });
-    walls.forEach(function (wall) {
-      if (wall.kind === "C") {
-        if (self.onEnergyCanHit) { self.onEnergyCanHit(wall, { team: "player", damage: 99999 }); }
-        else { TankGame.Map.removeObstacle(self.worldMap, wall); }
-        return;
-      }
-      if (self.onFieldWallBroken) { self.onFieldWallBroken(wall); }
-      TankGame.Effects.wallBreak(wall.x + wall.width / 2, wall.y + wall.height / 2, wall.kind, 1);
-      TankGame.Map.removeObstacle(self.worldMap, wall);
-    });
-    return walls.length;
-  };
-
-  Game.prototype.destroyBreakableWallsAlongPath = function (start, end, padding, awardScore) {
-    var self = this;
-    if (!this.worldMap || !this.worldMap.obstacles) { return 0; }
-    var walls = this.worldMap.obstacles.slice().filter(function (obstacle) {
-      return (obstacle.kind === "B" || obstacle.kind === "C") && TankGame.Collision.segmentIntersectsRectangle(
-        start.x, start.y, end.x, end.y, obstacle, padding || 0
-      );
     });
     walls.forEach(function (wall) {
       if (wall.kind === "C") {
@@ -2164,8 +2134,13 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       return;
     }
     if (target.team === "player" && this.consumeTemporaryShield(target, bullet.x, bullet.y)) { return; }
-    if (bullet.team === "player" && this.runShop.instantKill && !target.isBoss && !target.isElite && !target.isBossClone &&
-      Math.random() < Math.min(1, this.runShop.instantKill * 0.001)) {
+    var instantKilled = false;
+    if (bullet.team === "player" && this.runShop.instantKill && !target.isBoss && !target.isElite && !target.isBossClone) {
+      var instantKillItem = Config.shop.boosts.find(function (item) { return item.id === "instantKill"; });
+      var instantKillChance = instantKillItem && typeof instantKillItem.chance === "number" ? instantKillItem.chance : 0.05;
+      instantKilled = Math.random() < instantKillChance;
+    }
+    if (instantKilled) {
       target.health = 0;
     } else {
       target.health -= target.team === "player" ? this.getPlayerDamage(bullet.damage, target) : bullet.damage;

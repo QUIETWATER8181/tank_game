@@ -162,7 +162,7 @@
 
   Game.prototype.activateRunShop = function () {
     var allowed = ["endless", "brave"].indexOf(this.selectedMode) !== -1;
-    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
+    this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
     if (allowed) {
       ["healing", "frenzy", "instantKill", "blueShield"].forEach(function (id) {
         this.runShop[id] = this.shopData.boosts[id] || 0;

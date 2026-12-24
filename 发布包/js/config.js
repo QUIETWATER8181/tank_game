@@ -178,28 +178,27 @@
         Object.freeze({ id: "speed", label: "基础移速", description: "无尽模式和勇者行动中，基础移速 +1%，最高 20%。", baseCost: 1000, costStep: 1000, maxLevel: 20, allowedModes: ["endless", "brave"], effect: "+1% 移速" })
       ]),
       boosts: Object.freeze([
-        Object.freeze({ id: "healing", label: "治疗", description: "单次无尽模式或勇者行动中，每 10 秒回复 100 生命。", price: 500, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "每 10 秒 +100 生命" }),
-        Object.freeze({ id: "frenzy", label: "狂暴", description: "单次无尽模式或勇者行动中，攻击力 +15%，移速 +5%。", price: 5000, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "攻击 +15% · 移速 +5%" }),
-        Object.freeze({ id: "instantKill", label: "瞬杀", description: "每次购买使击中普通坦克或炮台时的瞬杀概率提高 0.1%，最高 100%。", price: 10086, maxLevel: 1000, allowedModes: ["endless", "brave"], effect: "每级 +0.1% · 最高 100%" }),
-        Object.freeze({ id: "blueShield", label: "蓝盾", description: "无尽模式和勇者行动中，玩家单次承受伤害最高为生命上限的 20%。", price: 1000000, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "单次伤害上限 · 生命上限 20%" }),
-        Object.freeze({ id: "rapidBullet", label: "急速炮弹", description: "消耗品。适用于所有模式；本局玩家发射的所有类型子弹飞行速度提升至原来的 200%。", price: 4000, maxLevel: 1, effect: "本局消耗 · 子弹速度 200%" })
+        Object.freeze({ id: "healing", label: "治疗", description: "单次无尽模式或勇者行动中，每 10 秒回复 100 生命。", price: 100, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "每 10 秒 +100 生命" }),
+        Object.freeze({ id: "frenzy", label: "狂暴", description: "单次无尽模式或勇者行动中，攻击力 +15%，移速 +5%。", price: 400, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "攻击 +15% · 移速 +5%" }),
+        Object.freeze({ id: "instantKill", label: "瞬杀", description: "单次无尽模式或勇者行动中，击中普通坦克或炮台时有 5% 概率瞬杀；对 BOSS、精英和 BOSS 克隆不生效。", price: 250, maxLevel: 1, allowedModes: ["endless", "brave"], chance: 0.05, effect: "单次对局 · 5% 瞬杀（BOSS / 精英无效）" }),
+        Object.freeze({ id: "blueShield", label: "蓝盾", description: "无尽模式和勇者行动中，玩家单次承受伤害最高为生命上限的 20%。", price: 2000, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "单次伤害上限 · 生命上限 20%" }),
+        Object.freeze({ id: "rapidBullet", label: "急速炮弹", description: "消耗品。适用于所有模式；本局玩家发射的所有类型子弹飞行速度提升至原来的 200%。", price: 300, maxLevel: 1, effect: "本局消耗 · 子弹速度 200%" })
       ]),
       items: Object.freeze([
-        Object.freeze({ id: "mudTruck", label: "泥头车", description: "消耗品。本局开局获得前车之鉴；冲撞伤害为当前攻击力 200%，移速和体型各提升 10%，可撞毁可破坏墙壁。", price: 5000, maxLevel: 1, allowedModes: ["endless"], effect: "本局消耗 · 前车之鉴" }),
         Object.freeze({ id: "bomb", label: "炸弹", description: "消耗品。本局每次购买使子弹突变为炸弹的概率提高 10%，最高 100%。", price: 2608, maxLevel: 10, allowedModes: ["endless", "brave"], effect: "本局消耗 · 每级 +10%" }),
         Object.freeze({ id: "mortar", label: "迫击炮", description: "消耗品。本局每次购买使子弹突变为迫击炮弹的概率提高 1%，最高 100%。", price: 2604, maxLevel: 100, allowedModes: ["endless", "brave"], effect: "本局消耗 · 每级 +1%" }),
-        Object.freeze({ id: "redBullet", label: "红色子弹", description: "消耗品。本局发射的子弹全部变为红色子弹，攻击力翻倍。", price: 9999, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "本局消耗 · 全部子弹攻击翻倍" }),
-        Object.freeze({ id: "airSupport", label: "空中支援", description: "消耗品。所有模式本局每隔 45 秒自动获得一次随机临时增益；每次购买使本局冷却缩短 1 秒。", price: 100000, maxLevel: 30, effect: "本局消耗 · 每级 -1 秒" })
+        Object.freeze({ id: "redBullet", label: "红色子弹", description: "消耗品。本局发射的子弹全部变为红色子弹，攻击力翻倍。", price: 800, maxLevel: 1, allowedModes: ["endless", "brave"], effect: "本局消耗 · 全部子弹攻击翻倍" }),
+        Object.freeze({ id: "airSupport", label: "空中支援", description: "消耗品。所有模式本局每隔 45 秒自动获得一次随机临时增益；每次购买使本局冷却缩短 1 秒。", price: 600, maxLevel: 30, effect: "本局消耗 · 每级 -1 秒" })
       ]),
       skins: Object.freeze([
-        Object.freeze({ id: "default", label: "原皮", description: "出厂涂装，已解锁。", price: 0, image: "assets/images/tanks/player-hull.png" }),
-        Object.freeze({ id: "red", label: "红皮", description: "参考红色涂装。", price: 5000, image: "assets/images/tanks/red.webp" }),
-        Object.freeze({ id: "yellow", label: "黄皮", description: "参考黄色涂装。", price: 5000, image: "assets/images/tanks/yellow.webp" }),
-        Object.freeze({ id: "blue", label: "蓝皮", description: "参考蓝色涂装。", price: 5000, image: "assets/images/tanks/blue.webp" }),
-        Object.freeze({ id: "green", label: "绿皮", description: "参考绿色涂装。", price: 5000, image: "assets/images/tanks/green.webp" }),
-        Object.freeze({ id: "futureTech", label: "未来科技", description: "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。", price: 100000, image: "assets/images/tanks/future-tech-preview.png" }),
-        Object.freeze({ id: "silverTank", label: "银色战车", description: "银白复合装甲、枪灰履带与金属十字徽记，采用独立双图层战车绘制。", price: 30000, image: "assets/images/tanks/silver-tank-preview.png" }),
-        Object.freeze({ id: "lavaCore", label: "熔岩核心", description: "黑曜石装甲与炽热裂隙构成的火山战车，核心持续脉动并释放熔岩辉光。", price: 50000, image: "assets/images/tanks/lava-core-preview.png" })
+        Object.freeze({ id: "default", label: "原皮", description: "出厂涂装，已解锁。无属性加成。", price: 0, image: "assets/images/tanks/player-hull.png" }),
+        Object.freeze({ id: "red", label: "红皮", description: "红色涂装。攻击 +5。", price: 2000, image: "assets/images/tanks/red.webp" }),
+        Object.freeze({ id: "yellow", label: "黄皮", description: "黄色涂装。攻击速度 +3%。", price: 2000, image: "assets/images/tanks/yellow.webp" }),
+        Object.freeze({ id: "blue", label: "蓝皮", description: "蓝色涂装。移动速度 +3%。", price: 2000, image: "assets/images/tanks/blue.webp" }),
+        Object.freeze({ id: "green", label: "绿皮", description: "绿色涂装。最大生命 +20。", price: 2000, image: "assets/images/tanks/green.webp" }),
+        Object.freeze({ id: "futureTech", label: "未来科技", description: "蓝紫复合装甲与量子反应堆，伴随电路辉光和能量环特效。攻击 +10，攻速 +3%，移速 +5%；电磁盾 / 闪电连锁数值待确认。", price: 25000, image: "assets/images/tanks/future-tech-preview.png" }),
+        Object.freeze({ id: "silverTank", label: "银色战车", description: "银白复合装甲、枪灰履带与金属十字徽记。最大生命 +25，攻击 +5，攻速 +2%，移速 -2%。", price: 5000, image: "assets/images/tanks/silver-tank-preview.png" }),
+        Object.freeze({ id: "lavaCore", label: "熔岩核心", description: "黑曜石装甲与炽热裂隙构成的火山战车。最大生命 +50，攻击 +10，攻速 +1%；灼烧 / 陨石数值待确认。", price: 25000, image: "assets/images/tanks/lava-core-preview.png" })
       ])
     }),
     endlessRewards: Object.freeze({

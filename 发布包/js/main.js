@@ -519,6 +519,20 @@ window.__steel2dBoot = function () {
       '</div>';
   }
 
+  function skinBonusSummary(skinId) {
+    var bonus = game.getSkinBonuses ? game.getSkinBonuses(skinId) : ((TankGame.ReworkConfig.skinBonuses || {})[skinId] || {});
+    var parts = [];
+    var signed = function (value) { return (value > 0 ? "+" : "") + value; };
+    if (bonus.healthFlat) { parts.push(signed(bonus.healthFlat) + " 生命"); }
+    if (bonus.attackFlat) { parts.push(signed(bonus.attackFlat) + " 攻击"); }
+    if (bonus.attackSpeedPct) { parts.push("攻速 " + signed(bonus.attackSpeedPct) + "%"); }
+    if (bonus.moveSpeedPct) { parts.push("移速 " + signed(bonus.moveSpeedPct) + "%"); }
+    if (bonus.healthPct) { parts.push("生命 " + signed(Math.round(bonus.healthPct * 100)) + "%"); }
+    if (bonus.damagePct) { parts.push("攻击 " + signed(Math.round(bonus.damagePct * 100)) + "%"); }
+    if (bonus.speedPct) { parts.push("移速 " + signed(Math.round(bonus.speedPct * 100)) + "%"); }
+    return parts.join(" · ");
+  }
+
   function renderShop() {
     var Rework = TankGame.ReworkConfig;
     var leaderboardConnection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : { remote: false, online: true, lastSyncAt: 0 };
@@ -586,7 +600,8 @@ window.__steel2dBoot = function () {
         var action = equipped ? "已装备" : (owned ? "装备" : (freeNow ? "今日免费" : (item.price + " 零件")));
         var image = item.image ? '<img src="' + item.image + '" alt="" aria-hidden="true">' : '<span class="shop-item-glyph">◆</span>';
         var cardButton = (!owned && !freeNow && cardsLeft > 0) ? '<button class="shop-buy-button shop-card-button" type="button" data-shop-card-id="' + item.id + '" aria-label="用卡购买 ' + item.label + '">用卡免费</button>' : '';
-        return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (owned ? "已解锁" : "未解锁") + '</span><small>角色皮肤 · 纯数值加成待定（当前 0）</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" aria-label="皮肤 ' + item.label + '" ' + (equipped ? "disabled" : "") + '>' + action + '</button>' + cardButton + '</article>';
+        var bonusSummary = skinBonusSummary(item.id) || "无属性加成";
+        return '<article class="shop-item ' + (equipped ? "is-equipped" : "") + '">' + image + '<div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + (owned ? "已解锁" : "未解锁") + '</span><small>角色皮肤 · ' + bonusSummary + '</small></div><button class="shop-buy-button" type="button" data-shop-id="' + item.id + '" aria-label="皮肤 ' + item.label + '" ' + (equipped ? "disabled" : "") + '>' + action + '</button>' + cardButton + '</article>';
       }).join("");
       return;
     }

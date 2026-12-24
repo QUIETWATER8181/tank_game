@@ -48,8 +48,8 @@
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "8976421d",
-    "js/rework-config.js": "b39d042e",
+    "js/config.js": "c4e632c6",
+    "js/rework-config.js": "a631270e",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
@@ -62,17 +62,17 @@
     "js/battlefield.js": "deb574ad",
     "js/ai.js": "43126e02",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "3889ac7d",
-    "js/shop.js": "9b0cc6df",
+    "js/game.js": "8b0dc0d5",
+    "js/shop.js": "d7ace2c1",
     "js/result.js": "060f9a10",
     "js/boss.js": "6aa181fd",
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
     "js/rework-traps.js": "d137ba54",
-    "js/rework-economy.js": "c362c9be",
+    "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "f56ef84c",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "3eb3dff1"
+    "js/main.js": "1895376d"
   };
   // @generated-end
 

@@ -641,7 +641,7 @@
 
     function getSkinBonuses(skinId, cfg) {
       cfg = cfg || config;
-      return cfg.skinBonuses[skinId] || { healthPct: 0, damagePct: 0, speedPct: 0, pending: true };
+      return cfg.skinBonuses[skinId] || { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 };
     }
 
     function getLeaderboardReward(rank, cfg) {

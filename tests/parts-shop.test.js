@@ -71,13 +71,13 @@ assert.deepStrictEqual(TankGame.Config.shop.categories.map(function (category) {
 assert.strictEqual(game.purchaseShopItem("upgrades", "health").reason, "moved", "商店不再出售旧强化");
 assert.strictEqual(game.parts, 10000, "旧强化购买被拒绝且不扣款");
 assert.strictEqual(game.purchaseShopItem("boosts", "healing").ok, true, "增益仍可购买");
-assert.strictEqual(game.parts, 9500);
-assert.strictEqual(game.getShopItem("boosts", "rapidBullet").price, 4000, "急速炮弹售价应为 4000 零件");
+assert.strictEqual(game.parts, 9900);
+assert.strictEqual(game.getShopItem("boosts", "rapidBullet").price, 300, "急速炮弹售价应为 300 零件");
 assert.strictEqual(game.isShopItemAvailable("boosts", "rapidBullet", "normal"), true, "急速炮弹应适用于所有模式");
-assert.strictEqual(game.getShopItem("skins", "futureTech").price, 100000, "未来科技皮肤售价应为 100000 零件");
-assert.strictEqual(game.getShopItem("skins", "silverTank").price, 30000, "银色战车售价应为 30000 零件");
+assert.strictEqual(game.getShopItem("skins", "futureTech").price, 25000, "未来科技皮肤售价应为 25000 零件");
+assert.strictEqual(game.getShopItem("skins", "silverTank").price, 5000, "银色战车售价应为 5000 零件");
 assert.strictEqual(game.getShopItem("skins", "silverTank").image, "assets/images/tanks/silver-tank-preview.png", "银色战车应使用独立预览图");
-assert.strictEqual(game.getShopItem("items", "airSupport").price, 100000, "空中支援售价应为 100000 零件");
+assert.strictEqual(game.getShopItem("items", "airSupport").price, 600, "空中支援售价应为 600 零件");
 assert.strictEqual(game.getShopItem("items", "airSupport").maxLevel, 30, "空中支援上限应为 30 次");
 
 var airSupportGame = createGame();
@@ -132,7 +132,7 @@ assert.strictEqual(bulkGame.parts, 10000 - 2608 * 3);
 bulkGame.parts = 0;
 bulkResult = bulkGame.purchaseShopItemMax("boosts", "healing");
 assert.strictEqual(bulkResult.purchased, 0, "没有足够零件时不能购买");
-assert.strictEqual(bulkResult.nextCost, 500, "零件不足时应返回下一次购买价格");
+assert.strictEqual(bulkResult.nextCost, 100, "零件不足时应返回下一次购买价格");
 
 var cappedBulkGame = createGame();
 cappedBulkGame.setMode("endless");
@@ -161,7 +161,7 @@ assert.strictEqual(futureTechGame.player.skin, "futureTech");
 assert.strictEqual(futureTechGame.bullets[0].futureTech, true, "未来科技皮肤发射的子弹应携带专属拖尾标记");
 
 var silverTankGame = createGame();
-silverTankGame.parts = 30000;
+silverTankGame.parts = 5000;
 assert.strictEqual(silverTankGame.purchaseShopItem("skins", "silverTank").ok, true, "银色战车应可购买");
 assert.strictEqual(silverTankGame.shopData.skins.silverTank, true, "购买银色战车后应解锁");
 assert.strictEqual(silverTankGame.shopData.equippedSkin, "silverTank", "购买银色战车后应自动装备");
@@ -169,8 +169,8 @@ silverTankGame.start();
 assert.strictEqual(silverTankGame.player.skin, "silverTank", "开局玩家应使用银色战车皮肤");
 
 var lavaCoreGame = createGame();
-lavaCoreGame.parts = 50000;
-assert.strictEqual(lavaCoreGame.getShopItem("skins", "lavaCore").price, 50000, "熔岩核心售价应为 50000 零件");
+lavaCoreGame.parts = 25000;
+assert.strictEqual(lavaCoreGame.getShopItem("skins", "lavaCore").price, 25000, "熔岩核心售价应为 25000 零件");
 assert.strictEqual(lavaCoreGame.purchaseShopItem("skins", "lavaCore").ok, true, "熔岩核心应可购买");
 lavaCoreGame.start();
 lavaCoreGame.fire(lavaCoreGame.player);
@@ -181,8 +181,7 @@ game.shopData.boosts.healing = 1;
 game.shopData.items.bomb = 10;
 assert.strictEqual(game.purchaseShopItem("boosts", "healing").reason, "max");
 assert.strictEqual(game.purchaseShopItem("items", "bomb").reason, "max");
-assert.strictEqual(game.isShopItemAvailable("items", "mudTruck", "endless"), true);
-assert.strictEqual(game.isShopItemAvailable("items", "mudTruck", "brave"), false);
+assert.strictEqual(game.getShopItem("items", "mudTruck"), null, "泥头车已永久下架");
 
 game.setMode("endless");
 game.shopData.boosts.healing = 1;

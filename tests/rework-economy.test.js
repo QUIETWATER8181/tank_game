@@ -100,8 +100,11 @@ assert.strictEqual(Economy.getFieldSkillUpgradeCost({ unlockedFieldSkills: { mec
 assert.strictEqual(Economy.getCharacterForSkin("red"), "standard");
 assert.strictEqual(Economy.getCharacterForSkin("futureTech"), "prototype");
 assert.strictEqual(Economy.getCharacter("prototype").skins.indexOf("lavaCore") !== -1, true);
-assert.strictEqual(Economy.getSkinBonuses("futureTech").pending, true);
-assert.strictEqual(Economy.getSkinBonuses("futureTech").damagePct, 0, "皮肤纯数值加成待定，当前为0");
+assert.strictEqual(Economy.getSkinBonuses("futureTech").attackFlat, 10, "未来科技固定攻击 +10");
+assert.strictEqual(Economy.getSkinBonuses("futureTech").attackSpeedPct, 3, "未来科技攻速 +3%");
+assert.strictEqual(Economy.getSkinBonuses("futureTech").moveSpeedPct, 5, "未来科技移速 +5%");
+assert.strictEqual(Economy.getSkinBonuses("silverTank").moveSpeedPct, -2, "银色战车移速 -2%");
+assert.strictEqual("pending" in Economy.getSkinBonuses("futureTech"), false, "皮肤数值已定稿，不再标 pending");
 
 [
   [1, 100, "shopFullUnlock"], [2, 90, "purchaseCards5"], [3, 80, "purchaseCards3"],
@@ -264,8 +267,8 @@ assert.strictEqual(skins.player.skin, "red");
 assert.strictEqual(skins.player.character, "standard");
 assert.strictEqual(skins.equipCharacter("prototype"), true);
 assert.strictEqual(skins.shopData.equippedSkin, "futureTech", "切回角色恢复该角色上次皮肤");
-assert.strictEqual(skins.getSkinStatMultiplier("healthPct"), 1, "暂定皮肤数值为0");
-skins.parts = 30000;
+assert.strictEqual(skins.getSkinStatMultiplier("healthPct"), 1, "旧百分比字段保留兼容，当前为 0");
+skins.parts = 5000;
 assert.strictEqual(skins.purchaseShopItem("skins", "silverTank").ok, true);
 assert.strictEqual(skins.shopData.equippedCharacter, "prototype");
 assert.strictEqual(skins.shopData.equippedSkin, "silverTank");
@@ -332,7 +335,7 @@ withNow(perkNow, function () {
   assert.strictEqual(freeBuy.cost, 0);
   assert.strictEqual(fullGame.parts, 0, "免费不扣零件");
   assert.strictEqual(fullGame.getShopLevel("boosts", "healing"), 1);
-  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 500, "同一件商品免费一次后恢复原价");
+  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 100, "同一件商品免费一次后恢复原价");
   assert.strictEqual(fullGame.getShopCost("items", "bomb"), 0, "其他商品仍然免费");
   assert.strictEqual(fullGame.purchaseShopItem("items", "bomb").free, true, "消耗品也适用");
   assert.strictEqual(fullGame.getShopLevel("items", "bomb"), 1);
@@ -346,7 +349,7 @@ withNow(perkNow, function () {
 });
 withNow(perkNext, function () {
   assert.strictEqual(fullGame.getShopCost("items", "bomb"), 2608, "全解锁次日失效");
-  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 500);
+  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 100);
 });
 var fullReloaded = createGame("endless", null, true);
 assert.strictEqual(fullReloaded.getDailyPerkStatus(perkNow).fullUnlock, true, "全解锁刷新后仍生效");

@@ -673,16 +673,17 @@
       { id: "standard", label: "标准型", description: "经典车体；红/黄/蓝/绿涂装属于该角色。", skins: ["default", "red", "yellow", "blue", "green"] },
       { id: "prototype", label: "原型车", description: "高级车体；未来科技、银色战车、熔岩核心属于该角色。", skins: ["default", "futureTech", "silverTank", "lavaCore"] }
     ],
-    // 皮肤只能加纯数值，不加机制。具体数值待用户确认，当前全部为 0，结构已接通。
+    // 2026-12-24 夜用户给定：固定生命 / 攻击、攻速、移速。healthPct / damagePct / speedPct 保留为旧比例字段（当前为 0）。
+    // 攻速按冷却倍率处理：fireRateMultiplier /= 1 + attackSpeedPct / 100；移速与现有倍率乘算。
     skinBonuses: {
-      default: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      red: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      yellow: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      blue: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      green: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      futureTech: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      silverTank: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true },
-      lavaCore: { healthPct: 0, damagePct: 0, speedPct: 0, pending: true }
+      default: { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 },
+      red: { healthFlat: 0, attackFlat: 5, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 },
+      yellow: { healthFlat: 0, attackFlat: 0, attackSpeedPct: 3, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 },
+      blue: { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 3, healthPct: 0, damagePct: 0, speedPct: 0 },
+      green: { healthFlat: 20, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 },
+      futureTech: { healthFlat: 0, attackFlat: 10, attackSpeedPct: 3, moveSpeedPct: 5, healthPct: 0, damagePct: 0, speedPct: 0 },
+      silverTank: { healthFlat: 25, attackFlat: 5, attackSpeedPct: 2, moveSpeedPct: -2, healthPct: 0, damagePct: 0, speedPct: 0 },
+      lavaCore: { healthFlat: 50, attackFlat: 10, attackSpeedPct: 1, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 }
     },
     contracts: {
       stealth: {
@@ -710,7 +711,8 @@
     confirmed: {
       date: "2026-12-22",
       by: "user",
-      decisionDoc: "docs/待定项决策清单.md"
+      decisionDoc: "docs/待定项决策清单.md",
+      shopRebalance: { date: "2026-12-24", by: "user", decisionDoc: "交接文档.md" }
     }
   };
 

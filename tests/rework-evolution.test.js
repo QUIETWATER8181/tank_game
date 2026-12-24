@@ -206,7 +206,7 @@ assert.strictEqual(maxGame.player.maxHealth, 250, "局内生命奖励仍叠加�
 // ---------------------------------------------------------------- 商店：强化下架；增益 / 道具 / 皮肤保留
 assert.deepStrictEqual(Config.shop.categories.map(function (category) { return category.id; }), ["boosts", "items", "skins"], "商店只剩 增益 / 道具 / 皮肤");
 assert.strictEqual(Config.shop.boosts.length, 5, "增益仍 5 项");
-assert.strictEqual(Config.shop.items.length, 5, "道具仍 5 项");
+assert.strictEqual(Config.shop.items.length, 4, "泥头车删除后道具为 4 项");
 assert.strictEqual(Config.shop.skins.length, 8, "皮肤仍 8 项");
 assert.strictEqual(Config.shop.upgrades.length, 3, "旧强化表只留作迁移");
 var shopGame = createGame("endless");

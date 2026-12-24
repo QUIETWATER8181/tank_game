@@ -29,7 +29,7 @@ Cloudflare Workers + D1 + Cron 的全服每日无尽排行榜与每日战报广�
 - 基础限制：仅 `endless`、分数 `0..100000000` 的整数、同玩家 10 秒提交冷却、`playerId` 仅 `[A-Za-z0-9_-]{3,64}`、昵称去控制/HTML 字符并截到 12 字。**客户端上报分数与 `level` 仍可伪造，严格校验（服务端回放/种子校验）尚未做。**
 - 战报卡沿用现有 `playerId/nickname`，不另建匿名账号。评论 1–120 字，发评论 5 秒冷却；违禁词、空白归一化后的简单匹配为轻量治理，管理员仍可人工屏蔽/恢复/删除。公告最多 500 字，新公告默认置顶，可取消置顶/重新置顶/删除。
 - 管理员口令只放在 Worker secret `ADMIN_TOKEN`（本地 `--admin-token`），**不要写进 `wrangler.toml`、前端源码或 `localStorage`**。客户端只把口令放 `sessionStorage`，并通过 `Authorization: Bearer ...` 发送；没有配置 secret 时所有管理接口返回 `503 admin_unconfigured`。
-- 每日奖励表与客户端 `ReworkConfig.economy.leaderboard.dailyRewards` 一致；只结算前 1000 名。次日效果只发字段（`shopFullUnlockDate` / `purchaseCards` / `frenzyNextBattleDate`），消费语义仍待用户确认。
+- 每日奖励表与客户端 `ReworkConfig.economy.leaderboard.dailyRewards` 一致；只结算前 1000 名。次日效果字段（`shopFullUnlockDate` / `purchaseCards` / `frenzyNextBattleDate`）已由客户端消费，规则见 [交接文档](../../交接文档.md) §3。
 - 历史战报直接读取 D1 中保留的 `scores` 日记录；当前没有自动清理/归档策略，数据量增长后需要另定保留期。广场通过 12 秒客户端轮询刷新，没有接 Supabase Realtime/WebSocket。
 
 ## 每日结算
@@ -41,11 +41,11 @@ Cloudflare Workers + D1 + Cron 的全服每日无尽排行榜与每日战报广�
 
 ## 已部署实例（2026-12-22）
 
-- **账号**：`tianniao1a2s3d4f@163.com`（Account `66bf99015438b523a479cc03e7d564dc`）。
-- **D1**：`steel-journey-leaderboard`，ID `bf13a2eb-3535-46bc-8b49-88638c9a8928`，区域 APAC；`0001_init.sql` 与 `0002_plaza.sql` 已远程应用，无待执行迁移。
+- **账号**：生产账号信息不入库；部署者用本机已授权的 Wrangler 登录。
+- **D1**：`steel-journey-leaderboard`，区域 APAC；真实 `database_id` 见 `wrangler.toml`，不在文档中抄录。`0001_init.sql` 与 `0002_plaza.sql` 已远程应用，无待执行迁移。
 - **Worker**：`steel-journey-leaderboard`；客户端使用自定义域名 **<https://sj-leaderboard.quietwater-ds.xyz>**（`quietwater-ds.xyz` active zone）。账号也已注册 `quietwater8181.workers.dev`，但 `*.workers.dev` 在本机/国内不稳定，不作为客户端端点。
 - **Cron**：`0 16 * * *`（UTC 16:00 = 北京时间次日 00:00），部署输出已确认 trigger。
-- **管理员**：`ADMIN_TOKEN` 已设置为 256-bit 随机 secret（`npx wrangler secret list` 只返回名称）；同一口令存本机 Windows 凭据管理器 Generic Credential `steel-journey-leaderboard-admin`（用户名 `admin`）。**不要从仓库/文档读取或写入口令；需要重置时运行 `npx wrangler secret put ADMIN_TOKEN`。**
+- **管理员**：`ADMIN_TOKEN` 已设置为随机 secret（`npx wrangler secret list` 只返回名称），口令由用户保管。**不要把口令写进仓库 / 文档 / 聊天；需要重置时运行 `npx wrangler secret put ADMIN_TOKEN`。**
 - **CORS/端点**：`wrangler.toml` 的 `ALLOWED_ORIGIN = "https://quietwater8181.github.io"`；`index.html` 与 `发布包/index.html` 的 `steel-leaderboard-endpoint` 均为 `https://sj-leaderboard.quietwater-ds.xyz`。
 - **真实端点 smoke**：已通过 `GET /health`、管理员 verify、两个玩家提交（含 `level`）、10s 提交冷却 429、`top` 排序、`plaza` 战报卡、点赞幂等/取消、评论发布/冷却/管理员屏蔽/隐藏读取/恢复/作者删除、公告创建/取消置顶/置顶/公开读取/删除；测试数据已清理，生产 D1 计数归零。**线上只读浏览器 smoke 也已通过**：`https://quietwater8181.github.io/tank_game/index.html` 读取生产 meta、远程模式 `online=true`、广场页签可打开、`consoleErrors=[]`。
 
