@@ -30,6 +30,7 @@ require(path.join(root, "js", "boss.js"));
 require(path.join(root, "js", "field-skills.js"));
 require(path.join(root, "js", "rework-traps.js"));
 var Economy = require(path.join(root, "js", "rework-economy.js"));
+require(path.join(root, "js", "rework-evolution.js"));
 var config = TankGame.ReworkConfig;
 
 function createGame(mode, environmentId, keepStorage) {
@@ -318,32 +319,34 @@ var perkNow = Date.UTC(2026, 11, 22, 4, 0, 0); // 北京时间 2026-12-22 12:00
 var perkDay = Economy.beijingDateKey(perkNow);
 var perkNext = perkNow + 86400000;
 
-// A1 商店暂时全解锁：榜单日次日、四类商店商品每件免费购买 1 次；不含改装；跨日失效。
+// A1 商店暂时全解锁：榜单日次日、商店三个页签每件商品免费购买 1 次；不含进化树；跨日失效。
 var fullGame = createGame("endless");
 fullGame.parts = 0;
 fullGame.leaderboardMock.perks = { shopFullUnlockDate: perkDay };
 assert.strictEqual(fullGame.getDailyPerkStatus(perkNow).fullUnlock, true);
 withNow(perkNow, function () {
-  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 0, "全解锁当天第一件免费");
-  var freeBuy = fullGame.purchaseShopItem("upgrades", "health");
+  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 0, "全解锁当天第一件免费");
+  var freeBuy = fullGame.purchaseShopItem("boosts", "healing");
   assert.strictEqual(freeBuy.ok, true);
   assert.strictEqual(freeBuy.free, true);
   assert.strictEqual(freeBuy.cost, 0);
   assert.strictEqual(fullGame.parts, 0, "免费不扣零件");
-  assert.strictEqual(fullGame.getShopLevel("upgrades", "health"), 1);
-  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 125, "同一件商品免费一次后恢复原价");
-  assert.strictEqual(fullGame.purchaseShopItem("upgrades", "health").reason, "parts", "已用过的商品不再免费");
-  assert.strictEqual(fullGame.getShopCost("upgrades", "attack"), 0, "其他商品仍然免费");
-  assert.strictEqual(fullGame.purchaseShopItem("items", "mortar").free, true, "消耗品也适用");
-  assert.strictEqual(fullGame.getShopLevel("items", "mortar"), 1);
+  assert.strictEqual(fullGame.getShopLevel("boosts", "healing"), 1);
+  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 500, "同一件商品免费一次后恢复原价");
+  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 0, "其他商品仍然免费");
+  assert.strictEqual(fullGame.purchaseShopItem("items", "bomb").free, true, "消耗品也适用");
+  assert.strictEqual(fullGame.getShopLevel("items", "bomb"), 1);
+  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 2608, "已用过的道具恢复原价");
+  assert.strictEqual(fullGame.purchaseShopItem("items", "bomb").reason, "parts", "已用过的商品不再免费");
   assert.strictEqual(fullGame.purchaseShopItem("skins", "red").free, true, "皮肤也适用");
   assert.strictEqual(fullGame.shopData.skins.red, true);
-  assert.strictEqual(fullGame.getRefitItem("fieldSkill:mechanicalAscension").cost, 1200, "改装不免费");
+  assert.strictEqual(fullGame.getRefitItem("fieldSkill:mechanicalAscension").cost, 1200, "进化树不免费");
+  assert.strictEqual(fullGame.purchaseEvolutionNode("armor1").reason, "parts", "进化树节点不吃商店全解锁");
   assert.strictEqual(Object.keys(fullGame.getDailyPerkStatus(perkNow).fullUnlockUsed).length, 3);
 });
 withNow(perkNext, function () {
-  assert.strictEqual(fullGame.getShopCost("upgrades", "attack"), 300, "全解锁次日失效");
-  assert.strictEqual(fullGame.getShopCost("upgrades", "health"), 125);
+  assert.strictEqual(fullGame.getShopCost("items", "bomb"), 2608, "全解锁次日失效");
+  assert.strictEqual(fullGame.getShopCost("boosts", "healing"), 500);
 });
 var fullReloaded = createGame("endless", null, true);
 assert.strictEqual(fullReloaded.getDailyPerkStatus(perkNow).fullUnlock, true, "全解锁刷新后仍生效");

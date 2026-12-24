@@ -135,7 +135,7 @@ window.__steel2dBoot = function () {
   var shopStatus = document.getElementById("shopStatus");
   var shopPartsValue = document.getElementById("shopPartsValue");
   var shopCategory = "shop";
-  var shopSubCategory = "upgrades";
+  var shopSubCategory = "boosts";
   var lastLeaderboardRevision = 0;
   var plazaUi = {
     comments: Object.create(null),
@@ -348,11 +348,12 @@ window.__steel2dBoot = function () {
     recordSummary.textContent = "本机纪录：最高 " + String(record.highScore || 0).padStart(4, "0") + " · 最快 " + formatTime(record.bestTime);
   }
 
-  var shopTabLabels = { shop: "商店", refit: "改装", leaderboard: "排行榜", plaza: "战报广场" };
-  var shopEyebrowLabels = { shop: "零件整备中心", refit: "永久改装", leaderboard: "每日无尽竞速", plaza: "每日战报" };
+  var shopTabLabels = { shop: "商店", refit: "进化树", leaderboard: "排行榜", plaza: "战报广场" };
+  var shopEyebrowLabels = { shop: "零件整备中心", refit: "永久进化", leaderboard: "每日无尽竞速", plaza: "每日战报" };
+  var EVO_TIER_ROMAN = ["I", "II", "III", "IV", "V"];
 
   function shopTabStatus(category) {
-    if (category === "refit") { return "选择一项改装"; }
+    if (category === "refit") { return "点亮进化节点"; }
     if (category === "leaderboard") { return "每日排行榜"; }
     if (category === "plaza") { return "每日战报广场"; }
     return "选择一项商品";
@@ -392,11 +393,141 @@ window.__steel2dBoot = function () {
       (remote ? '<div class="economy-line leaderboard-nickname-line"><strong>车长昵称</strong><span class="leaderboard-nickname-field"><input id="leaderboardNicknameInput" type="text" maxlength="' + TankGame.ReworkConfig.economy.leaderboard.nicknameMaxLength + '" value="' + escapeHtml(game.economyData.profile.nickname) + '" aria-label="车长昵称" autocomplete="off"><button type="button" class="secondary-button economy-claim-button" data-economy-action="save-nickname">保存昵称</button></span></div><div id="leaderboardBoard" class="leaderboard-board">' + leaderboardBoardMarkup() + '</div><div class="economy-line leaderboard-plaza-entry"><strong>每日战报广场</strong><span>战报卡 · 点赞 · 简短评论 · 管理员公告</span><button type="button" class="secondary-button economy-claim-button" data-economy-action="open-plaza">进入广场</button></div>' : '<p class="economy-note">离线本机榜：由本地成绩与本地机器人生成，不与其他玩家联网比较。</p>');
   }
 
+  var EVO_SKILL_BLURBS = {
+    mechanicalAscension: "回血 20% · 护盾 +1 · 攻击 / 移速 / 攻速 / 弹速提升",
+    undyingTotem: "主动回血 + 护盾；倒下时消耗能量复活",
+    trumpCard: "斩击 / 领域两种用法；每级降低耗能",
+    voodooBullet: "毒弹：持续耗能，叠加毒伤",
+    paradiseMade: "持续 20 秒，受击自动传送闪避",
+    bitterWinter: "冻结敌军 15 秒，BOSS 冻结时长减半"
+  };
+
+  function evolutionPips(level, maxLevel) {
+    var html = "";
+    for (var i = 1; i <= maxLevel; i += 1) {
+      html += '<i class="' + (i <= level ? "is-on" : "") + '"></i>';
+    }
+    return '<span class="evo-pips" aria-hidden="true">' + html + '</span>';
+  }
+
+  function evolutionNodeMarkup(node, tree, branchById, slotById, parts) {
+    var branch = branchById[node.branch];
+    var statusClass = node.status === "owned" ? "is-owned" : (node.status === "available" ? "is-available" : "is-locked");
+    var tier = tree.tiers[node.tier - 1];
+    var stateText;
+    if (node.status === "owned") {
+      stateText = "已点亮";
+    } else if (node.status === "available") {
+      stateText = "点亮 · " + node.cost + " 零件";
+    } else if (node.status === "locked-tier") {
+      stateText = "阶段未开 · " + (tier ? tier.count + "/" + tier.required : "");
+    } else {
+      var previous = slotById[node.branch + (node.tier - 1)];
+      stateText = previous ? "需先点亮 " + previous.name : "未解锁";
+    }
+    var unaffordable = node.status === "available" && parts < node.cost;
+    var disabled = node.status !== "available";
+    var effect = "+" + branch.perNode + branch.unit + " " + branch.statLabel;
+    return '<button type="button" class="evo-node ' + statusClass + (unaffordable ? " is-unaffordable" : "") + '" data-evo-node="' + node.id + '" data-evo-status="' + node.status + '"' + (disabled ? " disabled" : "") + ' title="' + escapeHtml(node.name + " · " + node.flavor + " · " + effect) + '">' +
+      '<span class="evo-node-tier">阶段 ' + EVO_TIER_ROMAN[node.tier - 1] + '</span>' +
+      '<strong class="evo-node-name">' + node.name + '</strong>' +
+      '<span class="evo-node-flavor">' + node.flavor + '</span>' +
+      '<span class="evo-node-effect">' + effect + '</span>' +
+      '<span class="evo-node-state">' + stateText + '</span>' +
+      '</button>';
+  }
+
+  function evolutionTreeMarkup() {
+    var tree = game.getEvolutionTree();
+    var Rework = TankGame.ReworkConfig;
+    var branchById = {};
+    var slotById = {};
+    tree.branches.forEach(function (branch) { branchById[branch.id] = branch; });
+    tree.nodes.forEach(function (node) { slotById[node.branch + node.tier] = node; });
+
+    var statCards = tree.branches.map(function (branch) {
+      var progress = branch.cap > branch.base ? (branch.current - branch.base) / (branch.cap - branch.base) : 0;
+      return '<div class="evo-stat is-' + branch.id + '">' +
+        '<div class="evo-stat-head"><span>' + branch.statLabel + '</span><small>基础 ' + branch.base + branch.unit + '</small></div>' +
+        '<strong>' + branch.current + '<small>' + branch.unit + ' / ' + branch.cap + branch.unit + '</small></strong>' +
+        '<div class="evo-meter"><i style="width:' + Math.round(progress * 100) + '%"></i></div>' +
+        '<small>每节点 +' + branch.perNode + branch.unit + ' · Lv.' + branch.level + ' / ' + branch.maxLevel + '</small>' +
+        '</div>';
+    }).join("");
+
+    var tierHeads = '<div class="evo-tree-root"><span class="evo-root-mark">◈</span><span><strong>底盘核心</strong><small>三条进化路线</small></span></div>' + tree.tiers.map(function (tier) {
+      var label = tier.tier === 1 ? "起始层 · 开放" : (tier.unlocked ? "已开启" : "上一层 " + tier.count + " / " + tier.required);
+      return '<div class="evo-tier-head ' + (tier.unlocked ? "is-open" : "is-locked") + '"><strong>阶段 ' + EVO_TIER_ROMAN[tier.tier - 1] + '</strong><small>' + label + '</small></div>';
+    }).join("");
+
+    var lanes = tree.branches.map(function (branch) {
+      var laneNodes = tree.nodes.filter(function (node) { return node.branch === branch.id; }).sort(function (a, b) { return a.tier - b.tier; });
+      return '<div class="evo-lane is-' + branch.id + '">' +
+        '<div class="evo-lane-title"><span class="evo-lane-glyph">' + branch.glyph + '</span><span><strong>' + branch.label + '</strong><small>每节点 +' + branch.perNode + branch.unit + ' ' + branch.shortStat + '</small></span></div>' +
+        laneNodes.map(function (node) { return evolutionNodeMarkup(node, tree, branchById, slotById, game.parts); }).join("") +
+        '</div>';
+    }).join("");
+
+    var envLabels = {};
+    Rework.environments.forEach(function (environment) { envLabels[environment.id] = environment.label; });
+    var refitItems = game.getRefitItems();
+    var skillCards = refitItems.filter(function (item) { return item.kind === "fieldSkill"; }).map(function (item) {
+      var skill = Rework.fieldSkills[item.skillId] || {};
+      var environmentLabel = envLabels[skill.environmentId] || "";
+      var action = item.cost === null ? "已满级" : (item.level === 0 ? "解锁 · " + item.cost + " 零件" : "升级 · " + item.cost + " 零件");
+      var cardClass = item.level === 0 ? "is-locked" : (item.cost === null ? "is-max" : "is-unlocked");
+      return '<article class="evo-skill-card ' + cardClass + '">' +
+        '<div class="evo-skill-head"><span class="evo-skill-glyph">' + (item.level === 0 ? "◇" : "◆") + '</span><div><h4>' + item.label + '</h4><small>' + environmentLabel + ' · Lv.' + item.level + ' / ' + item.maxLevel + '</small></div></div>' +
+        evolutionPips(item.level, item.maxLevel) +
+        '<p class="evo-skill-blurb">' + (EVO_SKILL_BLURBS[item.skillId] || "") + '</p>' +
+        '<p class="evo-skill-desc">' + item.description + '</p>' +
+        '<button type="button" class="shop-buy-button evo-buy-button" data-refit-id="' + item.id + '" aria-label="' + (item.level === 0 ? "解锁" : "升级") + ' ' + item.label + '"' + (item.cost === null ? " disabled" : "") + '>' + action + '</button>' +
+        '</article>';
+    }).join("");
+
+    var idleItem = refitItems.filter(function (item) { return item.kind === "idle"; })[0];
+    var logistics = "";
+    if (idleItem) {
+      var idleAction = idleItem.cost === null ? "已满级" : (idleItem.level === 0 ? "解锁 · " + idleItem.cost + " 零件" : "扩容 · " + idleItem.cost + " 零件");
+      logistics = '<article class="evo-logi-card">' +
+        '<div class="evo-logi-copy"><div class="evo-skill-head"><span class="evo-skill-glyph">⚙</span><div><h4>' + idleItem.label + ' <small>Lv.' + idleItem.level + ' / ' + idleItem.maxLevel + '</small></h4><small>挂机产出扩容 · 独立于三条属性路线</small></div></div>' +
+        evolutionPips(idleItem.level, idleItem.maxLevel) +
+        '<p class="evo-skill-desc">' + idleItem.description + '</p></div>' +
+        '<button type="button" class="shop-buy-button evo-buy-button" data-refit-id="' + idleItem.id + '" aria-label="' + (idleItem.level === 0 ? "解锁" : "扩容") + ' ' + idleItem.label + '"' + (idleItem.cost === null ? " disabled" : "") + '>' + idleAction + '</button>' +
+        '</article>';
+    }
+
+    return '<div id="evolutionTree" class="evo-shell">' +
+      '<div class="evo-summary">' +
+        '<div class="evo-summary-head"><div><strong>底盘进化图谱</strong><span>点亮节点，永久强化属性 · 仅在无尽 / 勇者 / 爆破生效</span></div>' +
+        '<div class="evo-summary-count"><b>' + tree.owned + '</b> / ' + tree.total + ' 节点已点亮<small>已投入 ' + tree.spent + ' 零件</small></div></div>' +
+        '<div class="evo-stats">' + statCards + '</div>' +
+      '</div>' +
+      '<div class="evo-tree-scroll"><div class="evo-tree" role="group" aria-label="属性进化树">' +
+        '<div class="evo-tree-head">' + tierHeads + '</div>' + lanes +
+      '</div></div>' +
+      '<p class="evo-swipe-hint">左右滑动查看完整进化树</p>' +
+      '<div class="evo-legend"><span><i class="evo-dot is-owned"></i>已点亮</span><span><i class="evo-dot is-available"></i>可点亮</span><span><i class="evo-dot is-locked"></i>未解锁</span><span class="evo-legend-rule">路线规则：同线逐阶点亮；上一阶段任意点亮 2 个节点后，下一阶段开放。</span></div>' +
+      '<section class="evo-section evo-skills" aria-label="环境专精">' +
+        '<div class="evo-section-head"><div><h3>环境专精</h3><p>六条场地技能进化线 · 解锁后进入对应环境自动生效 · G 键触发</p></div><small>永久解锁 · 每级耗能 -2</small></div>' +
+        '<div class="evo-skill-grid">' + skillCards + '</div>' +
+      '</section>' +
+      '<section class="evo-section evo-logistics" aria-label="后勤线">' +
+        '<div class="evo-section-head"><div><h3>后勤线</h3><p>挂机产出扩容 · 独立于三条属性路线</p></div></div>' +
+        logistics +
+      '</section>' +
+      '</div>';
+  }
+
   function renderShop() {
     var Rework = TankGame.ReworkConfig;
     var leaderboardConnection = game.getLeaderboardConnection ? game.getLeaderboardConnection() : { remote: false, online: true, lastSyncAt: 0 };
     var leaderboardRemote = Boolean(leaderboardConnection.remote);
     if (shopCategory === "plaza" && !leaderboardRemote) { shopCategory = "shop"; }
+    if (shopCategory === "shop" && !Config.shop.categories.some(function (category) { return category.id === shopSubCategory; })) {
+      shopSubCategory = Config.shop.categories[0].id;
+    }
+    shopItems.classList.toggle("is-evolution", shopCategory === "refit");
     if (shopDialog) { shopDialog.dataset.view = shopCategory; }
     if (shopTitle) { shopTitle.textContent = shopTabLabels[shopCategory] || "商店"; }
     if (shopEyebrow) { shopEyebrow.textContent = shopEyebrowLabels[shopCategory] || "零件整备中心"; }
@@ -436,11 +567,7 @@ window.__steel2dBoot = function () {
     }
     shopItems.hidden = false;
     if (shopCategory === "refit") {
-      shopItems.innerHTML = game.getRefitItems().map(function (item) {
-        var action = item.cost === null ? "已满级" : (item.level === 0 ? "解锁 " + item.cost + " 零件" : "升级 " + item.cost + " 零件");
-        var statusText = item.kind === "fieldSkill" ? (item.level === 0 ? "未解锁 · 0 / " + item.maxLevel : "已解锁 · Lv." + item.level + " / " + item.maxLevel) : "Lv." + item.level + " / " + item.maxLevel;
-        return '<article class="shop-item refit-item"><span class="shop-item-glyph">⚙</span><div class="shop-item-copy"><h3>' + item.label + '</h3><p>' + item.description + '</p><span>' + statusText + '</span><small>坦克改装 · 2026-12-22 定稿</small></div><button class="shop-buy-button" type="button" data-refit-id="' + item.id + '" aria-label="改装 ' + item.label + '" ' + (item.cost === null ? "disabled" : "") + '>' + action + '</button></article>';
-      }).join("");
+      shopItems.innerHTML = evolutionTreeMarkup();
       return;
     }
     var itemCategory = shopItemCategory();
@@ -1342,11 +1469,33 @@ window.__steel2dBoot = function () {
   }
   shopItems.addEventListener("click", function (event) {
     var economyButton = event.target.closest("[data-economy-action]");
+    var evoButton = event.target.closest("[data-evo-node]");
     var refitButton = event.target.closest("[data-refit-id]");
     var refitItem;
     var refitResult;
     if (economyButton) {
       runEconomyAction(economyButton.dataset.economyAction);
+      return;
+    }
+    if (evoButton) {
+      var evoNode = game.getEvolutionNode(evoButton.dataset.evoNode);
+      var evoResult = game.purchaseEvolutionNode(evoButton.dataset.evoNode);
+      if (evoResult.ok && evoNode) {
+        var evoBranch = TankGame.ReworkEvolution.getBranch(evoResult.branch);
+        shopStatus.textContent = "已点亮 " + evoNode.name + " · " + evoBranch.statLabel + " +" + evoBranch.perNode + evoBranch.unit;
+      } else if (evoResult.reason === "parts") {
+        shopStatus.textContent = "零件不足，还需要 " + evoResult.shortfall + " 零件";
+      } else if (evoResult.reason === "locked-tier") {
+        shopStatus.textContent = "上一阶段尚未点亮 2 个节点，阶段未开启";
+      } else if (evoResult.reason === "locked-prereq") {
+        shopStatus.textContent = "需要先点亮同线的上一阶节点";
+      } else if (evoResult.reason === "owned") {
+        shopStatus.textContent = "该节点已点亮";
+      } else {
+        shopStatus.textContent = "无法点亮该节点";
+      }
+      renderShop();
+      syncInterface();
       return;
     }
     if (refitButton) {

@@ -20,7 +20,7 @@
 
   Game.prototype.getShopLevel = function (category, id) {
     if (category === "skins") { return this.shopData.skins[id] ? 1 : 0; }
-    return this.shopData[category] && this.shopData[category][id] || 0;
+    return (this.shopData[category] && this.shopData[category][id]) || 0;
   };
 
   Game.prototype.getShopCost = function (category, id, now) {
@@ -38,6 +38,8 @@
 
   Game.prototype.purchaseShopItem = function (category, id, options) {
     options = options || {};
+    // 2026-12-24：强化已迁入进化树（game.purchaseEvolutionNode），商店不再出售。
+    if (category === "upgrades") { return { ok: false, reason: "moved" }; }
     var now = options.now;
     var useCard = Boolean(options.useCard);
     var freeByUnlock = false;

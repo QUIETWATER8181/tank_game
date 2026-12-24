@@ -66,13 +66,12 @@ assert.strictEqual(game.settleParts(true), 0, "同一局不能重复发放通关
 
 game.parts = 10000;
 game.shopData = game.loadShopData();
-assert.strictEqual(game.getShopCost("upgrades", "health"), 100);
-assert.strictEqual(game.purchaseShopItem("upgrades", "health").ok, true);
-assert.strictEqual(game.getShopCost("upgrades", "health"), 125);
-assert.strictEqual(game.getShopCost("upgrades", "attack"), 300);
-assert.strictEqual(game.getShopCost("upgrades", "speed"), 1000);
-assert.strictEqual(game.purchaseShopItem("upgrades", "speed").ok, true);
-assert.strictEqual(game.getShopCost("upgrades", "speed"), 2000);
+game.setMode("endless");
+assert.deepStrictEqual(TankGame.Config.shop.categories.map(function (category) { return category.id; }), ["boosts", "items", "skins"], "2026-12-24：强化迁入进化树，商店保留 增益 / 道具 / 皮肤");
+assert.strictEqual(game.purchaseShopItem("upgrades", "health").reason, "moved", "商店不再出售旧强化");
+assert.strictEqual(game.parts, 10000, "旧强化购买被拒绝且不扣款");
+assert.strictEqual(game.purchaseShopItem("boosts", "healing").ok, true, "增益仍可购买");
+assert.strictEqual(game.parts, 9500);
 assert.strictEqual(game.getShopItem("boosts", "rapidBullet").price, 4000, "急速炮弹售价应为 4000 零件");
 assert.strictEqual(game.isShopItemAvailable("boosts", "rapidBullet", "normal"), true, "急速炮弹应适用于所有模式");
 assert.strictEqual(game.getShopItem("skins", "futureTech").price, 100000, "未来科技皮肤售价应为 100000 零件");
@@ -123,24 +122,26 @@ assert.strictEqual(endlessEffectGame.getSupportCooldown(), 2, "呼叫支援最�
 
 var bulkGame = createGame();
 bulkGame.setMode("endless");
-bulkGame.parts = 700;
-var bulkResult = bulkGame.purchaseShopItemMax("upgrades", "health");
+bulkGame.parts = 10000;
+var bulkResult = bulkGame.purchaseShopItemMax("items", "bomb");
 assert.strictEqual(bulkResult.ok, true);
-assert.strictEqual(bulkResult.purchased, 4, "一键购买应按递增价格尽可能购买");
-assert.strictEqual(bulkResult.cost, 550);
-assert.strictEqual(bulkGame.shopData.upgrades.health, 4);
-assert.strictEqual(bulkGame.parts, 150);
+assert.strictEqual(bulkResult.purchased, 3, "一键购买应尽可能多买");
+assert.strictEqual(bulkResult.cost, 2608 * 3);
+assert.strictEqual(bulkGame.shopData.items.bomb, 3);
+assert.strictEqual(bulkGame.parts, 10000 - 2608 * 3);
+bulkGame.parts = 0;
 bulkResult = bulkGame.purchaseShopItemMax("boosts", "healing");
 assert.strictEqual(bulkResult.purchased, 0, "没有足够零件时不能购买");
 assert.strictEqual(bulkResult.nextCost, 500, "零件不足时应返回下一次购买价格");
 
 var cappedBulkGame = createGame();
+cappedBulkGame.setMode("endless");
 cappedBulkGame.parts = 100000;
-cappedBulkGame.shopData.upgrades.speed = 19;
-bulkResult = cappedBulkGame.purchaseShopItemMax("upgrades", "speed");
+cappedBulkGame.shopData.items.mortar = 99;
+bulkResult = cappedBulkGame.purchaseShopItemMax("items", "mortar");
 assert.strictEqual(bulkResult.purchased, 1, "一键购买不能超过物品上限");
-assert.strictEqual(cappedBulkGame.shopData.upgrades.speed, 20);
-assert.strictEqual(cappedBulkGame.purchaseShopItemMax("upgrades", "speed").reason, "max");
+assert.strictEqual(cappedBulkGame.shopData.items.mortar, 100);
+assert.strictEqual(cappedBulkGame.purchaseShopItemMax("items", "mortar").reason, "max");
 
 var exclusiveBulkGame = createGame();
 exclusiveBulkGame.setMode("endless");

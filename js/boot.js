@@ -41,14 +41,15 @@
     "js/field-skills.js",
     "js/rework-traps.js",
     "js/rework-economy.js",
+    "js/rework-evolution.js",
     "js/rework-leaderboard.js",
     "js/main.js"
   ];
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "f30cc04a",
-    "js/rework-config.js": "6bcaafc7",
+    "js/config.js": "8976421d",
+    "js/rework-config.js": "b39d042e",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
@@ -61,16 +62,17 @@
     "js/battlefield.js": "deb574ad",
     "js/ai.js": "43126e02",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "88fa0fb1",
-    "js/shop.js": "a482e543",
+    "js/game.js": "3889ac7d",
+    "js/shop.js": "9b0cc6df",
     "js/result.js": "060f9a10",
     "js/boss.js": "6aa181fd",
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
     "js/rework-traps.js": "d137ba54",
-    "js/rework-economy.js": "7bdb9253",
+    "js/rework-economy.js": "c362c9be",
+    "js/rework-evolution.js": "f56ef84c",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "a2824496"
+    "js/main.js": "3eb3dff1"
   };
   // @generated-end
 

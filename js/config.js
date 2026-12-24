@@ -166,11 +166,12 @@
     }),
     shop: Object.freeze({
       categories: Object.freeze([
-        Object.freeze({ id: "upgrades", label: "强化" }),
         Object.freeze({ id: "boosts", label: "增益" }),
         Object.freeze({ id: "items", label: "道具" }),
         Object.freeze({ id: "skins", label: "皮肤" })
       ]),
+      // 2026-12-24：强化（血量 / 攻击 / 移速）已迁入 ReworkConfig.evolution 进化树。
+      // 这段旧表只用于读取旧存档时换算进化节点与退还超上限的已花零件，商店不再出售。
       upgrades: Object.freeze([
         Object.freeze({ id: "health", label: "基础血量", description: "无尽模式和勇者行动中，基础血量 +25。", baseCost: 100, costStep: 25, maxLevel: 9999, allowedModes: ["endless", "brave"], effect: "+25 生命" }),
         Object.freeze({ id: "attack", label: "基础攻击力", description: "无尽模式和勇者行动中，基础攻击力 +1。", baseCost: 300, costStep: 10, maxLevel: 9999, allowedModes: ["endless", "brave"], effect: "+1 攻击" }),

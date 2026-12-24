@@ -7,7 +7,7 @@
   <!-- M4 全服排行榜：留空 = 本机 mock；部署 Cloudflare Worker 后填它的 origin（无尾斜杠）。 -->
   <meta name="steel-leaderboard-endpoint" content="https://sj-leaderboard.quietwater-ds.xyz">
   <title>钢铁征途 坦克大战</title>
-  <link rel="stylesheet" href="css/style.css?v=752a72e5">
+  <link rel="stylesheet" href="css/style.css?v=2d9ac54d">
   <!-- 精灵图不再首屏 preload：2D 引擎本身是按需加载的（js/boot.js），
        图跟着引擎一起在玩家真的点 2D 时才拉，由 boot.js 注入同样的 preload 链接。 -->
 </head>
@@ -173,7 +173,7 @@
         <div class="menu-economy" aria-label="零件与经济">
           <div class="parts-balance"><span class="parts-icon" aria-hidden="true">◆</span><span>零件</span><strong id="partsValue">0</strong></div>
           <button id="shopButton" class="shop-button" type="button" title="打开商店" aria-label="打开商店">商店</button>
-          <button id="refitEntryButton" class="shop-button" type="button" title="打开改装" aria-label="打开改装">改装</button>
+          <button id="refitEntryButton" class="shop-button" type="button" title="打开进化树" aria-label="打开进化树">进化树</button>
           <button id="leaderboardEntryButton" class="shop-button" type="button" title="打开排行榜" aria-label="打开排行榜">排行榜</button>
         </div>
         <p class="eyebrow">超级大运坦克</p>
@@ -434,6 +434,6 @@
 
   <!-- 2D 引擎（19 个脚本，约 727 KB）不再首屏加载：js/boot.js 在玩家第一次碰 2D 按钮时
        按原顺序拉下来并启动，然后重放那次点击。想直接进引擎（探针 / 控制台）就 await __steel2d.load()。 -->
-  <script defer src="js/boot.js?v=de1b39a8"></script>
+  <script defer src="js/boot.js?v=3fe45eef"></script>
 </body>
 </html>

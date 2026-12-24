@@ -36,15 +36,15 @@
     assert(button, '主菜单缺少独立入口按钮 ' + id);
     return button.textContent.trim();
   });
-  assert(entryLabels.join('/') === '商店/改装/排行榜', '主菜单应分别提供 商店 / 改装 / 排行榜 三个入口，实际：' + entryLabels.join('/'));
+  assert(entryLabels.join('/') === '商店/进化树/排行榜', '主菜单应分别提供 商店 / 进化树 / 排行榜 三个入口，实际：' + entryLabels.join('/'));
   assert(!document.getElementById('shopTabs'), '不应再有把三者混在一起的顶层页签栏');
 
   document.getElementById('shopButton').click();
   await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && text('shopStatus') === '选择一项商品', 5000, '打开商店界面');
   const subTabLabels = Array.from(document.querySelectorAll('#shopSubTabs .shop-subtab')).map((tab) => tab.textContent.trim());
-  assert(subTabLabels.join('/') === '强化/增益/道具/皮肤', '商店页保留旧四栏，实际：' + subTabLabels.join('/'));
+  assert(subTabLabels.join('/') === '增益/道具/皮肤', '商店页只剩 增益/道具/皮肤 三栏（强化已迁入进化树），实际：' + subTabLabels.join('/'));
   assert(visible('economySummary') && /挂机/.test(text('economySummary')) && /今日战斗/.test(text('economySummary')) && !/排行榜/.test(text('economySummary')), '商店页只显示零件补给摘要，不混入排行榜');
-  assert(document.querySelectorAll('#shopItems .refit-item').length === 0 && document.querySelectorAll('#shopItems .shop-item').length === 3, '商店页默认显示强化商品，不混入改装项');
+  assert(document.querySelectorAll('#shopItems .evo-node').length === 0 && document.querySelectorAll('#shopItems .shop-item').length === 5, '商店页默认显示 5 项增益，不混入进化树节点');
 
   // 排行榜是独立界面：关闭商店后从主菜单的「排行榜」入口直接打开，不混入商品或改装项。
   document.getElementById('shopCloseButton').click();
@@ -55,15 +55,17 @@
   assert(!visible('shopSubTabs'), '排行榜界面不显示商店子栏目');
   assert(text('shopEyebrow') === '每日无尽竞速', '排行榜界面使用独立标题区');
 
-  // 改装也是独立界面：从主菜单的「改装」入口直接打开，只显示 7 项改装。
+  // 进化树也是独立界面：从主菜单的「进化树」入口直接打开，显示 15 个属性节点 + 6 条环境专精 + 后勤线。
   document.getElementById('shopCloseButton').click();
   await sleep(80);
   document.getElementById('refitEntryButton').click();
-  await waitFor(() => visible('shopPanel') && text('shopTitle') === '改装' && document.querySelectorAll('#shopItems .refit-item').length === 7, 3000, '从主菜单直接打开改装界面');
-  assert(!visible('economySummary') && !visible('shopSubTabs'), '改装界面不混入经济摘要与商店子栏目');
-  const refitCards = document.querySelectorAll('#shopItems .refit-item');
-  assert(refitCards.length === 7, '坦克改装初始应有 6 个场地技能 + 后勤扩容共 7 项');
-  assert(/未解锁/.test(refitCards[0].textContent) && /1200/.test(refitCards[0].textContent), '机械飞升初始未解锁，解锁价 1200 暂定');
+  await waitFor(() => visible('shopPanel') && text('shopTitle') === '进化树' && document.querySelectorAll('#shopItems .evo-node').length === 15, 3000, '从主菜单直接打开进化树界面');
+  assert(!visible('economySummary') && !visible('shopSubTabs'), '进化树界面不混入经济摘要与商店子栏目');
+  assert(document.querySelectorAll('#shopItems .evo-node').length === 15, '属性进化树应有 3 条路线 × 5 阶 = 15 个节点');
+  assert(document.querySelectorAll('#shopItems .evo-node.is-available').length === 3, '初始只开放阶段 I 的 3 个节点');
+  assert(document.querySelectorAll('#shopItems .evo-skill-card').length === 6, '环境专精应有 6 个场地技能');
+  const mechanicalCard = document.querySelector('#shopItems [data-refit-id="fieldSkill:mechanicalAscension"]');
+  assert(mechanicalCard && /1200/.test(mechanicalCard.textContent), '机械飞升初始未解锁，解锁价 1200');
 
   // 购买/升级：永久解锁场地技能并刷新 UI、存档。
   game.parts = 10000;
@@ -130,19 +132,20 @@
   document.querySelector('[data-economy-action="claim-leaderboard"]').click();
   await waitFor(() => game.parts === 8014 && /已领取 100 零件/.test(text('shopStatus')), 2500, '领取榜单奖励100零件');
   assert(game.leaderboardMock.perks.shopFullUnlockDate === today, 'mock 记录次日全解锁效果字段');
+  game.setMode('endless'); // 道具 / 增益按模式可购；无尽下测试全解锁与购买卡
 
   // 2026-12-22 定稿：奖励消费在真实界面里接上（全解锁每件免费一次 / 购买卡 / 狂暴状态条）。
   document.getElementById('shopCloseButton').click();
   await sleep(80);
   document.getElementById('shopButton').click();
   await waitFor(() => visible('shopPanel') && text('shopTitle') === '商店' && /今日全解锁/.test(text('economySummary')), 3000, '商店显示今日全解锁状态条');
-  document.querySelector('#shopSubTabs [data-shop-subcategory="upgrades"]').click();
-  await waitFor(() => document.querySelector('#shopItems .shop-item .shop-buy-button') && /今日免费/.test(document.querySelector('#shopItems .shop-item .shop-buy-button').textContent), 2500, '全解锁当天按钮显示今日免费');
+  document.querySelector('#shopSubTabs [data-shop-subcategory="items"]').click();
+  await waitFor(() => document.querySelector('#shopItems [data-shop-id="bomb"]') && /今日免费/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent), 2500, '全解锁当天按钮显示今日免费');
   const partsBeforeFree = game.parts;
-  document.querySelector('#shopItems .shop-item .shop-buy-button').click();
-  await waitFor(() => game.parts === partsBeforeFree && game.getShopLevel('upgrades', 'health') === 1, 2500, '全解锁免费购买一次');
+  document.querySelector('#shopItems [data-shop-id="bomb"]').click();
+  await waitFor(() => game.parts === partsBeforeFree && game.getShopLevel('items', 'bomb') === 1, 2500, '全解锁免费购买一次');
   assert(/今日全解锁免费/.test(text('shopStatus')), '提示今日全解锁免费');
-  assert(!/今日免费/.test(document.querySelector('#shopItems .shop-item .shop-buy-button').textContent), '同一商品免费一次后恢复原价');
+  assert(!/今日免费/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent) && /2608/.test(document.querySelector('#shopItems [data-shop-id="bomb"]').textContent), '同一商品免费一次后恢复原价');
 
   game.leaderboardMock.perks = { purchaseCards: { date: today, remaining: 1 } };
   document.getElementById('shopCloseButton').click();
@@ -170,7 +173,8 @@
     passed: true,
     entryButtons: entryLabels,
     subTabs: subTabLabels,
-    refitCards: 7,
+    evolutionNodes: 15,
+    evolutionSkillCards: 6,
     fieldSkillUnlockedAndUpgraded: true,
     idlePartsClaimed: 12,
     dailyBattlePartsClaimed: 2,

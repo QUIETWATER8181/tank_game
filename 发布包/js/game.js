@@ -69,6 +69,15 @@
     this.blastExtracted = false;
     this.blastExtractionAvailable = false;
     this.shopData = this.loadShopData();
+    if (this.shopData._evolutionMigration) {
+      var evolutionMigration = this.shopData._evolutionMigration;
+      delete this.shopData._evolutionMigration;
+      if (evolutionMigration.refund > 0) {
+        this.parts += evolutionMigration.refund;
+        this.saveParts();
+      }
+      this.saveShopData();
+    }
     this.runShop = { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0, mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 };
     this.shopHealingTimer = 10;
     this.comboCount = 0;
@@ -246,15 +255,26 @@
 
   Game.prototype.loadShopData = function () {
     var parsed;
-    var data = { upgrades: { health: 0, attack: 0, speed: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
+    var evolutionApi = TankGame.ReworkEvolution || null;
+    var data = { evolution: evolutionApi ? evolutionApi.getDefaultState() : { armor: 0, firepower: 0, mobility: 0 }, boosts: { healing: 0, frenzy: 0, instantKill: 0, blueShield: 0, rapidBullet: 0 }, items: { mudTruck: 0, bomb: 0, mortar: 0, redBullet: 0, airSupport: 0 }, skins: { default: true }, equippedSkin: "default", equippedCharacter: "standard", equippedSkins: { standard: "default", prototype: "default" } };
     try {
       parsed = JSON.parse(window.localStorage.getItem("xpz-tank-shop")) || {};
-      ["upgrades", "boosts", "items"].forEach(function (category) {
+      ["boosts", "items"].forEach(function (category) {
         Object.keys(data[category]).forEach(function (id) {
           var value = Number(parsed[category] && parsed[category][id]);
           if (Number.isFinite(value) && value >= 0) { data[category][id] = Math.floor(value); }
         });
       });
+      // 2026-12-24：旧商店强化等级 → 进化树节点。新存档带 evolution；旧存档只有 upgrades。
+      if (evolutionApi) {
+        if (parsed.evolution && typeof parsed.evolution === "object") {
+          data.evolution = evolutionApi.normalizeState(parsed.evolution);
+        } else if (parsed.upgrades && typeof parsed.upgrades === "object") {
+          var migration = evolutionApi.migrateLegacyUpgrades(parsed.upgrades, Config.shop.upgrades);
+          data.evolution = migration.state;
+          if (migration.migrated) { data._evolutionMigration = { refund: migration.refund }; }
+        }
+      }
       if (parsed.skins) { Object.keys(parsed.skins).forEach(function (id) { if (parsed.skins[id] === true) { data.skins[id] = true; } }); }
       var legacySkin = parsed.equippedSkin && data.skins[parsed.equippedSkin] ? parsed.equippedSkin : null;
       var characters = Rework.characters || [];
@@ -282,7 +302,6 @@
       });
       data.equippedSkin = data.equippedSkins[data.equippedCharacter] || legacySkin || "default";
     } catch (error) { }
-    data.upgrades.speed = Math.min(20, data.upgrades.speed);
     data.items.airSupport = Math.min(30, data.items.airSupport || 0);
     this.normalizeWeaponShopItems(data);
     return data;
@@ -585,19 +604,22 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.player.bodyAngle = -Math.PI / 2;
     this.player.turretAngle = -Math.PI / 2;
     this.player.invulnerable = 0;
-    this.player.maxHealth = ["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.maxHealth + this.shopData.upgrades.health * 25 : 100;
+    // 进化树属性只作用于无尽 / 勇者 / 爆破（沿用旧“强化”的作用范围）；上限由 evolution 配置限制。
+    var evolutionBonuses = this.getEvolutionBonuses ? this.getEvolutionBonuses() : { health: 0, attack: 0, speedPct: 0 };
+    var permanentStatMode = ["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1;
+    this.player.maxHealth = permanentStatMode ? this.endlessBaseStats.maxHealth + evolutionBonuses.health : 100;
     this.player.health = this.player.maxHealth;
     if (this.selectedMode === "online") {
       this.player.visualScale = 1.25;
       this.player.radius = 23 * 1.25;
       this.player.survivalTime = 0;
     }
-    this.player.bulletDamage = this.selectedMode === "online" ? 4 : (["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1 ? this.endlessBaseStats.attack + this.shopData.upgrades.attack : Config.bulletDamage);
+    this.player.bulletDamage = this.selectedMode === "online" ? 4 : (permanentStatMode ? this.endlessBaseStats.attack + evolutionBonuses.attack : Config.bulletDamage);
     if (this.selectedMode === "online") { this.player.maxHealth = 100; this.player.health = 100; }
     this.player.fireRateMultiplier = (this.selectedMode === "endless" || this.selectedMode === "blast") ? this.endlessBaseStats.fireRate : 1;
     var speedLevel = (this.selectedMode === "endless" || this.selectedMode === "blast") ? Math.min(5, this.endlessPermanent.speed || 0) : 0;
     this.player.moveSpeedMultiplier = speedLevel ? Math.round((1.4 + (speedLevel - 1) * 0.05) * 100) / 100 : 1;
-    if (["endless", "brave", "blast"].indexOf(this.selectedMode) !== -1) { this.player.moveSpeedMultiplier += this.shopData.upgrades.speed / 100 + (this.runShop.frenzy ? 0.05 : 0); }
+    if (permanentStatMode) { this.player.moveSpeedMultiplier += evolutionBonuses.speedPct / 100 + (this.runShop.frenzy ? 0.05 : 0); }
     // A3 次日单次对局狂暴：任意单机模式（普通 / 挑战也吃满攻速 + 移速），联机不生效。
     else if (this.selectedMode !== "online" && this.runShop.frenzy) { this.player.moveSpeedMultiplier += 0.05; }
     if ((this.selectedMode === "endless" || this.selectedMode === "blast") && this.runShop.mudTruck) {

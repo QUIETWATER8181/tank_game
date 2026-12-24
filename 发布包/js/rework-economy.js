@@ -14,6 +14,14 @@
 
   function attachRuntime(Game, api, config, rules) {
     var economy = config.economy;
+    var REFIT_LEVEL_DESCRIPTIONS = {
+      mechanicalAscension: "已解锁；每级耗能 -2%，强化回血 / 攻击 / 移速 / 攻速 / 弹速。",
+      undyingTotem: "已解锁；每级耗能 -2%，强化主动回血 / 复活生命 / 无敌时长。",
+      trumpCard: "已解锁；每级耗能 -2%，强化斩击伤害 / 领域持续时间。",
+      voodooBullet: "已解锁；每级耗能 -2%，降低毒弹的持续耗能。",
+      paradiseMade: "已解锁；每级耗能 -2%，延长持续 / 缩短传送冷却。",
+      bitterWinter: "已解锁；每级耗能 -2%（无额外等级数值）。"
+    };
 
     function nowMs(now) {
       var value = Number(now);
@@ -218,7 +226,7 @@
           id: "fieldSkill:" + skillId, kind: "fieldSkill", skillId: skillId,
           label: skill.label, level: level, maxLevel: economy.refit.fieldSkill.maxLevel,
           cost: cost, status: "confirmed",
-          description: level === 0 ? "永久解锁；在对应环境自动生效，G 键触发。" : "已解锁；每级耗能 -2%，数值按已定稿等级加成。"
+          description: level === 0 ? "永久解锁；在对应环境自动生效，G 键触发。" : (REFIT_LEVEL_DESCRIPTIONS[skillId] || "已解锁；每级耗能 -2%。")
         };
       }, this);
       var idleLevel = this.economyData.refit.idleCapacity || 0;

@@ -626,6 +626,47 @@
         ],
       }
     },
+    // ------------------------------------------------------------------ 2026-12-24 进化树 v1
+    // 用户方向：强化（血量 / 攻击 / 移速）进进化树；增益 / 道具留在商店。
+    // 上限：血量 225、攻击 50、移速 110%；基础值 125 / 30 / 100%（无尽 / 勇者 / 爆破）。
+    // 属性节点只加永久数值；局内奖励、消耗品、狂暴、皮肤倍率仍按原规则叠加。
+    // 三条主路线各 5 阶：每阶 1 个节点；下一阶需上一层任意 2 个节点 + 同线前置。
+    // 价格为 v1 提案（2026-12-24）：每阶约翻倍，装甲最便宜、火力最贵、机动居中。
+    evolution: {
+      version: 1,
+      maxTier: 5,
+      tierUnlockCount: 2,
+      statModes: ["endless", "brave", "blast"],
+      tierNames: ["起始层", "强化层", "精研层", "突破层", "终极层"],
+      branches: [
+        { id: "armor", label: "装甲线", glyph: "甲", stat: "health", statLabel: "最大生命", shortStat: "生命", perNode: 20, base: 125, cap: 225, unit: "" },
+        { id: "firepower", label: "火力线", glyph: "火", stat: "attack", statLabel: "基础攻击", shortStat: "攻击", perNode: 4, base: 30, cap: 50, unit: "" },
+        { id: "mobility", label: "机动线", glyph: "机", stat: "speedPct", statLabel: "基础移速", shortStat: "移速", perNode: 2, base: 100, cap: 110, unit: "%" }
+      ],
+      // 旧商店强化等级的迁移依据：每级旧加成 / 对应新路线。旧价格读 Config.shop.upgrades。
+      legacyUpgrades: {
+        health: { branch: "armor", perLevel: 25 },
+        attack: { branch: "firepower", perLevel: 1 },
+        speed: { branch: "mobility", perLevel: 1 }
+      },
+      nodes: [
+        { id: "armor1", branch: "armor", tier: 1, name: "装甲 I", flavor: "加厚装甲", cost: 120 },
+        { id: "armor2", branch: "armor", tier: 2, name: "装甲 II", flavor: "复合装甲", cost: 240 },
+        { id: "armor3", branch: "armor", tier: 3, name: "装甲 III", flavor: "间隙装甲", cost: 480 },
+        { id: "armor4", branch: "armor", tier: 4, name: "装甲 IV", flavor: "反应装甲", cost: 960 },
+        { id: "armor5", branch: "armor", tier: 5, name: "装甲 V", flavor: "泰坦装甲", cost: 1920 },
+        { id: "firepower1", branch: "firepower", tier: 1, name: "火力 I", flavor: "炮膛强化", cost: 200 },
+        { id: "firepower2", branch: "firepower", tier: 2, name: "火力 II", flavor: "穿甲弹芯", cost: 400 },
+        { id: "firepower3", branch: "firepower", tier: 3, name: "火力 III", flavor: "高能装药", cost: 800 },
+        { id: "firepower4", branch: "firepower", tier: 4, name: "火力 IV", flavor: "自动装填", cost: 1600 },
+        { id: "firepower5", branch: "firepower", tier: 5, name: "火力 V", flavor: "火控超频", cost: 3200 },
+        { id: "mobility1", branch: "mobility", tier: 1, name: "机动 I", flavor: "履带润滑", cost: 150 },
+        { id: "mobility2", branch: "mobility", tier: 2, name: "机动 II", flavor: "传动优化", cost: 300 },
+        { id: "mobility3", branch: "mobility", tier: 3, name: "机动 III", flavor: "轻量化车体", cost: 600 },
+        { id: "mobility4", branch: "mobility", tier: 4, name: "机动 IV", flavor: "涡轮增压", cost: 1200 },
+        { id: "mobility5", branch: "mobility", tier: 5, name: "机动 V", flavor: "矢量推进", cost: 2400 }
+      ]
+    },
     // 坦克是角色；旧 8 款皮肤暂映射到两个角色。旧 equippedSkin 迁移规则：
     // futureTech/silverTank/lavaCore → prototype；default/red/yellow/blue/green → standard。
     characters: [
