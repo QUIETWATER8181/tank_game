@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>钢铁征途 · 关卡改造计划 v1 · 一页板</title>
+  <style>
+    :root {
+      --bg: #071219;
+      --panel: #0c1b23;
+      --panel2: #0f232c;
+      --line: #1e3b47;
+      --ink: #e8f7fb;
+      --muted: #8baeb9;
+      --dim: #63828e;
+      --cyan: #66e1f7;
+      --cyan2: #a9f0ff;
+      --amber: #ffc46b;
+      --orange: #ff9d72;
+      --green: #8ee8b9;
+      --gold: #ffe08b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); }
+    body {
+      width: 1680px;
+      height: 1180px;
+      overflow: hidden;
+      padding: 24px 30px 14px;
+      color: var(--ink);
+      font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(1200px 560px at 15% -8%, rgba(44, 130, 153, 0.24), transparent 62%),
+        radial-gradient(1000px 600px at 92% 108%, rgba(92, 58, 26, 0.22), transparent 60%),
+        linear-gradient(135deg, #071219 0%, #0a1920 48%, #071118 100%);
+    }
+    header {
+      height: 84px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid rgba(102, 225, 247, 0.24);
+      padding-bottom: 13px;
+    }
+    .eyebrow {
+      color: var(--cyan);
+      font: 700 13px/1.2 "Consolas", "Microsoft YaHei", monospace;
+      letter-spacing: 2.2px;
+      margin-bottom: 8px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 34px;
+      line-height: 1.08;
+      letter-spacing: 0.5px;
+      font-weight: 800;
+    }
+    h1 span { color: var(--amber); font-weight: 600; }
+    .status-wrap { display: flex; gap: 10px; align-items: center; padding-top: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid rgba(255, 196, 107, 0.48);
+      background: rgba(92, 59, 22, 0.34);
+      color: #ffdda1;
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .pill.cyan { border-color: rgba(102, 225, 247, 0.4); background: rgba(25, 75, 91, 0.32); color: var(--cyan2); }
+    main {
+      height: 1004px;
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1016px minmax(0, 1fr);
+      gap: 20px;
+    }
+    .card {
+      background: linear-gradient(180deg, rgba(16, 36, 45, 0.96), rgba(10, 25, 33, 0.96));
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.24);
+      padding: 17px 18px;
+      overflow: hidden;
+    }
+    .blueprint-card { display: flex; flex-direction: column; min-height: 0; }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.2;
+      letter-spacing: 0.3px;
+    }
+    h2 small { color: var(--muted); font-size: 12px; font-weight: 500; margin-left: 9px; letter-spacing: 0; }
+    .head-meta { color: var(--muted); font: 600 12px/1.2 "Consolas", "Microsoft YaHei", monospace; white-space: nowrap; }
+    .blueprint-wrap {
+      border: 1px solid rgba(67, 127, 146, 0.38);
+      border-radius: 11px;
+      overflow: hidden;
+      background: #08161d;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+    }
+    svg#blueprint { width: 100%; height: 100%; display: block; }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 15px;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.3;
+      padding-top: 10px;
+    }
+    .legend .item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .swatch { width: 15px; height: 9px; border-radius: 2px; display: inline-block; border: 1px solid rgba(255,255,255,0.2); }
+    .swatch.wall { background: #244c5b; border-color: #7ee3f5; }
+    .swatch.dyn { background: #a85439; border-color: #ff9d72; }
+    .swatch.core { background: #4b3d20; border-color: #ffe08b; }
+    .swatch.trap { background: #7a5a2a; border-color: #ffc46b; }
+    .swatch.spawn { background: #1a4254; border-color: #6fd9ef; border-radius: 50%; }
+    .swatch.dash { background: transparent; border: 1px dashed #69dcff; }
+    .route-note {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin-top: 10px;
+    }
+    .route {
+      background: rgba(15, 47, 59, 0.58);
+      border: 1px solid rgba(68, 128, 147, 0.4);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: #bed8e0;
+    }
+    .route b { color: var(--amber); margin-right: 5px; }
+    aside { display: flex; flex-direction: column; gap: 13px; min-height: 0; }
+    .timeline-card { flex: 0 0 294px; }
+    .timeline { display: grid; grid-template-columns: 78px 1fr; gap: 7px 10px; align-items: stretch; }
+    .time {
+      border-radius: 7px;
+      background: rgba(33, 93, 111, 0.52);
+      border: 1px solid rgba(102, 225, 247, 0.28);
+      color: var(--cyan2);
+      font: 800 13px/1 "Consolas", monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 4px;
+      white-space: nowrap;
+    }
+    .step { padding: 1px 0 1px 1px; }
+    .step b { color: #f4fcff; font-size: 14px; }
+    .step span { color: var(--muted); font-size: 12.2px; line-height: 1.4; margin-left: 7px; }
+    .callout-line {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(97, 150, 166, 0.35);
+      color: var(--muted);
+      font-size: 12.3px;
+      line-height: 1.45;
+    }
+    .callout-line b { color: var(--amber); }
+    .rules-card { flex: 0 0 246px; }
+    .hp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; margin-top: 10px; }
+    .hp {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      background: rgba(8, 24, 31, 0.74);
+      border: 1px solid rgba(55, 101, 118, 0.5);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      color: #c6dfe7;
+    }
+    .hp b { color: var(--gold); font: 800 13px/1.2 "Consolas", "Microsoft YaHei", monospace; white-space: nowrap; }
+    .hp.wide { grid-column: 1 / -1; }
+    .confirm-card { flex: 1; min-height: 0; }
+    .decisions { display: flex; flex-direction: column; gap: 6px; margin-top: 9px; }
+    .decision {
+      display: grid;
+      grid-template-columns: 24px 1fr;
+      gap: 8px;
+      align-items: start;
+      font-size: 12.6px;
+      line-height: 1.4;
+      color: #c4dce4;
+    }
+    .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(255, 196, 107, 0.15);
+      border: 1px solid rgba(255, 196, 107, 0.45);
+      color: var(--amber);
+      font: 800 12px/1 "Consolas", monospace;
+    }
+    .decision b { color: #effcff; }
+    .reply {
+      margin-top: 10px;
+      padding: 9px 11px;
+      background: rgba(32, 80, 61, 0.38);
+      border: 1px solid rgba(142, 232, 185, 0.4);
+      border-radius: 9px;
+      color: #c7f3dd;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+    .reply b { color: #a6ffd0; }
+    footer {
+      height: 30px;
+      margin-top: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--dim);
+      font: 12px/1.2 "Consolas", "Microsoft YaHei", monospace;
+      border-top: 1px solid rgba(64, 106, 121, 0.26);
+      padding-top: 6px;
+    }
+    footer b { color: #8eb3c0; font-weight: 600; }
+    svg text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="eyebrow">STEEL JOURNEY · M0 PLAN v1 · FUTURETECH BASELINE</div>
+      <h1>关卡改造计划 v1 <span>· 未来科技基准</span></h1>
+    </div>
+    <div class="status-wrap">
+      <span class="pill">M0 · 待用户确认</span>
+      <span class="pill cyan">只改计划 · 不改运行期</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card blueprint-card">
+      <div class="card-head">
+        <h2>俯视结构草图 <small>世界坐标 · 锚点 (5310,1530) · 城堡 840×600 · 净空 1080×840</small></h2>
+        <div class="head-meta">N ↑ · tile 60</div>
+      </div>
+      <div class="blueprint-wrap">
+        <svg id="blueprint" viewBox="0 0 960 760" role="img" aria-label="未来科技攻城城堡俯视结构草图"></svg>
+      </div>
+      <div class="legend">
+        <span class="item"><i class="swatch wall"></i>实体外墙 / 内院建筑</span>
+        <span class="item"><i class="swatch dyn"></i>可破坏：门 / 爆破点 / 绞盘</span>
+        <span class="item"><i class="swatch core"></i>核心与护盾环</span>
+        <span class="item"><i class="swatch trap"></i>既有机关（非新造）</span>
+        <span class="item"><i class="swatch spawn"></i>出兵垫</span>
+        <span class="item"><i class="swatch dash"></i>虚线 = 第 3 / 5 关追加</span>
+      </div>
+      <div class="route-note">
+        <div class="route"><b>A 正面</b>打正门 360，或先拆门炮塔</div>
+        <div class="route"><b>B 西侧</b>打穿爆破点 240，绕过正门</div>
+        <div class="route"><b>C 机关</b>绕东墙打绞盘 90，闸门 1.5 秒后开</div>
+      </div>
+    </section>
+
+    <aside>
+      <section class="card timeline-card">
+        <h2>60 秒攻城节奏 <small>进入南侧警戒圈起算，不含赶路</small></h2>
+        <div class="timeline">
+          <div class="time">0–10s</div>
+          <div class="step"><b>接近 · 侦察</b><span>看门炮塔、地雷、缺口；先拆挡路目标</span></div>
+          <div class="time">10–25s</div>
+          <div class="step"><b>破外层</b><span>正门 / 西侧爆破点 / 东侧绞盘 三选一</span></div>
+          <div class="time">25–45s</div>
+          <div class="step"><b>进内院 · 拆节点</b><span>维修信标回血；供能塔保盾并给机关供电</span></div>
+          <div class="time">45–60s</div>
+          <div class="step"><b>核心攻坚 · 撤离</b><span>拆核心 = 陷落 +100；还要拿钥匙 / 进通道</span></div>
+        </div>
+        <div class="callout-line">第 1 关基础输出粗算：门 <b>≈4.6s</b> + 供能塔 <b>≈2.3s</b> + 核心 <b>≈7.1s</b>。实战目标 40–60 秒，试玩后再调。</div>
+      </section>
+
+      <section class="card rules-card">
+        <h2>M1 建议值 <small>独立 HP，不是灰盒数值</small></h2>
+        <div class="hp-grid">
+          <div class="hp"><span>核心</span><b>500 + 60×关数</b></div>
+          <div class="hp"><span>正门</span><b>360</b></div>
+          <div class="hp"><span>西侧爆破点</span><b>240</b></div>
+          <div class="hp"><span>绞盘</span><b>90</b></div>
+          <div class="hp"><span>供能塔</span><b>180</b></div>
+          <div class="hp"><span>维修信标</span><b>120</b></div>
+          <div class="hp wide"><span>炮塔 ×3（门 ×2 + 内院 ×1）</span><b>200 / 座</b></div>
+        </div>
+      </section>
+
+      <section class="card confirm-card">
+        <h2>先拍板 7 件事 <small>全部接受可直接回复确认</small></h2>
+        <div class="decisions">
+          <div class="decision"><span class="num">1</span><div><b>HP / 陷落：</b>核心沿用旧公式；各部件独立 HP；只由核心归零触发陷落、+100、停兵。</div></div>
+          <div class="decision"><span class="num">2</span><div><b>胜利：</b>完全保持钥匙回出生点 / BOSS 逃生通道；毁核心不自动过关。</div></div>
+          <div class="decision"><span class="num">3</span><div><b>节奏：</b>10 秒 / 上限 2 / 初始 1 守卫 / 2 守军 / 2 机关保持；炮台 1 座 → 3 座。</div></div>
+          <div class="decision"><span class="num">4</span><div><b>难度：</b>关 3 加电磁场、关 5 加无人机；内院炮塔武器循环；除核心沿用旧公式外城防不涨 HP。</div></div>
+          <div class="decision"><span class="num">5</span><div><b>机制：</b>纳入绞盘 / 供能塔护盾与供电 / 维修信标 / 警报增援；喷火不进。</div></div>
+          <div class="decision"><span class="num">6</span><div><b>范围：</b>先只做未来科技；六环境同布局、不同既有机关与配色，放到 M3。</div></div>
+          <div class="decision"><span class="num">7</span><div><b>碰撞：</b>玩家与 AI 可进内院；墙门挡人挡弹；爆炸不穿完整外墙；其他模式不动。</div></div>
+        </div>
+        <div class="reply"><b>建议回复：</b>「按 v1 建议确认」。只想改某条，指出第几条即可。确认前不改运行期。</div>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <span><b>状态：</b>M0 计划待确认 · 未改 index / js / 六环境 / 3D / 发布包</span>
+    <span><b>详版：</b>docs/关卡改造计划-v1.md · 2026-12-25</span>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var svg = document.getElementById("blueprint");
+      var NS = "http://www.w3.org/2000/svg";
+      function node(tag, attrs, parent) {
+        var element = document.createElementNS(NS, tag);
+        Object.keys(attrs || {}).forEach(function (key) { element.setAttribute(key, attrs[key]); });
+        (parent || svg).appendChild(element);
+        return element;
+      }
+      var defs = node("defs");
+      var grid = node("pattern", { id: "grid60", width: 60, height: 60, patternUnits: "userSpaceOnUse" }, defs);
+      node("path", { d: "M 60 0 L 0 0 0 60", fill: "none", stroke: "#1d3d49", "stroke-width": 1.2, opacity: 0.65 }, grid);
+      var hatch = node("pattern", { id: "wallHatch", width: 14, height: 14, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+      node("rect", { width: 14, height: 14, fill: "#254b59" }, hatch);
+      node("line", { x1: 0, y1: 0, x2: 0, y2: 14, stroke: "#4d94a8", "stroke-width": 4, opacity: 0.6 }, hatch);
+      var markerAmber = node("marker", { id: "arrowAmber", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }, defs);
+      node("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#ffc46b" }, markerAmber);
+      var markerCyan = node("marker", { id: "arrowCyan", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }, defs);
+      node("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#66e1f7" }, markerCyan);
+
+      node("rect", { x: 0, y: 0, width: 960, height: 760, fill: "#08161d" });
+      var world = node("g", { transform: "translate(38 20) scale(0.70) translate(-4720 -1070)" });
+      node("rect", { x: 4700, y: 1050, width: 1260, height: 1060, fill: "url(#grid60)" }, world);
+
+      // 净空与城堡底
+      node("rect", { x: 4800, y: 1140, width: 1080, height: 840, rx: 20, fill: "rgba(45,120,140,0.08)", stroke: "#4f8ea0", "stroke-width": 3, "stroke-dasharray": "14 11" }, world);
+      node("rect", { x: 4890, y: 1230, width: 840, height: 600, rx: 8, fill: "rgba(14,47,57,0.66)", stroke: "rgba(102,225,247,0.14)", "stroke-width": 2 }, world);
+
+      // 内院地面分区
+      node("rect", { x: 4920, y: 1260, width: 780, height: 540, fill: "rgba(30,86,102,0.24)" }, world);
+      node("line", { x1: 5310, y1: 1480, x2: 5310, y2: 1800, stroke: "rgba(102,225,247,0.14)", "stroke-width": 2, "stroke-dasharray": "8 10" }, world);
+
+      // 城墙
+      [
+        [4890, 1230, 840, 30],
+        [4890, 1260, 30, 210],
+        [4890, 1590, 30, 240],
+        [5700, 1260, 30, 570],
+        [4920, 1800, 340, 30],
+        [5360, 1800, 340, 30]
+      ].forEach(function (w) {
+        node("rect", { x: w[0], y: w[1], width: w[2], height: w[3], rx: 3, fill: "url(#wallHatch)", stroke: "#70dff4", "stroke-width": 3 }, world);
+      });
+
+      // 动态墙段
+      node("rect", { x: 4890, y: 1470, width: 30, height: 120, rx: 3, fill: "#9e4d3c", stroke: "#ff9d72", "stroke-width": 4 }, world);
+      node("rect", { x: 5260, y: 1800, width: 100, height: 30, rx: 3, fill: "#9b5b2d", stroke: "#ffc46b", "stroke-width": 4 }, world);
+      node("text", { x: 5310, y: 1821, "text-anchor": "middle", fill: "#fff3d5", "font-size": 18, "font-weight": 800 }, world).textContent = "正门 360";
+
+      // 核心与护盾
+      node("circle", { cx: 5310, cy: 1415, r: 135, fill: "rgba(86,211,244,0.07)", stroke: "#6de7ff", "stroke-width": 3.5, "stroke-dasharray": "12 8" }, world);
+      node("rect", { x: 5240, y: 1350, width: 140, height: 130, rx: 10, fill: "#4c3d1f", stroke: "#ffe08b", "stroke-width": 4.5 }, world);
+      node("text", { x: 5310, y: 1403, "text-anchor": "middle", fill: "#fff4c8", "font-size": 29, "font-weight": 800 }, world).textContent = "核心";
+      node("text", { x: 5310, y: 1433, "text-anchor": "middle", fill: "#ffe08b", "font-size": 17, "font-weight": 700 }, world).textContent = "500 + 60×关数";
+
+      // 供能塔 / 维修信标 / 绞盘
+      node("rect", { x: 5530, y: 1530, width: 50, height: 60, rx: 6, fill: "#225a72", stroke: "#75e8ff", "stroke-width": 4 }, world);
+      node("path", { d: "M 5558 1539 L 5542 1563 L 5554 1563 L 5548 1581 L 5572 1553 L 5560 1553 Z", fill: "#9df3ff" }, world);
+      node("rect", { x: 5000, y: 1660, width: 50, height: 40, rx: 6, fill: "#285b4a", stroke: "#91e8b9", "stroke-width": 4 }, world);
+      node("path", { d: "M 5025 1669 V 1691 M 5014 1680 H 5036", stroke: "#d7ffe8", "stroke-width": 4, "stroke-linecap": "round" }, world);
+      node("rect", { x: 5768, y: 1543, width: 44, height: 34, rx: 5, fill: "#80652b", stroke: "#ffd166", "stroke-width": 4 }, world);
+      node("circle", { cx: 5790, cy: 1560, r: 9, fill: "none", stroke: "#fff0b5", "stroke-width": 3 }, world);
+
+      // 炮塔
+      [[5200, 1865], [5420, 1865], [5310, 1650]].forEach(function (p) {
+        node("circle", { cx: p[0], cy: p[1], r: 22, fill: "#5d3e2c", stroke: "#ffad7a", "stroke-width": 4 }, world);
+        node("circle", { cx: p[0], cy: p[1], r: 9, fill: "#ffcf9f" }, world);
+        node("line", { x1: p[0], y1: p[1], x2: p[0], y2: p[1] - 31, stroke: "#ffcf9f", "stroke-width": 5, "stroke-linecap": "round" }, world);
+      });
+
+      // 常驻守军
+      [[5150, 1700], [5470, 1680]].forEach(function (p) {
+        node("circle", { cx: p[0], cy: p[1], r: 11, fill: "#d75d55", stroke: "#ffd1c9", "stroke-width": 3 }, world);
+        node("circle", { cx: p[0], cy: p[1], r: 4, fill: "#ffe3dc" }, world);
+      });
+
+      // 既有机关：地雷、电容箱、电磁场、无人机站点
+      [[5310, 1900], [5310, 1740]].forEach(function (p) {
+        node("rect", { x: p[0] - 14, y: p[1] - 14, width: 28, height: 28, rx: 4, fill: "#b6752e", stroke: "#ffe1a3", "stroke-width": 3, transform: "rotate(45 " + p[0] + " " + p[1] + ")" }, world);
+        node("circle", { cx: p[0], cy: p[1], r: 5, fill: "#ffe6b7" }, world);
+      });
+      node("rect", { x: 5052, y: 1522, width: 36, height: 36, rx: 5, fill: "#6e4e2b", stroke: "#ffc46b", "stroke-width": 4 }, world);
+      node("path", { d: "M 5063 1531 L 5061 1541 H 5069 L 5066 1550", fill: "none", stroke: "#ffe3a5", "stroke-width": 3, "stroke-linejoin": "round" }, world);
+      node("circle", { cx: 5310, cy: 1580, r: 110, fill: "rgba(70,194,229,0.07)", stroke: "#69dcff", "stroke-width": 3.5, "stroke-dasharray": "11 8" }, world);
+      node("circle", { cx: 5590, cy: 1700, r: 28, fill: "rgba(89,201,165,0.16)", stroke: "#8ee8b9", "stroke-width": 3.5, "stroke-dasharray": "9 7" }, world);
+      node("path", { d: "M 5578 1706 L 5590 1691 L 5602 1706 Z M 5584 1706 V 1714 H 5596 V 1706", fill: "none", stroke: "#c5ffe1", "stroke-width": 2.6, "stroke-linejoin": "round" }, world);
+
+      // 南门出兵垫
+      [5130, 5250, 5370, 5490].forEach(function (x) {
+        node("circle", { cx: x, cy: 1950, r: 12, fill: "#184356", stroke: "#6fd9ef", "stroke-width": 3 }, world);
+        node("path", { d: "M " + x + " 1944 L " + x + " 1934 M " + (x - 5) + " 1939 L " + x + " 1934 L " + (x + 5) + " 1939", fill: "none", stroke: "#b7f2ff", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round" }, world);
+      });
+
+      // 玩家接近 / 三条路线
+      node("path", { d: "M 5310 2082 L 5310 1995", fill: "none", stroke: "#66e1f7", "stroke-width": 6, "stroke-dasharray": "14 10", "marker-end": "url(#arrowCyan)" }, world);
+      node("path", { d: "M 4750 2050 C 4730 1810 4745 1595 4868 1525", fill: "none", stroke: "#ffc46b", "stroke-width": 5.5, "stroke-dasharray": "14 10", "marker-end": "url(#arrowAmber)" }, world);
+      node("path", { d: "M 5920 1900 C 5930 1765 5895 1625 5822 1568", fill: "none", stroke: "#ffc46b", "stroke-width": 5.5, "stroke-dasharray": "14 10", "marker-end": "url(#arrowAmber)" }, world);
+
+      var labels = node("g", {}, world);
+      function pill(x, y, text, color, anchor) {
+        var group = node("g", {}, labels);
+        var t = node("text", { x: x, y: y, "text-anchor": anchor || "middle", fill: color || "#e8f7fb", "font-size": 21, "font-weight": 700 }, group);
+        t.textContent = text;
+        var box = t.getBBox();
+        var bg = node("rect", { x: box.x - 7, y: box.y - 4, width: box.width + 14, height: box.height + 8, rx: 6, fill: "#07151c", "fill-opacity": 0.89, stroke: color || "#e8f7fb", "stroke-opacity": 0.22, "stroke-width": 2 }, group);
+        group.insertBefore(bg, t);
+      }
+      function callout(ax, ay, tx, ty, text, color, anchor) {
+        var line = node("line", { x1: ax, y1: ay, x2: tx, y2: ty, stroke: color, "stroke-width": 2.6, "stroke-dasharray": "5 6", opacity: 0.85 }, labels);
+        var group = node("g", {}, labels);
+        var t = node("text", { x: tx, y: ty, "text-anchor": anchor || "middle", fill: color, "font-size": 20, "font-weight": 700 }, group);
+        t.textContent = text;
+        var box = t.getBBox();
+        var bg = node("rect", { x: box.x - 7, y: box.y - 4, width: box.width + 14, height: box.height + 8, rx: 6, fill: "#07151c", "fill-opacity": 0.92, stroke: color, "stroke-opacity": 0.26, "stroke-width": 2 }, group);
+        group.insertBefore(bg, t);
+        return { line: line, group: group };
+      }
+
+      pill(4824, 1182, "攻城施工净空 1080×840", "#78d7e8", "start");
+      pill(5310, 2072, "玩家自南侧接近", "#9cecff", "middle");
+      pill(4746, 2034, "B 西侧", "#ffc46b", "start");
+      pill(5915, 1882, "C 绞盘", "#ffc46b", "start");
+      pill(5310, 1985, "出兵垫 · 10 秒 / 上限 2", "#8fdced", "middle");
+      pill(5310, 1553, "电磁场 · 关3+ / 塔供电", "#75e8ff", "middle");
+      pill(5590, 1760, "无人机站点 · 关5+", "#8ee8b9", "middle");
+      pill(5590, 1790, "塔供电", "#8ee8b9", "middle");
+
+      callout(4910, 1512, 4800, 1438, "西侧爆破点 240", "#ff9d72", "start");
+      callout(5770, 1540, 5850, 1498, "绞盘 90", "#ffd166", "start");
+      callout(5570, 1542, 5620, 1482, "供能塔 180", "#75e8ff", "start");
+      callout(5022, 1660, 4975, 1604, "维修信标 120", "#91e8b9", "end");
+      callout(5182, 1878, 5092, 1908, "门炮塔 ×2", "#ffad7a", "end");
+      callout(5310, 1628, 5374, 1608, "内院炮塔", "#ffad7a", "start");
+      callout(5298, 1742, 5360, 1788, "感应地雷 ×2", "#ffc46b", "start");
+      callout(5058, 1538, 5010, 1488, "电容箱 120", "#ffc46b", "end");
+      callout(5145, 1693, 5100, 1728, "常驻守军 ×2", "#ff9d92", "end");
+      pill(5320, 1305, "核心护盾环（供能塔维持）", "#75e8ff", "middle");
+
+      // 屏幕空间标注
+      node("text", { x: 912, y: 38, "text-anchor": "middle", fill: "#9cecff", "font-size": 21, "font-weight": 800 }, svg).textContent = "N";
+      node("path", { d: "M 912 46 L 912 82 M 901 60 L 912 46 L 923 60", fill: "none", stroke: "#9cecff", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+      node("text", { x: 20, y: 742, fill: "#63828e", "font-size": 15 }, svg).textContent = "坐标与比例：按世界坐标绘制；虚线为计划净空 / 阶段机关，实线为 M1 白盒件。";
+    }());
+  </script>
+</body>
+</html>

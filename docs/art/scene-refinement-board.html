@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 六环境场景美术精修对照板</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9f6ef; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.84); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:24px 26px 20px; background:radial-gradient(ellipse at 15% 0%,#18302b 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px; }
+  h1 { margin:0; font-size:29px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .card { border:1px solid var(--line); background:var(--panel); padding:9px 10px 8px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .card-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .card-head h2 { margin:0; font-size:17px; color:var(--ink); }
+  .card-head small { color:var(--muted); font:11px Consolas,monospace; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  figure { margin:0; }
+  figure img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); }
+  figcaption { display:flex; justify-content:space-between; align-items:center; margin-top:4px; color:var(--muted); font-size:11px; }
+  figcaption b { color:var(--ink); font-weight:600; }
+  .before b { color:#c7a78d; } .after b { color:var(--mint); }
+  .note { margin:7px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+  .note b { color:var(--gold); font-weight:600; }
+  footer { margin-top:12px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · 六环境场景美术精修对照板</h1>
+    <p class="sub">T5 首版 → 场景精修 · 同一张 120×80 堡垒骨架 · 1440×900 真实 index.html 截图 · 未改规则 / 碰撞 / 奖励</p>
+  </div>
+  <div class="tag">SCENE REFINEMENT / BEFORE → AFTER / 2026-12-25</div>
+</header>
+<div class="grid">
+  <article class="card">
+    <div class="card-head"><h2>未来科技 · FUTURE TECH</h2><small>电路甲板 / 合金装甲 / 青蓝</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-futureTech.png" alt="未来科技 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-futureTech-gate-desktop-1440x900.png" alt="未来科技精修后"><figcaption><b>AFTER · 精修</b><span>电路甲板 + 能量槽 + 通信地标</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>256×128 错缝复合甲板、检修槽 / 警示条、带天线的合金舱壁；墙脚改为线缆槽与冷光。</p>
+  </article>
+  <article class="card">
+    <div class="card-head"><h2>古老遗迹 · ANCIENT RUINS</h2><small>风化石板 / 日轮浮雕 / 金褐</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-ancientRuins.png" alt="古老遗迹 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-ancientRuins-gate-desktop-1440x900.png" alt="古老遗迹精修后"><figcaption><b>AFTER · 精修</b><span>错缝砂岩 + 刻纹 + 断柱地标</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>逐块色调不同的砂岩板、缺口 / 裂纹 / 风沙纹、日轮与回纹浮雕；墙脚落沙与干草，中央日轮台。</p>
+  </article>
+  <article class="card">
+    <div class="card-head"><h2>阴暗地道 · DARK TUNNEL</h2><small>潮湿石砌 / 暗渠 / 苔与积水</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-darkTunnel.png" alt="阴暗地道 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-darkTunnel-gate-desktop-1440x900.png" alt="阴暗地道精修后"><figcaption><b>AFTER · 精修</b><span>石砌 + 暗渠铁栅 + 水洼 + 矿灯</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>手砌块石、纵向暗渠与湿痕、青苔和水洼反光、矿灯 / 轨道地标；墙面滴水与排水格栅。</p>
+  </article>
+  <article class="card">
+    <div class="card-head"><h2>禁区密所 · FORBIDDEN LAB</h2><small>密封地砖 / 警戒带 / 荧光绿</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-forbiddenLab.png" alt="禁区密所 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-forbiddenLab-gate-desktop-1440x900.png" alt="禁区密所精修后"><figcaption><b>AFTER · 精修</b><span>搪瓷地砖 + 通风格栅 + 收容罐</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>4×4 密封地砖、警戒胶带 / 化学品渍、生物危害徽记、样本罐与终端地标；墙面警示条与收容编号。</p>
+  </article>
+  <article class="card">
+    <div class="card-head"><h2>云端海洋 · CLOUD OCEAN</h2><small>天甲板 / 黄铜罗盘 / 云影</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-cloudOcean.png" alt="云端海洋 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-cloudOcean-gate-desktop-1440x900.png" alt="云端海洋精修后"><figcaption><b>AFTER · 精修</b><span>甲板木纹 + 黄铜压条 + 风标地标</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>错缝天甲板、黄铜铆钉与罗盘纹章、云影与盐渍；墙脚为云气而非草，风标 / 风向筒成为环境记忆点。</p>
+  </article>
+  <article class="card">
+    <div class="card-head"><h2>寒霜前哨 · FROST OUTPOST</h2><small>冰封钢板 / 雪堆 / 冰晶</small></div>
+    <div class="pair">
+      <figure class="before"><img src="before/gate-frostOutpost.png" alt="寒霜前哨 T5 首版"><figcaption><b>BEFORE · T5 首版</b><span>通用砖石 + 薄纹样</span></figcaption></figure>
+      <figure class="after"><img src="screenshots/map-frostOutpost-gate-desktop-1440x900.png" alt="寒霜前哨精修后"><figcaption><b>AFTER · 精修</b><span>冰裂钢板 + 雪堆 + 冰棱 / 暖炉</span></figcaption></figure>
+    </div>
+    <p class="note"><b>识别点：</b>冰封钢板与冰裂纹、防滑格栅、软边雪堆 / 霜花；墙顶积雪、立面冰棱，冰晶簇与暖色取暖炉形成冷暖对照。</p>
+  </article>
+</div>
+<footer>
+  <span>证据：六环境使用同一布局；每环境独立调色板 / 512 地表 / 128 墙砖 / 2.5D 基地 / 专属地标 / 机关绘制。</span>
+  <span>对照原图见 docs/art/before/；精修后原图见 docs/art/screenshots/。</span>
+</footer>
+</body>
+</html>

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>钢铁征途 · 攻城灰盒 v0.2 · 强化机制</title>
+  <style>
+    :root {
+      --bg: #061014;
+      --panel: #0b1b22;
+      --panel-2: #0e242c;
+      --line: #23414b;
+      --line-soft: rgba(91, 145, 158, 0.22);
+      --text: #e8f3f5;
+      --muted: #8aa8b0;
+      --dim: #5d7b84;
+      --cyan: #69e3f5;
+      --cyan-soft: rgba(105, 227, 245, 0.15);
+      --amber: #ffb35c;
+      --red: #ff7a62;
+      --green: #86e4a7;
+      --blue: #63bde8;
+      --mono: Consolas, "SFMono-Regular", "Cascadia Code", monospace;
+      --sans: "Microsoft YaHei", "Noto Sans SC", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      color: var(--text);
+      font-family: var(--sans);
+      background:
+        radial-gradient(1100px 700px at 28% -10%, rgba(36, 96, 110, 0.23), transparent 65%),
+        radial-gradient(900px 600px at 105% 110%, rgba(120, 67, 37, 0.12), transparent 60%),
+        var(--bg);
+    }
+    button { font: inherit; }
+    button:focus-visible, canvas:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+    .app {
+      height: 100%;
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 14px 18px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .topbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 48px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .sigil {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 34px;
+      position: relative;
+      border: 1px solid rgba(105, 227, 245, 0.72);
+      transform: rotate(45deg);
+      background: linear-gradient(135deg, rgba(105, 227, 245, 0.17), rgba(105, 227, 245, 0.02));
+      box-shadow: 0 0 24px rgba(105, 227, 245, 0.12);
+    }
+    .sigil::before, .sigil::after {
+      content: "";
+      position: absolute;
+      border: 1px solid rgba(255, 179, 92, 0.7);
+    }
+    .sigil::before { inset: 7px 7px 14px 14px; }
+    .sigil::after { inset: 14px 14px 7px 7px; border-color: rgba(105, 227, 245, 0.55); }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    h1 { margin: 3px 0 0; font-size: 20px; line-height: 1.1; letter-spacing: 0.045em; font-weight: 700; }
+    h1 span {
+      margin-left: 10px;
+      padding-left: 10px;
+      border-left: 1px solid var(--line);
+      color: var(--cyan);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .topActions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+    .btn {
+      min-height: 32px;
+      padding: 6px 11px;
+      color: var(--muted);
+      background: rgba(12, 30, 37, 0.8);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+      white-space: nowrap;
+    }
+    .btn:hover { color: var(--text); border-color: #46717d; background: rgba(20, 48, 58, 0.86); }
+    .btn[aria-pressed="true"] { color: var(--cyan); border-color: rgba(105, 227, 245, 0.48); background: rgba(105, 227, 245, 0.09); }
+    .btn.primary { color: #102027; background: var(--cyan); border-color: var(--cyan); font-weight: 700; }
+    .btn.primary:hover { background: #9af0fc; }
+
+    .layout {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 336px;
+      gap: 13px;
+    }
+
+    .stage {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #071217;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      box-shadow: 0 20px 70px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.015);
+    }
+    #game {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 16 / 10;
+      cursor: crosshair;
+      touch-action: none;
+      background: #071217;
+    }
+    .stageHint {
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+      padding: 5px 12px;
+      color: #a8c3c9;
+      background: rgba(4, 13, 17, 0.74);
+      border: 1px solid rgba(81, 127, 139, 0.26);
+      border-radius: 999px;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      pointer-events: none;
+      backdrop-filter: blur(3px);
+    }
+
+    .panel {
+      min-height: 0;
+      overflow: auto;
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      background: linear-gradient(180deg, rgba(13, 34, 42, 0.96), rgba(8, 23, 29, 0.96));
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      scrollbar-width: thin;
+      scrollbar-color: #31535e transparent;
+    }
+    .panel::-webkit-scrollbar { width: 7px; }
+    .panel::-webkit-scrollbar-thumb { background: #31535e; border-radius: 9px; }
+
+    .brief { padding-bottom: 2px; }
+    .brief .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--amber);
+    }
+    .brief .tag::before { content: ""; width: 5px; height: 5px; background: var(--amber); border-radius: 50%; box-shadow: 0 0 10px var(--amber); }
+    .brief h2 { margin: 7px 0 5px; font-size: 16px; letter-spacing: 0.03em; }
+    .brief p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+
+    .section { min-width: 0; }
+    .section h3 {
+      margin: 0 0 4px;
+      padding-bottom: 3px;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--cyan);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+    }
+    .objectives { display: flex; flex-direction: column; }
+    .objective {
+      display: grid;
+      grid-template-columns: 22px minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 0;
+      border-bottom: 1px dashed rgba(91, 145, 158, 0.15);
+    }
+    .objective:last-child { border-bottom: 0; padding-bottom: 0; }
+    .stepNo { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+    .objective b { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; }
+    .objective small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+    .stepState { color: var(--amber); font-family: var(--mono); font-size: 10px; white-space: nowrap; }
+    .objective.done .stepNo, .objective.done .stepState { color: var(--green); }
+    .objective.done b { color: #d8f8e3; }
+    .objective.done .stepState::before { content: "✓ "; }
+
+    .structureList { display: flex; flex-direction: column; gap: 6px; }
+    .structure { min-width: 0; }
+    .structureHead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+    .structureName { font-size: 12px; color: #d4e5e8; }
+    .structureName .tag { margin-left: 5px; color: var(--amber); font-family: var(--mono); font-size: 9px; letter-spacing: 0.05em; }
+    .structureValue { color: var(--muted); font-family: var(--mono); font-size: 10px; white-space: nowrap; }
+    .structure.is-dead .structureName { color: var(--dim); text-decoration: line-through; text-decoration-color: rgba(93, 123, 132, 0.6); }
+    .structure.is-dead .structureValue { color: var(--green); }
+    .structure.is-done .structureName { color: #bfe9d0; }
+    .structure.is-done .structureValue { color: var(--green); }
+    .bar { height: 4px; overflow: hidden; border-radius: 2px; background: rgba(90, 127, 137, 0.18); }
+    .bar > i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--amber); transition: width 100ms linear, background 150ms ease; }
+    .bar.is-shield > i { background: var(--cyan); }
+    .bar.is-good > i { background: var(--green); }
+
+    .keyGrid { display: grid; grid-template-columns: auto 1fr; gap: 4px 9px; align-items: center; color: var(--muted); font-size: 10.5px; line-height: 1.35; }
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      color: #d4e8ec;
+      background: rgba(46, 78, 88, 0.4);
+      border: 1px solid rgba(95, 143, 155, 0.35);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; color: var(--muted); font-size: 10px; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+    .dot.cyan { background: var(--cyan); }
+    .dot.amber { background: var(--amber); }
+    .dot.red { background: var(--red); }
+    .dot.slate { background: #41606a; }
+
+    .eventLog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+    .eventLog li { position: relative; padding-left: 11px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .eventLog li::before { content: ""; position: absolute; left: 0; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--dim); }
+    .eventLog li.good { color: #bfe9d0; }
+    .eventLog li.good::before { background: var(--green); }
+    .eventLog li.warn { color: #ffd9a8; }
+    .eventLog li.warn::before { background: var(--amber); }
+    .eventLog li.bad { color: #ffb6a6; }
+    .eventLog li.bad::before { background: var(--red); }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(3, 10, 13, 0.82);
+      backdrop-filter: blur(4px);
+    }
+    .overlay[hidden] { display: none; }
+    .resultCard {
+      width: min(520px, 94%);
+      padding: 25px 25px 22px;
+      background: linear-gradient(160deg, #102a33, #091b22);
+      border: 1px solid rgba(105, 227, 245, 0.42);
+      border-radius: 12px;
+      box-shadow: 0 24px 90px rgba(0, 0, 0, 0.55);
+    }
+    .resultCard .eyebrow { color: var(--cyan); }
+    .resultCard h2 { margin: 8px 0 4px; font-size: 29px; letter-spacing: 0.1em; color: #effdff; }
+    .resultCard p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .resultStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 18px 0 18px; }
+    .resultStat { padding: 9px 10px; background: rgba(4, 15, 19, 0.45); border: 1px solid var(--line-soft); border-radius: 6px; }
+    .resultStat span { display: block; color: var(--dim); font-size: 10px; margin-bottom: 3px; }
+    .resultStat b { display: block; color: #e5f8fb; font-family: var(--mono); font-size: 14px; font-weight: 600; }
+
+    .footnote { flex: 0 0 auto; color: var(--dim); font-size: 10px; line-height: 1.4; text-align: center; letter-spacing: 0.02em; }
+    .footnote b { color: #88aab2; font-weight: 500; }
+
+    @media (max-width: 1080px) {
+      body { overflow: auto; }
+      .app { height: auto; min-height: 100%; }
+      .layout { grid-template-columns: 1fr; }
+      .stage { min-height: 420px; }
+      .panel { overflow: visible; }
+      .footnote { padding-bottom: 6px; }
+    }
+    @media (max-width: 680px) {
+      .app { padding: 10px; }
+      .topbar { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .topActions { justify-content: flex-start; }
+      h1 { font-size: 17px; }
+      h1 span { display: inline-block; margin-left: 6px; padding-left: 6px; font-size: 10px; }
+      .eyebrow { font-size: 9px; letter-spacing: 0.09em; }
+      .stage { min-height: 280px; }
+      .stageHint { display: none; }
+      .panel { padding: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="sigil" aria-hidden="true"></div>
+        <div>
+          <div class="eyebrow">STEEL JOURNEY / SIEGE GRAYBOX 0.2 / HARDENED</div>
+          <h1>攻城灰盒 <span>强化机制 · 难度来自敌人与机关</span></h1>
+        </div>
+      </div>
+      <div class="topActions" aria-label="灰盒显示选项">
+        <button class="btn" id="routeButton" type="button" aria-pressed="true">路线示意：开</button>
+        <button class="btn" id="collisionButton" type="button" aria-pressed="false">碰撞体：关</button>
+        <button class="btn primary" id="resetButton" type="button">重新部署</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage" aria-label="攻城灰盒试玩区">
+        <canvas id="game" width="1280" height="800" tabindex="0" aria-label="可试玩的攻城灰盒：用坦克移动并射击城墙、正门、闸门绞盘、护盾供能塔和主堡"></canvas>
+        <div class="stageHint">WASD / 方向键移动 · 鼠标瞄准 · 按住左键或空格开火</div>
+        <div class="overlay" id="resultOverlay" hidden>
+          <div class="resultCard" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+            <div class="eyebrow">CITADEL BREACHED / GRAYBOX RESULT</div>
+            <h2 id="resultTitle">城池陷落</h2>
+            <p id="resultSubtitle">核心已摧毁。这是一次灰盒验证，不是正式关卡。</p>
+            <div class="resultStats" id="resultStats"></div>
+            <button class="btn primary" id="againButton" type="button">再攻一次</button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel" aria-label="灰盒说明与状态">
+        <section class="brief">
+          <div class="tag">强化机制试验 · 非正式美术</div>
+          <h2>一座能攻进去的城，不是一张更大的贴图。</h2>
+          <p>v0.2 把难度放在机制上：维修信标会修补城防，供能塔驱动喷火机关，护盾失效还会触发兵营增援。正式版接入前，主游戏与六环境都不动。</p>
+        </section>
+
+        <section class="section">
+          <h3>攻城目标 / OBJECTIVES</h3>
+          <div class="objectives">
+            <div class="objective" id="objectiveBreach">
+              <span class="stepNo">01</span>
+              <div><b>突破外墙</b><small>正面破门 / 毁绞盘开闸，或炸开西侧爆破点</small></div>
+              <span class="stepState" id="objectiveBreachState">未突破</span>
+            </div>
+            <div class="objective" id="objectiveShield">
+              <span class="stepNo">02</span>
+              <div><b>关闭核心护盾</b><small>供能塔在内院；它同时给护盾与喷火机关供能</small></div>
+              <span class="stepState" id="objectiveShieldState">在线</span>
+            </div>
+            <div class="objective" id="objectiveCore">
+              <span class="stepNo">03</span>
+              <div><b>摧毁主堡核心</b><small>护盾失效后，主堡才会受到伤害</small></div>
+              <span class="stepState" id="objectiveCoreState">受保护</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>城防与机关 / STATUS</h3>
+          <div class="structureList" id="structureList"></div>
+        </section>
+
+        <section class="section">
+          <h3>操作 / CONTROLS</h3>
+          <div class="keyGrid">
+            <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>移动坦克（方向键同样可用）</span>
+            <span><kbd>鼠标</kbd></span><span>瞄准炮塔</span>
+            <span><kbd>左键</kbd> / <kbd>空格</kbd></span><span>按住持续开火</span>
+            <span><kbd>R</kbd></span><span>重置整座城与战斗</span>
+            <span><kbd>C</kbd> / <kbd>T</kbd></span><span>切换碰撞体 / 路线示意</span>
+          </div>
+          <div class="legend">
+            <span><i class="dot cyan"></i>可破坏 / 可互动</span>
+            <span><i class="dot amber"></i>城防与机关</span>
+            <span><i class="dot red"></i>敌方火力</span>
+            <span><i class="dot slate"></i>实体墙 / 建筑</span>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>战况 / EVENT LOG</h3>
+          <ul class="eventLog" id="eventLog" aria-live="polite"></ul>
+        </section>
+
+      </aside>
+    </main>
+
+    <footer class="footnote">独立原型 · <b>docs/art/siege-graybox-v0.2.html</b> · 2026-12-25 · 可在浏览器直接打开，离线可玩</footer>
+  </div>
+
+  <script src="siege-graybox-v0.2.js"></script>
+</body>
+</html>

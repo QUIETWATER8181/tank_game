@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 机关美术精修对照板</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9f6ef; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.84); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:24px 26px 20px; background:radial-gradient(ellipse at 85% 0%,#17282e 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px; }
+  h1 { margin:0; font-size:29px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .panel { border:1px solid var(--line); background:var(--panel); padding:9px 10px 8px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .panel h2 { margin:0 0 6px; font-size:17px; display:flex; justify-content:space-between; align-items:baseline; }
+  .panel h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); }
+  .panel p { margin:7px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+  .panel p b { color:var(--gold); }
+  .section-title { display:flex; align-items:center; gap:10px; margin:14px 0 9px; color:var(--gold); font-size:18px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { margin-left:auto; color:var(--muted); font:11px Consolas,monospace; }
+  .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .shot { border:1px solid var(--line); background:var(--panel); padding:7px 8px 6px; }
+  .shot img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.08); }
+  .shot .cap { display:flex; justify-content:space-between; gap:10px; padding-top:5px; color:var(--muted); font-size:12px; }
+  .shot .cap strong { color:var(--ink); font-weight:600; }
+  .shot .cap span { font:11px Consolas,monospace; color:var(--mint); }
+  footer { margin-top:12px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · 机关美术精修对照板</h1>
+    <p class="sub">27 种机关全部改为独立 2.5D 绘制器 · 接地阴影 / 范围环 / 四态 / 环境材质 · 不改变触发、冷却与伤害</p>
+  </div>
+  <div class="tag">TRAP ART REFINEMENT / 27 TYPES / 2026-12-25</div>
+</header>
+<div class="compare">
+  <article class="panel">
+    <h2>T5 首版 · 代表机关四态<small>BEFORE / ICON-STYLE</small></h2>
+    <img src="before/traps-four-states.png" alt="T5 首版机关四态">
+    <p><b>问题：</b>高压电容箱是“矩形 + 黄块”，毒气喷口是“同心圆”；立式件像贴纸，状态主要靠颜色圈。</p>
+  </article>
+  <article class="panel">
+    <h2>精修 · 代表机关四态<small>AFTER / MATERIAL + VOLUME</small></h2>
+    <img src="screenshots/traps-four-states-desktop-1440x900.png" alt="精修后机关四态">
+    <p><b>改造：</b>上排高压电容箱（陶瓷绝缘柱 / 铜线圈 / 电极环 / 电弧），下排毒气喷口（铸铁井口 / 格栅 / 大范围毒气云）；待机、预警、激活、破坏四态可直接读出。</p>
+  </article>
+</div>
+<h2 class="section-title">六环境机关 · 全 27 种实机同屏（每格 4 种状态轮换）<small>真实 index.html · 1440×900 · 无候选稿</small></h2>
+<div class="gallery">
+  <article class="shot"><img src="screenshots/traps-gallery-futureTech-desktop-1440x900.png" alt="未来科技 6 种机关"><div class="cap"><strong>未来科技 · 6 种</strong><span>场 / 栏 / 电容 / 雷 / 传送带 / 站点</span></div></article>
+  <article class="shot"><img src="screenshots/traps-gallery-ancientRuins-desktop-1440x900.png" alt="古老遗迹 9 种机关"><div class="cap"><strong>古老遗迹 · 9 种</strong><span>地砖 / 箭墙 / 摆锤 / 滚石 / 祭坛 / 流沙</span></div></article>
+  <article class="shot"><img src="screenshots/traps-gallery-darkTunnel-desktop-1440x900.png" alt="阴暗地道 2 种机关"><div class="cap"><strong>阴暗地道 · 2 种</strong><span>地刺 / 瓦斯桶</span></div></article>
+  <article class="shot"><img src="screenshots/traps-gallery-forbiddenLab-desktop-1440x900.png" alt="禁区密所 4 种机关"><div class="cap"><strong>禁区密所 · 4 种</strong><span>毒液池 / 酸滴 / 喷口 / 爆炸桶</span></div></article>
+  <article class="shot"><img src="screenshots/traps-gallery-cloudOcean-desktop-1440x900.png" alt="云端海洋 3 种机关"><div class="cap"><strong>云端海洋 · 3 种</strong><span>雷云 / 漩涡 / 狂风带</span></div></article>
+  <article class="shot"><img src="screenshots/traps-gallery-frostOutpost-desktop-1440x900.png" alt="寒霜前哨 3 种机关"><div class="cap"><strong>寒霜前哨 · 3 种</strong><span>冰面 / 冰锥 / 取暖炉</span></div></article>
+</div>
+<footer>
+  <span>代码：js/trap-art.js（27 个独立 painter）· 规则：js/rework-traps.js 未改 · 测试：tests/scene-art.test.js 逐类型 × 四态冒烟。</span>
+  <span>2026-12-25 · 2D 无尽重装</span>
+</footer>
+</body>
+</html>

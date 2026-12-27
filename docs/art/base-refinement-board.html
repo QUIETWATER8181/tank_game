@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 基地 / 通道 / 地标精修对照板</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9f6ef; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.84); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:24px 26px 20px; background:radial-gradient(ellipse at 20% 0%,#172d29 0,#08110f 50%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:14px; }
+  h1 { margin:0; font-size:29px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .panel { border:1px solid var(--line); background:var(--panel); padding:9px 10px 8px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .panel h2 { margin:0 0 6px; font-size:17px; display:flex; justify-content:space-between; align-items:baseline; }
+  .panel h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); }
+  .panel p { margin:7px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+  .panel p b { color:var(--gold); }
+  .section-title { display:flex; align-items:center; gap:10px; margin:14px 0 9px; color:var(--gold); font-size:18px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { margin-left:auto; color:var(--muted); font:11px Consolas,monospace; }
+  .gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .shot { border:1px solid var(--line); background:var(--panel); padding:7px 8px 6px; }
+  .shot img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.08); }
+  .shot .cap { display:flex; justify-content:space-between; gap:10px; padding-top:5px; color:var(--muted); font-size:12px; }
+  .shot .cap strong { color:var(--ink); font-weight:600; }
+  .shot .cap span { font:11px Consolas,monospace; color:var(--mint); }
+  .extras { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+  footer { margin-top:12px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · 基地 / 通道 / 地标精修对照板</h1>
+    <p class="sub">六环境基地各有独立建筑语言 · 三轮升级为「连续城墙围合的军事基地：中央主堡 + 20 个模块 + 庭院 + 2 名常驻守军 + 2 个防御机关」 · 钥匙 / 闸门 / 旋涡均为真实 2.5D 运行期绘制</p>
+  </div>
+  <div class="tag">BASE + GATE + LANDMARK / 2026-12-25</div>
+</header>
+<div class="compare">
+  <article class="panel">
+    <h2>T5 首版 · 未来科技基地<small>BEFORE / VECTOR ICON</small></h2>
+    <img src="before/base-futureTech.png" alt="T5 首版未来科技基地">
+    <p><b>问题：</b>八边形 + 几个圆点的线框堡垒，和写实坦克贴图不在一个材质层级；环境差异只换描边色。</p>
+  </article>
+  <article class="panel">
+    <h2>精修 · 未来科技基地<small>AFTER / 2.5D FORTRESS</small></h2>
+    <img src="screenshots/map-futureTech-base-desktop-1440x900.png" alt="精修后未来科技基地">
+    <p><b>改造：</b>连续城墙围出矩形庭院：4 角塔 + 5 段横向城墙 + 6 段侧墙 + 2 护盾塔 + 正门 + 兵营 + 反应堆 + 中央主堡，共 21 个结构；模块按 y 深度与坦克混排，庭院有铺装 / 中轴地纹，外围布置 2 名常驻守军与 2 枚感应地雷。核心呼吸光、受损裂纹 / 余烬与摧毁残骸同步保留。</p>
+  </article>
+</div>
+<h2 class="section-title">六环境基地 · 独立建筑语言<small>真实 index.html · 1440×900</small></h2>
+<div class="gallery">
+  <article class="shot"><img src="screenshots/map-futureTech-base-desktop-1440x900.png" alt="未来科技基地"><div class="cap"><strong>未来科技</strong><span>外郭 / 前阶 / 双翼塔 / 指挥塔 / 雷达</span></div></article>
+  <article class="shot"><img src="screenshots/map-ancientRuins-base-desktop-1440x900.png" alt="古老遗迹基地"><div class="cap"><strong>古老遗迹</strong><span>四层金字塔 / 日轮圣所 / 四座方尖碑</span></div></article>
+  <article class="shot"><img src="screenshots/map-darkTunnel-base-desktop-1440x900.png" alt="阴暗地道基地"><div class="cap"><strong>阴暗地道</strong><span>双齿轮塔 / 巨门楼 / 矿道入口 / 大齿轮</span></div></article>
+  <article class="shot"><img src="screenshots/map-forbiddenLab-base-desktop-1440x900.png" alt="禁区密所基地"><div class="cap"><strong>禁区密所</strong><span>中央收容塔 / 双排气塔 / 玻璃标本罐</span></div></article>
+  <article class="shot"><img src="screenshots/map-cloudOcean-base-desktop-1440x900.png" alt="云端海洋基地"><div class="cap"><strong>云端海洋</strong><span>黄铜穹顶 / 高桅双旗 / 双翼舰桥</span></div></article>
+  <article class="shot"><img src="screenshots/map-frostOutpost-base-desktop-1440x900.png" alt="寒霜前哨基地"><div class="cap"><strong>寒霜前哨</strong><span>冰晶主堡 / 双暖炉塔 / 雪帽冰棱</span></div></article>
+</div>
+<div class="extras">
+  <article class="panel">
+    <h2>金色钥匙 · 世界内 2.5D<small>KEY / GOLD + THICKNESS</small></h2>
+    <img src="screenshots/map-futureTech-key-desktop-1440x900.png" alt="精修后的金色钥匙">
+    <p><b>改造：</b>黄铜渐变、厚边、齿部高光、宝石与旋纹光斑；小地图仍然不读取 / 不绘制钥匙。</p>
+  </article>
+  <article class="panel">
+    <h2>逃生通道 · 开启态<small>GATE OPEN / PORTAL</small></h2>
+    <img src="screenshots/map-futureTech-gate-open-desktop-1440x900.png" alt="精修后的逃生通道开启态">
+    <p><b>改造：</b>环境材质门柱、锁徽、能量栅 / 旋涡两态与地面法阵；关闭态见各环境 gate 截图。</p>
+  </article>
+</div>
+<footer>
+  <span>代码：js/scene-art.js（六环境基地 / 钥匙 / 通道 / 六类地标）· 未覆盖 assets/images/tanks/ 原版资产。</span>
+  <span>2026-12-25 · 2D 无尽重装</span>
+</footer>
+</body>
+</html>

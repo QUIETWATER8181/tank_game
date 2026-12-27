@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · M2 机关美术重画对照板（未来科技优先机关）</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9f6ef; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.84); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:22px 26px 18px; background:radial-gradient(ellipse at 85% 0%,#17282e 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:12px; }
+  h1 { margin:0; font-size:27px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:12px; }
+  .panel { border:1px solid var(--line); background:var(--panel); padding:8px 9px 7px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .panel h2 { margin:0 0 6px; font-size:16px; display:flex; justify-content:space-between; align-items:baseline; }
+  .panel h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); }
+  .panel p { margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.55; }
+  .panel p b { color:var(--gold); }
+  .section-title { display:flex; align-items:center; gap:10px; margin:12px 0 8px; color:var(--gold); font-size:17px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { margin-left:auto; color:var(--muted); font:11px Consolas,monospace; }
+  .rows { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; color:var(--muted); font-size:12px; line-height:1.6; }
+  .rows b { color:var(--ink); }
+  .rows i { color:var(--mint); font-style:normal; }
+  footer { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · M2 机关美术重画对照板</h1>
+    <p class="sub">未来科技 4 个优先机关 × 四态特写重画：感应地雷 / 高压电容箱 / 电磁场 / 无人机站点 · 只改绘制，不改触发判定与数值</p>
+  </div>
+  <div class="tag">2026-12-27 · trap-art.js painters · 实机 Canvas 截图</div>
+</header>
+
+<div class="section-title">① 四机关 × 四态特写（待机 / 预警 / 激活 / 破坏）<small>行序：地雷 → 电容箱 → 电磁场 → 无人机站点；列序：待机 → 预警 → 激活 → 破坏</small></div>
+<div class="compare">
+  <div class="panel">
+    <h2>重画前 <small>traps-m2-before-closeup</small></h2>
+    <img src="screenshots/traps-m2-before-closeup-desktop-1440x900.png" alt="重画前四机关四态特写">
+    <p><b>问题：</b>地雷只是暗色小椭圆、在深色地面上几乎找不到；电容箱读成「酒桶」；电磁场只剩一圈淡环、中心发射器是黑点；无人机站点薄且破坏态只剩天线。</p>
+  </div>
+  <div class="panel">
+    <h2>重画后 <small>traps-m2-after-closeup</small></h2>
+    <img src="screenshots/traps-m2-after-closeup-desktop-1440x900.png" alt="重画后四机关四态特写">
+    <p><b>改法：</b>地雷＝三脚支架＋鼓形壳＋压力盘＋引信灯，破坏态焦黑坑＋弹片；电容箱＝钢橇＋三瓷罐＋铜母线，电荷窗按状态换色；电磁场＝六线圈柱＋桅杆浮环＋激活场 dome；无人机站点＝八角起降坪＋充电桅杆＋停靠无人机。</p>
+  </div>
+</div>
+
+<div class="section-title">② 未来科技机关全览 gallery<small>同屏全机关冒烟截图，重画前后对照</small></div>
+<div class="compare">
+  <div class="panel">
+    <h2>重画前 gallery <small>traps-m2-before-futureTech</small></h2>
+    <img src="screenshots/traps-m2-before-futureTech-desktop-1440x900.png" alt="重画前未来科技机关全览">
+  </div>
+  <div class="panel">
+    <h2>重画后 gallery <small>traps-m2-after-futureTech</small></h2>
+    <img src="screenshots/traps-m2-after-futureTech-desktop-1440x900.png" alt="重画后未来科技机关全览">
+  </div>
+</div>
+
+<div class="section-title">③ 重画清单与口径<small>js/trap-art.js · 规则仍在 js/rework-traps.js</small></div>
+<div class="rows">
+  <div><b>proximityMine 感应地雷</b>：待机弱触发环＋鼓形金属壳＋压力盘防滑纹＋琥珀引信灯；预警红闪＋<i>爆心扩散环</i>＋壳体抖动；激活白闪；破坏＝焦黑坑＋弹片＋歪盖＋余烟。</div>
+  <div><b>highVoltageCapacitor 高压电容箱</b>：钢橇底座（警示条＋地脚螺栓）＋三只瓷绝缘罐（电荷观察窗）＋铜母线端子球；预警琥珀充能＋小跳弧；激活青色满充＋母线跳弧＋光环；破坏＝中罐裂开＋歪罐＋下垂母线＋烟。</div>
+  <div><b>electromagneticField 电磁场</b>：六线圈柱（接地阴影＋三层线圈＋顶灯）＋中心桅杆浮环；预警琥珀行波＋虚线环；激活线圈柱全亮＋柱→中心跳弧＋贴地场 dome；破坏（断电）＝柱灯熄灭＋浮环下沉发灰。</div>
+  <div><b>droneStation 无人机站点</b>：八角起降坪（侧厚度＋六边标记＋四角灯）＋充电桅杆／对接臂＋停靠无人机；预警角灯琥珀轮闪＋旋翼起转；激活角灯青亮＋发射环＋机库空；破坏＝坪裂＋桅杆歪斜＋余烟。</div>
+</div>
+
+<footer>
+  <span>验证：npm test 53/53 · test:3d 107/107 · check:contrast 129/129 · 浏览器探针 consoleErrors=[]</span>
+  <span>红线：不改触发判定 / 冷却 / 伤害 / 供电；胜利条件与 +100 口径不动</span>
+</footer>
+</body>
+</html>

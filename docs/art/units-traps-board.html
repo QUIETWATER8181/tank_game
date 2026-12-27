@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>钢铁征途 · 2.5D 兵种 / 机关对照板</title>
+<title>钢铁征途 · 2.5D 兵种 / 机关对照板（精修版）</title>
 <style>
   :root { color-scheme:dark; --ink:#e8f6ee; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --cyan:#5cecff; --red:#ff8a65; --line:rgba(140,246,195,.22); }
   * { box-sizing:border-box; }
@@ -29,8 +29,8 @@
 </head>
 <body>
 <header>
-  <div><h1>钢铁征途 · 2.5D 兵种 / 机关对照板</h1><p class="sub">代表兵种与环境精英 · 两种代表机关四态 · 全部实际游戏画面，已接入运行期而非候选稿</p></div>
-  <div class="tag">T5 / UNIT + TRAP BOARD / 2026-12-25</div>
+  <div><h1>钢铁征途 · 2.5D 兵种 / 机关对照板（精修版）</h1><p class="sub">代表兵种与环境精英 · 两种代表机关四态 · 全部实际游戏画面，已接入运行期而非候选稿</p></div>
+  <div class="tag">T5 + 场景精修 / UNIT + TRAP BOARD / 2026-12-25</div>
 </header>
 <div class="grid">
   <article class="card">
@@ -40,19 +40,19 @@
       <div><i class="dot cyan"></i><b>电弧精英（环境精英）：</b>通用精英底盘 + 环境色光环 / 电弧线圈 / 双肩识别件；本图中心蓝色环。</div>
       <div><i class="dot green"></i><b>工程维修车：</b>绿色十字与吊臂独立剪影，180HP / 120 速，不攻击，180px 光环修复基地 20HP/s、友军 5HP/s。</div>
       <div><i class="dot orange"></i><b>自爆无人车：</b>低矮尖刺撞角 + 车顶炸药桶，60HP / 260 速，接触或被打爆时半径 80 爆炸 20 伤害。</div>
-      <div><i class="dot gold"></i><b>基地 / 炮台：</b>2.5D 堡垒建筑带血条、受损裂纹、摧毁残骸与出兵圈；右侧为固定炮台与基地守卫 / 小兵。</div>
+      <div><i class="dot gold"></i><b>基地 / 炮台：</b>六环境各有独立 2.5D 城墙围合军事基地（中央主堡 + 4 角塔 / 5 段横向城墙 / 6 段侧墙 / 2 护盾塔 / 正门 / 兵营 / 反应堆 + 铺装庭院 + 2 常驻守军 + 2 防御机关），带血条、受损裂纹、摧毁残骸与出兵圈；右侧为固定炮台与基地守卫 / 小兵。</div>
     </div>
   </article>
   <article class="card">
     <h2>代表机关 · 四态对照<small>TRAPS / FOUR STATES</small></h2>
     <img src="screenshots/traps-four-states-desktop-1440x900.png" alt="高压电容箱与毒气喷口四态对照">
     <div class="legend">
-      <div><b>上排：</b>高压电容箱（未来科技）— 线圈立牌 + 接地阴影 + 状态环；<b>下排：</b>毒气喷口（禁区密所）— 喷口基座 + 环境色提示。</div>
-      <div>全部 27 种机关共用统一 2.5D 厚度 / 环境色 / 状态叠加层；地面类机关保留贴地压扁，立牌结构走 billboard。</div>
+      <div><b>上排：</b>高压电容箱（未来科技）— 陶瓷绝缘柱 / 铜线圈 / 电极环 / 电弧；<b>下排：</b>毒气喷口（禁区密所）— 铸铁井口 / 格栅 / 大范围毒气云。</div>
+      <div>全部 27 种机关由 <code>js/trap-art.js</code> 独立绘制：地面类贴地压扁，立式件走 billboard；接地阴影、范围环、四态、环境材质均接入运行期。</div>
     </div>
     <div class="states"><span><b>IDLE</b><br>待机</span><span><b>WARNING</b><br>预警</span><span><b>ACTIVE</b><br>激活</span><span><b>BROKEN</b><br>破坏</span></div>
   </article>
 </div>
-<footer><span>补充证据：map-futureTech-base-desktop / map-futureTech-key-desktop / 六环境 gate 桌面与移动截图；field-skill-icons/redraw-board.svg 为 12 图标对照板。</span><span>2026-12-25 · 2D 无尽重装</span></footer>
+<footer><span>补充证据：scene-refinement-board / traps-refinement-board / base-refinement-board；六环境 gate 桌面与移动截图；field-skill-icons/redraw-board.svg 为 12 图标对照板。</span><span>2026-12-25 · 2D 无尽重装</span></footer>
 </body>
 </html>

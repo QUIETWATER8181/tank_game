@@ -1,30 +1,56 @@
 # 《钢铁征途》2D 无尽重装 · T5 美术交付说明（2026-12-25）
 
+> **⚠️ 基地样貌未通过用户验收：** 本页记录的「三轮精修」城墙围合基地仍被用户明确判为理解错误。新窗口请先读 [交接文档-基地样貌重做](../../交接文档-基地样貌重做.md)，不要继续按当前基地加码。
+>
+> **M0 计划 v1 → M1：** [关卡改造计划 v1](../关卡改造计划-v1.md) 与 [一页板 / 俯视结构草图](siege-plan-v1-board.png) 保留为确认口径；本页的三轮基地仍是被替换的旧实现，**一页板是计划图，不是运行期美术**。
+>
+> **M1 已接入 + 试玩反馈（2026-12-25）：** 未来科技无尽城堡已进主游戏，见 [M1 接入与验收](../攻城城堡-M1-接入与验收.md) 与 `screenshots/siege-m1-futureTech-initial-desktop-1440x900.png` / `screenshots/siege-m1-futureTech-mid-desktop-1440x900.png`。用户试玩反馈「阵地太小、敌人太密集；机关画得不好；有贴图 BUG」，处理计划见 [交接文档-攻城M1反馈与阵地放大](../../交接文档-攻城M1反馈与阵地放大.md)。本轮是 2.5D 白盒接入，M2 正式美术未做；其余五环境仍是旧基地。
+>
+> **M1 反馈轮完成（2026-12-27）：** 阵地放大（外框 1120×930 L 形、净空 1320×1020、落点重排、东南扩展院留空）+ M2 机关重画（未来科技 `proximityMine` / `highVoltageCapacitor` / `electromagneticField` / `droneStation` 四个 painter + 城堡已毁态 / 维修闪白）已实装全绿；放大后实机截图 `screenshots/siege-expand-futureTech-initial|mid-desktop-1440x900.png`，机关重画对照板 `traps-m2-redraw-board.html/.png` 与前后特写 / gallery `screenshots/traps-m2-before|after-*.png`。鬼影箱与白边框文字牌仍等用户原图。详见该交接文档 §9。
+
 本目录是交接文档 §7 的美术验收包。所有新美术均已接入运行期：新地图、墙体、地面、基地、钥匙、逃生通道、机关、兵种、环境变体、皮肤特效与 2.5D 小地图都会在真实 `index.html` 中绘制，不只是候选稿。
+
+> **2026-12-25 一轮场景美术精修（保留记录）**：T5 首版之后，针对「地面 / 墙体仍像通用素材、环境只靠描边区分、基地和机关精度不足」做了一轮场景精修。新增 `js/scene-art.js` 与 `js/trap-art.js`，六环境改为独立地表 / 墙体 / 地标 / 基地 / 通道，27 种机关改为独立 2.5D painter。调研来源、许可边界、逐环境设计语言与完整验收见 [场景美术精修-调研与验收](场景美术精修-调研与验收.md)。本页下方保留 T5 首版验收结构；其中截图 / 对照板已刷新为二轮版，T5 旧图保存在 `before/`。
+>
+> **2026-12-25 二轮精修（保留记录）**：按用户追加要求，再精修障碍物墙砖与坦克材质，并把六环境基地升级为带外郭 / 前阶 / 侧塔 / 中央主塔的宏伟堡垒。新增 `js/tank-art.js`（原版 512 贴图不覆盖，首次绘制时生成增强缓存：轮廓倒角 / 金属受光 / 履带积尘 / 划痕 / 环境尘垢）与 `docs/art/second-refinement-board.html/.png`；旧一轮截图保存在 `before2/`。同批军械价格：炸弹 4500、迫击炮 5000，永久解锁（旧库存多余仍按 2608 / 2604 退款）。
+>
+> **2026-12-25 三轮精修（当前版本）**：基地改为**连续城墙围合的军事基地**：中央主堡 + 20 个独立建筑模块（4 角塔 / 5 段横向城墙 / 6 段侧墙 / 2 护盾塔 / 正门 / 兵营 / 反应堆），城墙内有铺装庭院与地纹，模块按 y 深度与坦克混排；外围布置 2 名常驻守军（不占基地自产上限）与 2 个环境防御机关。新增 `docs/art/fortress-compound-board.html/.png`，二轮单体基地截图保存在 `before3/`。
 
 ## 1. 对照板
 
-- `map-old-vs-new.html` / `map-old-vs-new-board.png`：旧版地图（爆破契约 / 旧生成器）与新版无尽堡垒（未来科技）对照，并列出六环境皮肤缩略图。
+- `scene-refinement-board.html` / `scene-refinement-board.png`：六环境 gate 的 T5 首版 → 精修 before / after 对照，标注每个环境的地面材料 / 墙体材料 / 专属地标。
+- `siege-plan-v1-board.html` / `siege-plan-v1-board.png`：**M0 计划 v1** 的一页板：未来科技城堡俯视结构草图、60 秒流程、对象建议值与七项待确认规则；未接入运行期。
+- `second-refinement-board.html` / `second-refinement-board.png`：一轮 → 二轮的障碍物 / 坦克 / 宏伟基地 before / after 对照。
+- `fortress-compound-board.html` / `fortress-compound-board.png`：二轮单体宏伟基地 → 三轮「21 结构城墙围合军事基地 + 守军 / 机关」before / after 对照。
+- `traps-refinement-board.html` / `traps-refinement-board.png`：代表机关四态 before / after，以及六环境全部 27 种机关的实机同屏。
+- `traps-m2-redraw-board.html` / `traps-m2-redraw-board.png`：2026-12-27 M2 重画——未来科技 4 个优先机关（地雷 / 电容箱 / 电磁场 / 无人机站点）× 四态特写与 gallery 的重画前 / 后对照，附逐机关改法清单。
+- `base-refinement-board.html` / `base-refinement-board.png`：未来科技基地 before / after、六环境基地独立建筑语言、钥匙与通道开启态。
+- `map-old-vs-new.html` / `map-old-vs-new-board.png`：旧版地图（爆破契约 / 旧生成器）与精修后的无尽堡垒（未来科技）对照，并列出六环境缩略图。
 - `units-traps-board.html` / `units-traps-board.png`：代表兵种（电弧精英、工程维修车、自爆无人车、基地 / 炮台）与代表机关（高压电容箱、毒气喷口）四态对照。
+- `before/`：T5 首版截图备份，只用于 before / after 对照。
+- `before2/`：一轮场景精修截图备份，只用于二轮 before / after 对照。
+- `before3/`：二轮单体宏伟基地截图备份，只用于三轮 before / after 对照。
 - `../field-skill-icons/redraw-board.svg`：6 个场地技能 × 普通态 / 前态，共 12 个 SVG 的对照板（见 §3）。
 
 ## 2. 新 2.5D 无尽地图
 
-实现：`js/map.js` 的 `createEndless` 固定 `120×80` 堡垒骨架（`endless-fortress-v1`）；`js/battlefield.js` 新增六环境地面纹样与墙体识别件；`js/game.js` 新增基地、钥匙、逃生通道、小地图、环境技能与特效绘制。
+实现：`js/map.js` 的 `createEndless` 固定 `120×80` 堡垒骨架（`endless-fortress-v1`）；场景精修后由 `js/scene-art.js` 提供六环境独立 512 地表、128 墙砖、墙面浮雕 / 墙脚过渡、专属地标、BOSS 平台、基地、钥匙、逃生通道；`js/battlefield.js` 负责接入地面 chunk / 墙体缓存；`js/game.js` 保留规则侧绘制入口，`scene-art.js` 在运行期接管基地 / 钥匙 / 通道绘制。
 
 | 环境 | 主题 | 桌面 1440×900 | 移动 390×844 |
 |---|---|---|---|
-| 未来科技 | 青蓝电路地纹 / 顶面线路 | `screenshots/map-futureTech-gate-desktop-1440x900.png` | `screenshots/map-futureTech-gate-mobile-390x844.png` |
-| 古老遗迹 | 金褐砂岩 / 裂纹与日轮 | `screenshots/map-ancientRuins-gate-desktop-1440x900.png` | `screenshots/map-ancientRuins-gate-mobile-390x844.png` |
-| 阴暗地道 | 墨绿潮湿 / 轨枕水洼 | `screenshots/map-darkTunnel-gate-desktop-1440x900.png` | `screenshots/map-darkTunnel-gate-mobile-390x844.png` |
-| 禁区密所 | 警戒斜纹 / 荧光绿 | `screenshots/map-forbiddenLab-gate-desktop-1440x900.png` | `screenshots/map-forbiddenLab-gate-mobile-390x844.png` |
-| 云端海洋 | 天蓝云浪 / 浮空甲板 | `screenshots/map-cloudOcean-gate-desktop-1440x900.png` | `screenshots/map-cloudOcean-gate-mobile-390x844.png` |
-| 寒霜前哨 | 霜白冰裂 / 冻土 | `screenshots/map-frostOutpost-gate-desktop-1440x900.png` | `screenshots/map-frostOutpost-gate-mobile-390x844.png` |
+| 未来科技 | 复合甲板 / 检修槽 / 电路 / 合金舱壁 | `screenshots/map-futureTech-gate-desktop-1440x900.png` | `screenshots/map-futureTech-gate-mobile-390x844.png` |
+| 古老遗迹 | 错缝砂岩 / 缺口裂纹 / 日轮浮雕 | `screenshots/map-ancientRuins-gate-desktop-1440x900.png` | `screenshots/map-ancientRuins-gate-mobile-390x844.png` |
+| 阴暗地道 | 潮湿块石 / 暗渠铁栅 / 水洼苔藓 | `screenshots/map-darkTunnel-gate-desktop-1440x900.png` | `screenshots/map-darkTunnel-gate-mobile-390x844.png` |
+| 禁区密所 | 密封搪瓷地砖 / 警戒带 / 生物危害标 | `screenshots/map-forbiddenLab-gate-desktop-1440x900.png` | `screenshots/map-forbiddenLab-gate-mobile-390x844.png` |
+| 云端海洋 | 错缝天甲板 / 黄铜压条 / 罗盘纹章 | `screenshots/map-cloudOcean-gate-desktop-1440x900.png` | `screenshots/map-cloudOcean-gate-mobile-390x844.png` |
+| 寒霜前哨 | 冰封钢板 / 防滑格栅 / 雪堆冰裂 | `screenshots/map-frostOutpost-gate-desktop-1440x900.png` | `screenshots/map-frostOutpost-gate-mobile-390x844.png` |
 
 补充截图：
 
 - 六环境基地 / 兵种场景：`screenshots/map-<env>-base-desktop-1440x900.png`（`futureTech` 为基地 + 炮台 + 守卫 + 小兵 + 自爆车 + 维修车）。
 - 普通关金色钥匙：`screenshots/map-futureTech-key-desktop-1440x900.png`（小地图仍不出现钥匙）。
+- 通道开启态：`screenshots/map-futureTech-gate-open-desktop-1440x900.png`。
+- 六环境机关全览（每环境 1 张）：`screenshots/traps-gallery-<env>-desktop-1440x900.png`。
 - 旧地图对照：`screenshots/map-old-blast-desktop-1440x900.png`。
 - 兵种 showcase：`screenshots/units-showcase-desktop-1440x900.png`。
 - 代表机关四态：`screenshots/traps-four-states-desktop-1440x900.png`。
@@ -46,13 +72,13 @@
 
 ## 4. 27 种场景机关
 
-`js/rework-traps.js` 的 `drawTrap25DDetails` 为全部 27 种机关统一补：接地阴影、2.5D 厚度高光、环境色、立牌结构（高度件）、四态提示（待机 / 预警 / 激活 / 破坏）。地面类机关继续跟随地面压扁；塔 / 电容 / 线圈 / 云等竖立结构走 `View.billboard()`。
+`js/trap-art.js` 为 27 种机关各提供独立 painter：接地阴影、范围环、环境材质、状态变化（待机 / 预警 / 激活 / 破坏）、2.5D 厚度高光。地面类机关继续跟随地面压扁；电容 / 炮塔 / 雷云 / 冰锥 / 取暖炉等竖立结构走 `View.billboard()`。`js/rework-traps.js` 只保留规则与状态更新；`Game.prototype.drawTraps` 在 `scene-art.js` 之后由 `trap-art.js` 接管，旧绘制仍保留为模块未加载时的回退。
 
 27 种：`electromagneticField`、`electromagneticBarrier`、`highVoltageCapacitor`、`proximityMine`、`magneticConveyor`、`droneStation`、`fallingTile`、`poisonArrowWall`、`stonePendulum`、`rollingStone`、`sacredBrazier`、`sacrificeAltar`、`resurrectionAltar`、`sarcophagus`、`quicksand`、`spikeTrap`、`gasBarrel`、`poisonPool`、`acidDrip`、`gasVent`、`explosiveBarrel`、`thunderCloud`、`whirlpool`、`windZone`、`icePatch`、`icicle`、`heater`。
 
 ## 5. 兵种与环境变体
 
-- 普通敌坦 / 普通精英 / BOSS / 固定炮台 / 无人机：沿用既有底盘、原版 `assets/images/tanks/` 资产不覆盖；新增 2.5D 受击闪白、死亡残骸 / 爆炸反馈。固定炮台由 `spawnEndlessBaseTurret` 明确生成，每基地 1 座。
+- 普通敌坦 / 普通精英 / BOSS / 固定炮台 / 无人机：沿用既有底盘、原版 `assets/images/tanks/` 资产不覆盖；新增 2.5D 受击闪白、死亡残骸 / 爆炸反馈。固定炮台由 `spawnEndlessBaseTurret` 明确生成，每基地 1 座。六环境基地升级为独立建筑剪影（未来科技指挥塔 / 遗迹金字塔 / 地道矿堡 / 实验室收容罐 / 云端穹顶 / 寒霜冰晶堆）；二轮再升级为带外郭 / 前阶 / 侧塔 / 中央主塔的宏伟堡垒，三轮再升级为由连续城墙围合的军事基地（中央主堡 + 4 角塔 / 5 横向城墙 / 6 侧墙 / 2 护盾塔 / 正门 / 兵营 / 反应堆，庭院铺装 + 外围 2 名常驻守军 + 2 个环境防御机关）；坦克由 `tank-art.js` 增加倒角 / 积尘 / 划痕 / 环境尘垢，墙砖增加点蚀 / 崩边 / 倒角 / 四角铆钉。
 - 12 个环境精英：通用精英底盘 + 环境色滤镜 + 双肩识别件 + 环境核心 + 专属附件（电弧线圈、过载散热口、毒罐、石甲、暗影披风、瓦斯罐、毒液罐、酸罐、引雷天线、风翼、霜甲、冰晶冠）。
 - 6 个环境 BOSS：通用 BOSS 底盘 + 王冠 / 双肩 + 环境专属轮廓；技能为 1 专属 + 2 通用技能。
 - 2 个新兵种独立剪影：自爆无人车（红橙低矮尖刺 + 炸药桶 + 警示灯）、工程维修车（绿色十字 + 吊臂 / 扳手 + 琥珀信号灯）。
@@ -64,10 +90,18 @@
 # 示例：未来科技 BOSS 关通道场景（桌面）
 node tools/pseudo3d/shoot.js --page=index.html --query="leaderboard=mock&artEnv=futureTech&artLevel=6&artScene=gate" --afterFile=tests/art-shot-after.js --afterWait=1000 --debugPort=9444 --port=8123 --out=docs/art/screenshots/map-futureTech-gate-desktop-1440x900.png
 
+# 示例：六环境机关全览（环境名替换 artEnv；level 需匹配环境周期）
+node tools/pseudo3d/shoot.js --page=index.html --query="leaderboard=mock&artEnv=ancientRuins&artLevel=12&artScene=traps-gallery" --afterFile=tests/art-shot-after.js --afterWait=1100 --debugPort=9444 --port=8123 --out=docs/art/screenshots/traps-gallery-ancientRuins-desktop-1440x900.png
+
 # 示例：代表机关四态
 node tools/pseudo3d/shoot.js --page=index.html --query="leaderboard=mock&artEnv=futureTech&artLevel=1&artScene=traps" --afterFile=tests/art-shot-after.js --afterWait=1000 --debugPort=9444 --port=8123 --out=docs/art/screenshots/traps-four-states-desktop-1440x900.png
 
 # 对照板 PNG
+node tools/pseudo3d/shoot.js --page=docs/art/fortress-compound-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=1240 --out=docs/art/fortress-compound-board.png
+node tools/pseudo3d/shoot.js --page=docs/art/second-refinement-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=1240 --out=docs/art/second-refinement-board.png
+node tools/pseudo3d/shoot.js --page=docs/art/scene-refinement-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=1240 --out=docs/art/scene-refinement-board.png
+node tools/pseudo3d/shoot.js --page=docs/art/traps-refinement-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=1460 --out=docs/art/traps-refinement-board.png
+node tools/pseudo3d/shoot.js --page=docs/art/base-refinement-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=2010 --out=docs/art/base-refinement-board.png
 node tools/pseudo3d/shoot.js --page=docs/art/map-old-vs-new.html --debugPort=9444 --port=8123 --wait=1500 --width=1600 --height=1400 --out=docs/art/map-old-vs-new-board.png
 node tools/pseudo3d/shoot.js --page=docs/art/units-traps-board.html --debugPort=9444 --port=8123 --wait=1500 --width=1600 --height=850 --out=docs/art/units-traps-board.png
 ```
