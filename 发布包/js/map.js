@@ -70,27 +70,27 @@
   var ENDLESS_THEMES = {
     futureTech: {
       label: "未来科技", floor: "#16303a", floorAlt: "#224955", wall: "#2d697c", wallLight: "#70e5ff", accent: "#5cecff", hazard: "#ff6f91",
-      decorations: ["ammoBox", "ammoBox", "crate", "drum", "tire", "rubble"]
+      decorations: ["techRelay", "holoTerminal", "ammoBox", "crate", "drum", "tire"]
     },
     ancientRuins: {
       label: "古老遗迹", floor: "#433b2d", floorAlt: "#5b4d36", wall: "#766348", wallLight: "#e2c282", accent: "#ffd166", hazard: "#e48b45",
-      decorations: ["rock", "rock", "rubble", "deadGrass", "scorchedRoot", "sandbag"]
+      decorations: ["ruinColumn", "rubble", "rock", "deadGrass", "scorchedRoot", "sandbag"]
     },
     darkTunnel: {
       label: "阴暗地道", floor: "#20282b", floorAlt: "#303b3e", wall: "#435157", wallLight: "#92b7c0", accent: "#79d9d2", hazard: "#b6e36d",
-      decorations: ["rock", "rubble", "drum", "crate", "deadGrass", "barbedWire"]
+      decorations: ["mineCart", "rock", "rubble", "drum", "crate", "barbedWire"]
     },
     forbiddenLab: {
       label: "禁区密所", floor: "#272b25", floorAlt: "#3b4432", wall: "#4e6249", wallLight: "#b4ef8a", accent: "#a7f26b", hazard: "#d382ff",
-      decorations: ["drum", "drum", "crate", "ammoBox", "rubble", "deadGrass"]
+      decorations: ["specimenTank", "labConsole", "drum", "crate", "ammoBox", "rubble"]
     },
     cloudOcean: {
       label: "云端海洋", floor: "#294656", floorAlt: "#3c6477", wall: "#5b8ca1", wallLight: "#d5f5ff", accent: "#ffe28a", hazard: "#78dcff",
-      decorations: ["bush", "rock", "crate", "rubble", "tire", "ammoBox"]
+      decorations: ["skyBeacon", "crate", "rubble", "tire", "ammoBox", "bush"]
     },
     frostOutpost: {
       label: "寒霜前哨", floor: "#314650", floorAlt: "#48626d", wall: "#678592", wallLight: "#e4fbff", accent: "#9edcff", hazard: "#ff9d7d",
-      decorations: ["rock", "rock", "deadGrass", "crate", "rubble", "barbedWire"]
+      decorations: ["iceSpire", "snowHeater", "rock", "deadGrass", "crate", "barbedWire"]
     }
   };
   var ENDLESS_ENEMY_CELLS = [
@@ -361,7 +361,8 @@
           x: decorationX,
           y: decorationY,
           kind: theme.decorations[Math.floor(decorationRandom() * theme.decorations.length)],
-          scale: 0.72 + decorationRandom() * 0.4
+          scale: 0.72 + decorationRandom() * 0.4,
+          environmentId: environmentId
         });
       }
 
@@ -899,7 +900,7 @@
       if (!skipObstacles) { this.drawDecorations(context, worldMap, bounds, Boolean(worldMap.isBossMap)); }
       // 2.5D 的石台由 js/battlefield.js 画（石板路 + 台基 + 投影），这里只管平铺。
       if (!skipObstacles) {
-        if (worldMap.isBossMap && TankGame.Battlefield && TankGame.Battlefield.ready &&
+        if ((worldMap.isBossMap || worldMap.isEndlessLayout) && TankGame.Battlefield && TankGame.Battlefield.ready &&
             TankGame.Battlefield.drawStonePlatform) {
           TankGame.Battlefield.drawStonePlatform(context, worldMap);
         } else {

@@ -1473,6 +1473,10 @@
 
   function drawEndlessWallAccent(ctx, obstacle, worldMap) {
     if (!worldMap || !worldMap.isEndlessLayout || !worldMap.endlessTheme || !obstacle) { return; }
+    if (TankGame.SceneArt && TankGame.SceneArt.drawWallOverlay) {
+      TankGame.SceneArt.drawWallOverlay(ctx, obstacle, worldMap);
+      return;
+    }
     var theme = worldMap.endlessTheme;
     var env = worldMap.environmentId;
     var k = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
@@ -1525,8 +1529,12 @@
       ctx.restore();
     }
     if (endlessTheme) {
-      drawEndlessGroundMotif(ctx, worldMap, left, top, right, bottom, endlessTheme);
-      drawMacroPatches(ctx, left, top, right, bottom, boss);
+      if (TankGame.SceneArt && TankGame.SceneArt.paintGround) {
+        TankGame.SceneArt.paintGround(ctx, worldMap, left, top, right, bottom, endlessTheme);
+      } else {
+        drawEndlessGroundMotif(ctx, worldMap, left, top, right, bottom, endlessTheme);
+        drawMacroPatches(ctx, left, top, right, bottom, boss);
+      }
       if (!options || !options.skipTracks) { B.drawTracks(ctx); }
       return;
     }
@@ -1725,7 +1733,11 @@
     var y = obstacle.y;
     var size = TILE;
     var boss = Boolean(worldMap && worldMap.isBossMap);
-    var pattern = patternOverride ||
+    var endlessPattern = !patternOverride && worldMap && worldMap.isEndlessLayout && TankGame.SceneArt &&
+      TankGame.SceneArt.getWallPattern
+      ? TankGame.SceneArt.getWallPattern(ctx, worldMap.environmentId, obstacle.kind, x, y, boss)
+      : null;
+    var pattern = patternOverride || endlessPattern ||
       (boss ? (B.patterns.wallBoss[obstacle.kind] || B.patterns.wallBoss["#"]) :
         (B.patterns.wall[obstacle.kind] || B.patterns.wall["#"]));
 
@@ -1750,20 +1762,20 @@
     var fringeIndex = (obstacle.column * 7 + obstacle.row * 13) % B.sprites.fringe.length;
 
     if (!noCache) {
-      var cacheKey = (boss ? "boss|" : "normal|") + obstacle.kind + "|" +
+      var cacheKey = (boss ? "boss|" : "normal|") + (worldMap && worldMap.environmentId || "") + "|" + obstacle.kind + "|" +
         southHeight + "," + westHeight + "," + eastHeight +
         "|" + fringeIndex + "|" + facade.toFixed(2) +
         "|" + (((obstacle.x % 128) + 128) % 128) + "," + (((obstacle.y % 128) + 128) % 128);
       var cached = B.wallSpriteCache[cacheKey];
       if (cached) {
         ctx.drawImage(cached.canvas, x + cached.offsetX, y + cached.offsetY);
-        drawEndlessWallAccent(ctx, obstacle, worldMap);
+        if (!cached.hasOverlay) { drawEndlessWallAccent(ctx, obstacle, worldMap); }
         return;
       }
-      var built = B.buildWallSprite(obstacle, facade, southKind, westKind, eastKind, cacheKey, boss);
+      var built = B.buildWallSprite(obstacle, facade, southKind, westKind, eastKind, cacheKey, boss, worldMap && worldMap.environmentId);
       if (built) {
         ctx.drawImage(built.canvas, x + built.offsetX, y + built.offsetY);
-        drawEndlessWallAccent(ctx, obstacle, worldMap);
+        if (!built.hasOverlay) { drawEndlessWallAccent(ctx, obstacle, worldMap); }
         return;
       }
     }
@@ -1836,7 +1848,7 @@
       // 墙脚草/枯根：压在墙面上，墙就不会像一块浮在草地上的贴纸。
       // 南侧有墙时墙脚被挡住了，再画就会糊到别人顶面上。
       var fringeSprites = boss ? B.sprites.fringeBoss : B.sprites.fringe;
-      var fringe = southOpen && fringeSprites ? fringeSprites[fringeIndex] : null;
+      var fringe = southOpen && fringeSprites && !(worldMap && worldMap.isEndlessLayout) ? fringeSprites[fringeIndex] : null;
       if (fringe) {
         ctx.globalAlpha = boss ? 0.72 : 0.78;
         ctx.drawImage(fringe, x - 10, y + size - 16, size + 20, 30);
@@ -1849,7 +1861,7 @@
   // 把一块墙的顶面/朝南立面/墙脚草预渲染成小图；相邻墙是否实心决定暴露边，
   // 把一块墙的顶面/朝南立面/墙脚草预渲染成小图；相邻墙的**种类**（决定高矮）决定哪段立面/棱线露出来，
   // 所以缓存键里要带 south/west/east 三个邻居的高度和当前俯仰下的立面高度。
-  B.buildWallSprite = function (obstacle, facade, southKind, westKind, eastKind, cacheKey, boss) {
+  B.buildWallSprite = function (obstacle, facade, southKind, westKind, eastKind, cacheKey, boss, environmentId) {
     if (typeof document === "undefined" || !document.createElement) { return null; }
     if (B.wallSpriteCacheCount > 256) {
       B.wallSpriteCache = Object.create(null);
@@ -1875,14 +1887,18 @@
     }
     cells[obstacle.row][obstacle.column + 1] = eastKind || " ";
 
-    var fakeMap = { cells: cells, isBossMap: Boolean(boss) };
+    var fakeMap = { cells: cells, isBossMap: Boolean(boss), isEndlessLayout: Boolean(environmentId), environmentId: environmentId || null };
     var fakeObstacle = {
       x: 0, y: 0, kind: obstacle.kind,
       column: obstacle.column, row: obstacle.row
     };
     var tileKind = obstacle.kind === "B" || obstacle.kind === "I" ? obstacle.kind : "#";
-    var tileKey = (boss ? "boss:" : "normal:") + tileKind;
-    if (!B.wallTiles[tileKey]) { B.wallTiles[tileKey] = makeWallTile(tileKind, boss); }
+    var tileKey = (boss ? "boss:" : "normal:") + (environmentId || "") + ":" + tileKind;
+    if (!B.wallTiles[tileKey]) {
+      B.wallTiles[tileKey] = environmentId && TankGame.SceneArt && TankGame.SceneArt.getWallTile
+        ? TankGame.SceneArt.getWallTile(environmentId, tileKind, boss)
+        : makeWallTile(tileKind, boss);
+    }
     var localPattern = null;
     if (B.wallTiles[tileKey]) {
       // 把墙砖纹理按世界坐标相位平移，保证缓存墙和直接绘制时砖缝完全对齐。
@@ -1905,8 +1921,16 @@
     }
     spriteContext.translate(10, facade);
     B.drawObstacle(spriteContext, fakeObstacle, fakeMap, true, localPattern);
+    // 无尽场景：把环境浮雕 / 墙脚过渡一起烘进墙体小图，避免每帧逐墙重画几十条路径。
+    // 顶面与立面的局部坐标和 drawObstacle 完全一致；缓存键已经带环境与邻墙高度。
+    var spriteContextHasOverlay = false;
+    if (environmentId && TankGame.SceneArt && TankGame.SceneArt.drawWallOverlay) {
+      TankGame.SceneArt.drawWallOverlay(spriteContext, fakeObstacle, fakeMap);
+      spriteContextHasOverlay = true;
+    }
 
     var sprite = { canvas: canvas, offsetX: -10, offsetY: -facade };
+    if (spriteContextHasOverlay) { sprite.hasOverlay = true; }
     B.wallSpriteCache[cacheKey] = sprite;
     B.wallSpriteCacheCount += 1;
     return sprite;
@@ -1972,6 +1996,12 @@
     ctx.drawImage(B.sprites.tankShadow,
       tank.x - 41 * scale, tank.y - 17 * scale,
       82 * scale, 36 * scale);
+    // 接触阴影：在软投影上再压一层更小更深的接地暗部，让车体像压在履带 / 地面上，
+    // 而不是一张浮起来的贴纸（每辆坦克只多一次 drawImage）。
+    ctx.globalAlpha = shadowAlpha * 0.72;
+    ctx.drawImage(B.sprites.tankShadow,
+      tank.x - 27 * scale, tank.y - 11 * scale,
+      54 * scale, 23 * scale);
     ctx.globalAlpha = 1;
     ctx.restore();
 
@@ -2656,7 +2686,7 @@
   }
 
   B.hasDecorationArt = function (kind) {
-    return Boolean(DECOR_ART[kind]);
+    return Boolean(DECOR_ART[kind]) || Boolean(TankGame.SceneArt && TankGame.SceneArt.hasDecorationArt && TankGame.SceneArt.hasDecorationArt(kind));
   };
 
   // 贴图里脚底线以下留的透明边（给接地阴影/边缘描边溢出用），测试按它换算脚底位置。
@@ -2678,6 +2708,10 @@
   B.drawDecoration = function (ctx, decoration) {
     if (!decoration) { return false; }
     if (!ensure(ctx)) { return false; }
+    if (TankGame.SceneArt && TankGame.SceneArt.hasDecorationArt && TankGame.SceneArt.hasDecorationArt(decoration) &&
+        TankGame.SceneArt.drawDecoration && TankGame.SceneArt.drawDecoration(ctx, decoration)) {
+      return true;
+    }
     var art = DECOR_ART[decoration.kind] || DECOR_ART.rock;
     // decoration.variant 只给预览/测试指定变体用；正常游戏按坐标哈希选。
     var variant = typeof decoration.variant === "number" ? decoration.variant : decorVariant(decoration, art.variants);
@@ -2692,6 +2726,11 @@
     ctx.fillStyle = "#0a0f0a";
     ctx.beginPath();
     ctx.ellipse(decoration.x, footY + 1.5, art.width * 0.4 * scale, art.width * 0.15 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 接触阴影：大软影负责落点，小深影把道具压在地面上。
+    ctx.globalAlpha = 0.24;
+    ctx.beginPath();
+    ctx.ellipse(decoration.x, footY + 2.5, art.width * 0.26 * scale, art.width * 0.085 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -2834,6 +2873,9 @@
     var arena = worldMap && worldMap.bossArena;
     if (!arena || !(arena.width > 0) || !(arena.height > 0)) { return false; }
     if (!ensure(ctx)) { return false; }
+    if (worldMap && worldMap.isEndlessLayout && TankGame.SceneArt && TankGame.SceneArt.drawArenaPlatform) {
+      return TankGame.SceneArt.drawArenaPlatform(ctx, worldMap);
+    }
     var k = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
     var boss = Boolean(worldMap.isBossMap);
     var pattern = boss ? B.patterns.stoneBoss : B.patterns.stone;

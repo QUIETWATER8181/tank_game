@@ -56,7 +56,7 @@ function setLevel(game, level) {
 
 function quotaEnemies(game) {
   return game.enemies.filter(function (enemy) {
-    return ["baseGuard", "baseMinion", "baseTurret", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
+    return ["baseGuard", "baseMinion", "baseTurret", "baseGarrison", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
   });
 }
 
@@ -93,7 +93,7 @@ assert.strictEqual(quotaEnemies(game).length, 4);
 assert.strictEqual(quotaEnemies(game).filter(function (enemy) { return enemy.isElite || enemy.isBoss || enemy.isTurret; }).length, 0);
 assert.ok(game.enemyBase && game.enemyBase.alive, "无尽每关有敌人基地");
 assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseGuard"; }).length, 1, "基地开局自带 1 个守卫");
-assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseTurret"; }).length, 1, "每个基地旁有 1 座固定炮台");
+assert.strictEqual(game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseTurret"; }).length, 3, "未来科技城堡有 2 座门炮塔 + 1 座内院炮塔");
 assertNormals(game, 4, 100, 20, 86.7, 0.261, 1.5225, 0.056, 0.62);
 assert.strictEqual(game.activeEnvironmentId, "futureTech");
 assert.strictEqual(game.endlessFieldSkill, null, "开局没有场地技能，必须永久解锁");

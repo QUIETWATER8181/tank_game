@@ -112,6 +112,34 @@
         used.push({ x: cell.x, y: cell.y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
       }
     }, this);
+    // 2026-12-25 晚：基地外围的固定防御机关（仅无尽、基地存在时）。
+    // 这些机关是基地防线的一部分，不参与全图随机池的配额，但进入同一 traps 数组参与更新 / 绘制 / 破坏。
+    if (this.selectedMode === "endless" && this.enemyBase && this.enemyBase.alive) {
+      var baseDefenseTypes = (Rework.enemyBase && Rework.enemyBase.baseDefenseTraps && Rework.enemyBase.baseDefenseTraps[environmentId]) || [];
+      var baseOffsets = (Rework.enemyBase && Rework.enemyBase.baseDefenseTrapOffsets) || [];
+      baseDefenseTypes.forEach(function (type, index) {
+        var definition = Rules.getTrapDefinition(type);
+        var offset = baseOffsets[index % baseOffsets.length];
+        if (!definition || !offset) { return; }
+        var shifts = [[0, 0], [0, -40], [0, 40], [-40, 0], [40, 0], [-32, -32], [32, 32]];
+        for (var shiftIndex = 0; shiftIndex < shifts.length; shiftIndex += 1) {
+          var x = this.enemyBase.x + offset.dx + shifts[shiftIndex][0];
+          var y = this.enemyBase.y + offset.dy + shifts[shiftIndex][1];
+          var column = Math.floor(x / tileSize);
+          var row = Math.floor(y / tileSize);
+          if (!this.worldMap.cells[row] || this.worldMap.cells[row][column] !== ".") { continue; }
+          if (used.some(function (item) { return distance(x, y, item.x, item.y) < 30 + (item.radius || 0); })) { continue; }
+          var cell = { x: x, y: y, column: column, row: row };
+          var trap = this.createTrap(type, cell, rng);
+          if (!trap) { continue; }
+          trap.baseDefense = true;
+          trap.baseDefenseIndex = index;
+          this.traps.push(trap);
+          used.push({ x: x, y: y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
+          break;
+        }
+      }, this);
+    }
     var canConfig = Rework.energyCans;
     for (var canIndex = 0; canIndex < canConfig.countPerLevel; canIndex += 1) {
       this.spawnEnergyCan(rng, used);

@@ -75,6 +75,9 @@
       if ((map.enemySpawns || []).some(function (spawn) { return distance(x, y, spawn.x, spawn.y) < anchorRadius; })) { continue; }
       if (map.isBossMap && map.bossArena &&
           distance(x, y, map.bossArena.centerX, map.bossArena.centerY) < placement.avoidBossArenaRadius) { continue; }
+      if (game.siege && map.siegeReserve &&
+          x >= map.siegeReserve.x && x <= map.siegeReserve.x + map.siegeReserve.width &&
+          y >= map.siegeReserve.y && y <= map.siegeReserve.y + map.siegeReserve.height) { continue; }
       if (used.some(function (item) {
         return distance(x, y, item.x, item.y) < minSpacing + (item.radius || 0);
       })) { continue; }
@@ -112,11 +115,82 @@
         used.push({ x: cell.x, y: cell.y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
       }
     }, this);
+    // 2026-12-25 晚：基地外围的固定防御机关（仅无尽、基地存在时）。
+    // 未来科技 M1 新城堡走固定落点；其它环境继续走旧的基地偏移实现。
+    if (this.selectedMode === "endless" && this.enemyBase && this.enemyBase.alive) {
+      if (this.siege && Rework.siege) {
+        this.setupSiegeTraps(environmentId, rng, used);
+      } else {
+        var baseDefenseTypes = (Rework.enemyBase && Rework.enemyBase.baseDefenseTraps && Rework.enemyBase.baseDefenseTraps[environmentId]) || [];
+        var baseOffsets = (Rework.enemyBase && Rework.enemyBase.baseDefenseTrapOffsets) || [];
+        baseDefenseTypes.forEach(function (type, index) {
+          var definition = Rules.getTrapDefinition(type);
+          var offset = baseOffsets[index % baseOffsets.length];
+          if (!definition || !offset) { return; }
+          var shifts = [[0, 0], [0, -40], [0, 40], [-40, 0], [40, 0], [-32, -32], [32, 32]];
+          for (var shiftIndex = 0; shiftIndex < shifts.length; shiftIndex += 1) {
+            var x = this.enemyBase.x + offset.dx + shifts[shiftIndex][0];
+            var y = this.enemyBase.y + offset.dy + shifts[shiftIndex][1];
+            var column = Math.floor(x / tileSize);
+            var row = Math.floor(y / tileSize);
+            if (!this.worldMap.cells[row] || this.worldMap.cells[row][column] !== ".") { continue; }
+            if (used.some(function (item) { return distance(x, y, item.x, item.y) < 30 + (item.radius || 0); })) { continue; }
+            var cell = { x: x, y: y, column: column, row: row };
+            var trap = this.createTrap(type, cell, rng);
+            if (!trap) { continue; }
+            trap.baseDefense = true;
+            trap.baseDefenseIndex = index;
+            this.traps.push(trap);
+            used.push({ x: x, y: y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
+            break;
+          }
+        }, this);
+      }
+    }
     var canConfig = Rework.energyCans;
     for (var canIndex = 0; canIndex < canConfig.countPerLevel; canIndex += 1) {
       this.spawnEnergyCan(rng, used);
     }
     this._energyCanTimer = canConfig.respawnInterval;
+  };
+
+  Game.prototype.setupSiegeTraps = function (environmentId, rng, used) {
+    var siege = Rework.siege;
+    var baseDefenseTypes = (Rework.enemyBase.baseDefenseTraps && Rework.enemyBase.baseDefenseTraps[environmentId]) || [];
+    var baseSites = siege.baseDefenseTrapSites || [];
+    baseDefenseTypes.forEach(function (type, index) {
+      var definition = Rules.getTrapDefinition(type);
+      var site = baseSites[index];
+      if (!definition || !site) { return; }
+      var cell = { x: site.x, y: site.y, column: Math.floor(site.x / tileSize), row: Math.floor(site.y / tileSize) };
+      var trap = this.createTrap(type, cell, rng);
+      if (!trap) { return; }
+      trap.baseDefense = true;
+      trap.baseDefenseIndex = index;
+      trap.siegeTrap = true;
+      trap.site = "baseDefense" + index;
+      this.traps.push(trap);
+      used.push({ x: site.x, y: site.y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
+    }, this);
+    var stage = Rules.getEndlessStage(this.endlessLevel);
+    var schedule = (siege.trapSchedule && siege.trapSchedule[environmentId]) || [];
+    schedule.forEach(function (entry) {
+      if (stage < entry.minStage) { return; }
+      var definition = Rules.getTrapDefinition(entry.type);
+      var site = siege.secondLayerSites && siege.secondLayerSites[entry.site];
+      if (!definition || !site) { return; }
+      var cell = { x: site.x, y: site.y, column: Math.floor(site.x / tileSize), row: Math.floor(site.y / tileSize) };
+      var trap = this.createTrap(entry.type, cell, rng);
+      if (!trap) { return; }
+      trap.siegeTrap = true;
+      trap.secondLayer = true;
+      trap.site = entry.site;
+      trap.minStage = entry.minStage;
+      trap.powerRequired = Boolean(entry.powerRequired);
+      trap.powered = true;
+      this.traps.push(trap);
+      used.push({ x: site.x, y: site.y, radius: Math.max(definition.radius || 0, definition.halfLength || 0, definition.hitRadius || 0) });
+    }, this);
   };
 
   Game.prototype.createTrap = function (type, cell, rng) {
@@ -505,6 +579,14 @@
     this.traps.forEach(function (trap) {
       if (!trap.alive) { return; }
       trap.hitFlash = Math.max(0, trap.hitFlash - deltaTime);
+      if (trap.powerRequired) {
+        trap.powered = Boolean(self.siege && self.siege.pylon && self.siege.pylon.alive);
+        if (!trap.powered) {
+          trap.phase = "offline";
+          trap.tickTimer = 0;
+          return;
+        }
+      }
       if (trap.disabledTimer > 0) {
         trap.disabledTimer = Math.max(0, trap.disabledTimer - deltaTime);
         return;
@@ -966,6 +1048,17 @@
       if (drone.winterFrozen || drone.stunTimer > 0) { return; }
       var station = drone.droneStation;
       if (station) {
+        if (station.powerRequired && station.powered === false) {
+          drone.powerOffTimer = (drone.powerOffTimer === undefined ? 1.5 : drone.powerOffTimer) - deltaTime;
+          if (drone.powerOffTimer <= 0) {
+            drone.alive = false;
+            drone.wreck = false;
+            drone._killRewarded = true;
+            return;
+          }
+        } else {
+          drone.powerOffTimer = undefined;
+        }
         drone.droneOrbitAngle += deltaTime * 0.9;
         var targetX = station.x + Math.cos(drone.droneOrbitAngle) * definition.droneOrbitRadius;
         var targetY = station.y + Math.sin(drone.droneOrbitAngle) * definition.droneOrbitRadius;

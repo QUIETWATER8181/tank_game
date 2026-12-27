@@ -41,7 +41,8 @@
   game.countdown = 0.05;
   game.countdownTick = 1;
   game.state = 'COUNTDOWN';
-  await waitFor(() => game.state === 'PLAYING', 2500, '跳过开场倒计时进入战斗');
+  // 2026-12-27：无头 Chrome 下倒计时→PLAYING 偶尔超时，预算放宽到 8 秒。
+  await waitFor(() => game.state === 'PLAYING', 8000, '跳过开场倒计时进入战斗');
   game.player.invulnerable = 0;
   game.player.health = game.player.maxHealth;
   game.enemies.forEach(function (enemy) {
@@ -55,11 +56,15 @@
     // 仅用于对照截图：把基地兵种摆在各自槽位，避免互相遮挡，便于检查 2.5D 造型。
     const base = game.worldMap.enemyBaseAnchor;
     const units = game.enemies.filter(function (enemy) { return enemy.baseOwned && !enemy.isTurret && enemy.alive; });
-    const slots = [{ dx: -150, dy: 105 }, { dx: 105, dy: 150 }, { dx: -175, dy: -95 }, { dx: 105, dy: -135 }];
+    const slots = [{ dx: -235, dy: 95 }, { dx: 205, dy: 120 }, { dx: -205, dy: 205 }, { dx: 190, dy: 225 }];
     units.forEach(function (enemy, index) {
       const slot = slots[index % slots.length];
       enemy.x = base.x + slot.dx;
       enemy.y = base.y + slot.dy;
+    });
+    // 基地精修后外郭更宽，截图里把固定炮台也挪到右翼外侧，避免被堡垒挡住。
+    game.enemies.forEach(function (enemy) {
+      if (enemy && enemy.isTurret && enemy.alive) { enemy.x = base.x + 215; enemy.y = base.y + 35; }
     });
   }
   if (scene === 'gate') {
@@ -68,10 +73,17 @@
     game.player.y = gate.y + 90;
     game.player.bodyAngle = -Math.PI / 2;
     game.player.turretAngle = -Math.PI / 2;
+  } else if (scene === 'gate-open') {
+    const gate = game.worldMap.escapeGate;
+    if (gate) { gate.open = true; gate.locked = false; gate.animation = 1; }
+    game.player.x = gate.x;
+    game.player.y = gate.y + 90;
+    game.player.bodyAngle = -Math.PI / 2;
+    game.player.turretAngle = -Math.PI / 2;
   } else if (scene === 'base') {
     const base = game.worldMap.enemyBaseAnchor;
-    game.player.x = base.x - 260;
-    game.player.y = base.y + 260;
+    game.player.x = base.x - 340;
+    game.player.y = base.y + 70;
     game.player.bodyAngle = -Math.PI / 4;
     game.player.turretAngle = -Math.PI / 4;
   } else if (scene === 'key') {
@@ -82,14 +94,14 @@
     game.player.turretAngle = Math.PI * 0.8;
   } else if (scene === 'showcase') {
     const base = game.worldMap.enemyBaseAnchor;
-    game.player.x = base.x - 360;
-    game.player.y = base.y + 250;
+    game.player.x = base.x - 300;
+    game.player.y = base.y + 80;
     game.player.bodyAngle = -Math.PI / 4;
     game.player.turretAngle = -Math.PI / 4;
     // 让画面里出现环境精英与两种新兵种；这是美术对照场景，不改变正式生成逻辑。
     const eliteDef = TankGame.ReworkRules.getEnvironmentVariant(environmentId, 'elite', 0);
     if (eliteDef) {
-      const elite = TankGame.Entities.createTank(base.x - 260, base.y + 130, 'enemy');
+      const elite = TankGame.Entities.createTank(base.x - 420, base.y + 200, 'enemy');
       elite.spawnRole = 'environmentElite'; elite.eliteVariant = 'environment'; elite.environmentId = environmentId;
       elite.variantId = eliteDef.id; elite.variantLabel = eliteDef.label; elite.variantStatus = eliteDef.status;
       elite.health = 250; elite.maxHealth = 250; elite.baseHealth = 100; elite.baseDamage = 20; elite.bulletDamage = 20;
@@ -133,6 +145,45 @@
         }
         game.traps.push(trap);
       });
+    });
+    game.state = 'PAUSED';
+  } else if (scene === 'traps-gallery') {
+    // 某个环境的全部机关同屏展示（用于真实 Canvas 冒烟与美术验收）。
+    const px = game.player.x;
+    const py = game.player.y;
+    game.enemies = [];
+    game.enemyBase = null;
+    game.worldMap.enemyBase = null;
+    game.traps = [];
+    const definitions = TankGame.ReworkConfig.traps;
+    const types = Object.keys(definitions).filter(function (type) { return definitions[type].environmentId === environmentId; });
+    const columns = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(types.length * 1.35))));
+    const rows = Math.ceil(types.length / columns);
+    const spacingX = 200;
+    const spacingY = 150;
+    const left = px - (columns - 1) * spacingX / 2;
+    const top = py - 285 - (rows - 1) * spacingY / 2;
+    const states = ['idle', 'warning', 'active', 'broken'];
+    types.forEach(function (type, index) {
+      const tx = left + (index % columns) * spacingX;
+      const ty = top + Math.floor(index / columns) * spacingY;
+      const cell = { x: tx, y: ty, column: Math.floor(tx / TankGame.Map.tileSize), row: Math.floor(ty / TankGame.Map.tileSize) };
+      const trap = game.createTrap(type, cell, function () { return 0.42; });
+      trap.x = tx; trap.y = ty;
+      const state = states[index % states.length];
+      trap.phase = state; trap.state = type === 'fallingTile' && state === 'active' ? 'collapsed' : state;
+      trap.broken = state === 'broken';
+      trap.alive = true;
+      trap.warningTimer = 0.5; trap.timer = 0.5; trap.cycleTimer = 0.4;
+      trap.targetX = tx; trap.targetY = ty;
+      trap.headX = tx + 35; trap.headY = ty + 75;
+      if (trap.parts) {
+        trap.parts.forEach(function (part) {
+          part.x = tx + (part.x - cell.x); part.y = ty + (part.y - cell.y);
+          part.alive = state !== 'broken';
+        });
+      }
+      game.traps.push(trap);
     });
     game.state = 'PAUSED';
   }

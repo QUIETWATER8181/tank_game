@@ -1,0 +1,92 @@
+// M2 机关美术重画对照专用：把未来科技 4 个优先机关（感应地雷 / 高压电容箱 / 电磁场 / 无人机站点）
+// 各按 待机 / 预警 / 激活 / 破坏 四态排成 4×4 特写，冻结画面供 shoot.js 截图。
+// 只摆造型与状态，不改动任何触发判定与数值。
+(async () => {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const waitFor = async (predicate, timeoutMs, what) => {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeoutMs) {
+      try { if (predicate()) return; } catch (error) { /* wait */ }
+      await sleep(70);
+    }
+    throw new Error('等待超时：' + what);
+  };
+  const params = new URLSearchParams(location.search);
+  if (window.__steel2d && !window.__steel2d.loaded) { await window.__steel2d.load(); }
+  await waitFor(() => window.TankGame && TankGame.Game, 8000, '2D 引擎脚本');
+  const originalUpdate = TankGame.Game.prototype.update;
+  TankGame.Game.prototype.update = function () {
+    window.__siegeTrapShotGame = this;
+    return originalUpdate.apply(this, arguments);
+  };
+  await waitFor(() => window.__siegeTrapShotGame, 5000, '主循环 Game 实例');
+  const game = window.__siegeTrapShotGame;
+  document.getElementById('singlePlayerButton').click();
+  await waitFor(() => !document.getElementById('singleModePanel').hidden, 5000, '单打模式面板');
+  document.querySelector('#singleModeSelector [data-mode="endless"]').click();
+  document.getElementById('startButton').click();
+  await waitFor(() => game.state === 'COUNTDOWN' || game.state === 'CINEMATIC' || game.state === 'PLAYING', 8000, '进入倒计时');
+  game.environmentOverride = 'futureTech';
+  game.setMode('endless');
+  game.endlessLevel = 6;
+  game.resetWorld(false);
+  game.countdown = 0.05;
+  game.countdownTick = 1;
+  game.state = 'COUNTDOWN';
+  await waitFor(() => game.state === 'PLAYING', 8000, '跳过开场倒计时进入战斗');
+  game.player.invulnerable = 9999;
+  game.player.health = game.player.maxHealth;
+  game.enemies = [];
+  game.enemyBase = null;
+  game.worldMap.enemyBase = null;
+  game.siege = null;
+  game.worldMap.siege = null;
+  game.traps = [];
+  const px = game.player.x;
+  const py = game.player.y;
+  const rows = [
+    { type: 'proximityMine', dy: -350 },
+    { type: 'highVoltageCapacitor', dy: -190 },
+    { type: 'electromagneticField', dy: -30 },
+    { type: 'droneStation', dy: 140 }
+  ];
+  const states = ['idle', 'warning', 'active', 'broken'];
+  rows.forEach(function (row) {
+    [-450, -150, 150, 450].forEach(function (dx, index) {
+      const tx = px + dx;
+      const ty = py + row.dy;
+      const cell = { x: tx, y: ty, column: Math.floor(tx / TankGame.Map.tileSize), row: Math.floor(ty / TankGame.Map.tileSize) };
+      const trap = game.createTrap(row.type, cell, function () { return 0.42; });
+      if (!trap) { return; }
+      trap.x = tx; trap.y = ty;
+      const state = states[index];
+      trap.phase = state;
+      trap.state = state;
+      trap.broken = state === 'broken';
+      trap.alive = true;
+      trap.warningTimer = 0.5;
+      trap.timer = 0.5;
+      trap.cycleTimer = state === 'active' ? 0.2 : (state === 'warning' ? 0.4 : 1.2);
+      trap.disabledTimer = state === 'broken' ? 1 : 0;
+      if (trap.parts) {
+        trap.parts.forEach(function (part) {
+          part.x = tx + (part.x - cell.x);
+          part.y = ty + (part.y - cell.y);
+          part.alive = state !== 'broken';
+        });
+      }
+      game.traps.push(trap);
+    });
+  });
+  game.state = 'PAUSED';
+  game.player.y += 300;
+  game.updateCamera(0, true);
+  await sleep(400);
+  return {
+    prepared: true,
+    rows: rows.map(function (row) { return row.type; }),
+    trapCount: game.traps.length,
+    width: window.innerWidth,
+    height: window.innerHeight
+  };
+})()

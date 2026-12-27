@@ -86,18 +86,19 @@ assert.strictEqual(Object.isFrozen(TankGame.ReworkConfig.traps), true);
 assert.strictEqual(TankGame.ReworkConfig.energyCans.energyGain, 20);
 assert.strictEqual(TankGame.ReworkConfig.energyCans.score, 1);
 var expectedCounts = {
-  futureTech: { electromagneticField: 2, electromagneticBarrier: 1, highVoltageCapacitor: 1, proximityMine: 2, magneticConveyor: 1, droneStation: 1 },
-  ancientRuins: { fallingTile: 3, poisonArrowWall: 1, stonePendulum: 1, rollingStone: 1, sacredBrazier: 1, sacrificeAltar: 1, resurrectionAltar: 1, sarcophagus: 1, quicksand: 1 },
-  darkTunnel: { spikeTrap: 3, gasBarrel: 2 },
-  forbiddenLab: { poisonPool: 2, acidDrip: 2, gasVent: 1, explosiveBarrel: 2 },
-  cloudOcean: { thunderCloud: 2, whirlpool: 1, windZone: 1 },
-  frostOutpost: { icePatch: 3, icicle: 2, heater: 1 }
+  futureTech: { electromagneticField: 2, electromagneticBarrier: 1, highVoltageCapacitor: 2, proximityMine: 4, magneticConveyor: 1, droneStation: 1 },
+  ancientRuins: { fallingTile: 5, poisonArrowWall: 1, stonePendulum: 1, rollingStone: 1, sacredBrazier: 1, sacrificeAltar: 1, resurrectionAltar: 1, sarcophagus: 1, quicksand: 1 },
+  darkTunnel: { spikeTrap: 5, gasBarrel: 2 },
+  forbiddenLab: { poisonPool: 2, acidDrip: 4, gasVent: 1, explosiveBarrel: 2 },
+  cloudOcean: { thunderCloud: 2, whirlpool: 3, windZone: 1 },
+  frostOutpost: { icePatch: 5, icicle: 2, heater: 1 }
 };
 TankGame.ReworkConfig.environments.forEach(function (environment) {
   var game = createGame(environment.id);
   var counts = {};
   game.traps.forEach(function (item) { counts[item.type] = (counts[item.type] || 0) + 1; });
   assert.deepStrictEqual(counts, expectedCounts[environment.id], environment.id + " 机关池");
+  assert.strictEqual(game.traps.filter(function (trap) { return trap.baseDefense === true; }).length, 2, environment.id + " 基地外围固定防御机关 2 个");
   assert.strictEqual(game.energyCans.length, 2, "即使没解锁场地技能，每个环境关卡仍有 2 个能量罐实体");
   assert.strictEqual(game.worldMap.obstacles.filter(function (obstacle) { return obstacle.kind === "C"; }).length, 2);
   assert.strictEqual(game.endlessFieldSkill, null, "生成机关/能量罐不要求解锁技能");

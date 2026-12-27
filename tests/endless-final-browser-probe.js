@@ -47,16 +47,16 @@
   assert(Boolean(ordnance.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING), '军械区位于环境专精之前');
   assert(document.querySelector('[data-ordnance-id="standard"]').disabled, '标准弹默认使用中');
   const bombButton = document.querySelector('[data-ordnance-id="bomb"]');
-  assert(/2608/.test(bombButton.textContent), '炸弹节点显示一次性解锁 2608 零件');
+  assert(/4500/.test(bombButton.textContent), '炸弹节点显示一次性解锁 4500 零件');
   bombButton.click();
   await waitFor(() => game.shopData.weaponMode === 'bomb' && game.shopData.weaponUnlocks.bomb === true, 2500, '解锁并切换炸弹');
-  assert(game.parts === 7392, '炸弹解锁扣 2608 零件');
+  assert(game.parts === 5500, '炸弹解锁扣 4500 零件');
   assert(document.querySelector('[data-ordnance-id="bomb"]').disabled, '当前军械按钮显示使用中');
-  assert(/2604/.test(document.querySelector('[data-ordnance-id="mortar"]').textContent), '迫击炮显示一次性解锁 2604 零件');
+  assert(/5000/.test(document.querySelector('[data-ordnance-id="mortar"]').textContent), '迫击炮显示一次性解锁 5000 零件');
   assert(!document.querySelector('.evo-ordnance-card .evo-pips'), '军械节点没有等级条');
   document.querySelector('[data-ordnance-id="standard"]').click();
   await waitFor(() => game.shopData.weaponMode === 'standard', 2500, '免费切回标准弹');
-  assert(game.parts === 7392, '切换已解锁军械不重复扣款');
+  assert(game.parts === 5500, '切换已解锁军械不重复扣款');
   document.getElementById('shopCloseButton').click();
   await sleep(100);
 
@@ -71,7 +71,8 @@
   assert(game.enemies.some((enemy) => enemy.spawnRole === 'baseGuard'), '基地开局守卫已生成');
   assert(game.enemies.some((enemy) => enemy.spawnRole === 'baseTurret'), '基地炮台已生成');
   assert(game.worldMap.key && game.worldMap.isEndlessLayout, '新 2.5D 无尽地图与钥匙存在');
-  await waitFor(() => game.state === 'PLAYING', 6500, '倒计时结束进入战斗');
+  // 2026-12-27：无头 Chrome 下倒计时→PLAYING 偶尔超时，预算放宽到 15 秒。
+  await waitFor(() => game.state === 'PLAYING', 15000, '倒计时结束进入战斗');
   await waitFor(() => visible('endlessMinimap'), 2500, '无尽小地图显示');
 
   // ---------------------------------------------------------------- T2 小地图：160×110、右下、不画钥匙

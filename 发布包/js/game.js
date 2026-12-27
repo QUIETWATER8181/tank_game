@@ -596,6 +596,10 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     if (this.selectedMode === "endless" && this.worldMap && this.worldMap.isEndlessLayout && this.worldMap.enemyBaseAnchor) {
       this.enemyBase = this.createEnemyBase(this.worldMap.enemyBaseAnchor);
       this.worldMap.enemyBase = this.enemyBase;
+      // 基地复合模块在进关时一次性预渲染，避免第一次画到要塞时在战斗帧里临时生成贴图造成卡顿。
+      if (TankGame.SceneArt && TankGame.SceneArt.prewarmBaseCompound) {
+        TankGame.SceneArt.prewarmBaseCompound(this.activeEnvironmentId);
+      }
     }
     // BOSS 图（勇者全部关卡 / 无尽每 6 关 / 挑战第 3 关）在进关时就把开场动画的远景背景板烘好。
     // 放到 resetWorld 里做，卡顿发生在进关前，而不是动画拉到全图的那一下。
@@ -827,6 +831,9 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       if (this.worldMap.baseTurretAnchor) {
         this.spawnEndlessBaseTurret(this.worldMap.baseTurretAnchor);
       }
+      if (this.spawnBaseGarrison) {
+        this.spawnBaseGarrison(this.enemyBase);
+      }
     }
     var hasBoss = this.enemies.some(function (enemy) { return enemy.isBoss; });
     this._levelHasBoss = hasBoss;
@@ -998,6 +1005,43 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     TankGame.AI.initialize(enemy, this.enemies.length, Object.assign({}, this.getEnemyMode(levelConfig)));
     this.enemies.push(enemy);
     return enemy;
+  };
+
+  // 2026-12-25 晚：大要塞外围的常驻守军。它们不占基地自产普通敌坦上限（baseNormal=false），
+  // 只负责在基地外围站岗；基地被毁后仍与原有守卫 / 炮台一样继续战斗。
+  Game.prototype.spawnBaseGarrison = function (base) {
+    if (!base || !base.alive || this.selectedMode !== "endless") { return []; }
+    var definition = Rework.enemyBase;
+    var count = Math.min(definition.garrisonCount || 0, (definition.garrisonOffsets || []).length);
+    var levelConfig = this.getActiveLevelConfig() || {};
+    var created = [];
+    for (var index = 0; index < count; index += 1) {
+      var offset = definition.garrisonOffsets[index];
+      var x = base.x + offset.dx;
+      var y = base.y + offset.dy;
+      if (TankGame.Map.circleCollides(this.worldMap, { x: x, y: y, radius: 23 })) { continue; }
+      var enemy = TankGame.Entities.createTank(x, y, "enemy");
+      enemy.environmentId = this.activeEnvironmentId;
+      enemy.spawnRole = definition.garrisonRole || "baseGarrison";
+      enemy.isBaseDefense = true;
+      enemy.baseGarrison = true;
+      enemy.baseOwned = false;
+      enemy.baseNormal = false;
+      enemy.fromBase = true;
+      enemy.garrisonIndex = index;
+      enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
+      enemy.maxHealth = enemy.health;
+      enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
+      enemy.baseHealth = enemy.health;
+      enemy.baseDamage = enemy.bulletDamage;
+      enemy.bodyAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+      enemy.turretAngle = enemy.bodyAngle;
+      enemy.fireCooldown = 0.9 + index * 0.28;
+      TankGame.AI.initialize(enemy, this.enemies.length + index, Object.assign({}, this.getEnemyMode(levelConfig)));
+      this.enemies.push(enemy);
+      created.push(enemy);
+    }
+    return created;
   };
 
   Game.prototype.updateEnemyBase = function (deltaTime) {
@@ -4158,6 +4202,9 @@ Game.prototype.collectSupply = function (supply) {
       TankGame.Map.queryDecorations(this.worldMap, bounds).forEach(function (decoration) {
         TankGame.Map.drawDecoration(context, decoration, this.worldMap, true);
       }, this);
+      if (TankGame.SceneArt && TankGame.SceneArt.drawBaseCompoundGround) {
+        TankGame.SceneArt.drawBaseCompoundGround(context, this);
+      }
     }
     this.drawBossBattleEffects(context);
     this.drawBossFirePits(context);
@@ -4194,7 +4241,10 @@ Game.prototype.collectSupply = function (supply) {
         TankGame.Entities.drawTank(context, tank);
       };
       if (this.enemyBase) {
-        depthItems.push({ depth: this.enemyBase.y + 26, draw: function () { this.drawEnemyBase(context); }.bind(this) });
+        if (!(TankGame.SceneArt && TankGame.SceneArt.appendBaseDepthItems &&
+              TankGame.SceneArt.appendBaseDepthItems(this, context, depthItems))) {
+          depthItems.push({ depth: this.enemyBase.y + 26, draw: function () { this.drawEnemyBase(context); }.bind(this) });
+        }
       }
       this.enemies.forEach(function (enemy) {
         if (cinematicActive && enemy === this.cinematic.boss) { return; }

@@ -196,10 +196,81 @@
       spawnInterval: 10,
       maxOwnedNormals: 2,
       initialGuardCount: 1,
+      // 2026-12-25 晚：基地由「一座建筑」升级为「一座由许多模块堆砌的大要塞」，
+      // 外围布置 2 名常驻守军（不占基地自产普通上限）与 2 个环境专属防御机关。
+      garrisonCount: 2,
+      garrisonRole: "baseGarrison",
+      garrisonOffsets: [{ dx: -150, dy: 112 }, { dx: 150, dy: 112 }],
+      baseDefenseTraps: {
+        futureTech: ["proximityMine", "proximityMine"],
+        ancientRuins: ["fallingTile", "fallingTile"],
+        darkTunnel: ["spikeTrap", "spikeTrap"],
+        forbiddenLab: ["acidDrip", "acidDrip"],
+        cloudOcean: ["whirlpool", "whirlpool"],
+        frostOutpost: ["icePatch", "icePatch"]
+      },
+      baseDefenseTrapOffsets: [{ dx: -78, dy: 138 }, { dx: 78, dy: 138 }],
       destroyScore: 100,
       spawnRoles: ["baseGuard", "baseMinion"],
       turretSpawnEntry: "spawnEndlessBaseTurret",
       turretWeaponCycle: ["bullet", "bomb", "mortar"]
+    },
+    // 2026-12-25 M1：未来科技无尽攻城城堡。数值是《关卡改造计划 v1》的建议起点，
+    // 与旧 enemyBase 的灰盒 / 单点实现分开；其它环境在 M3 前继续走旧 enemyBase。
+    // 2026-12-25 深夜阵地放大（用户反馈「阵地太小、敌人太密集」）：
+    // 外框 840×600 → 1120×930，净空 1080×840 → 1320×1020；南面改为阶梯形（西南角被
+    // east-inner 路线与 (4710,1830) 敌军出生点顶住，只能向东、向南扩），内院落点全部重排，
+    // 任意两个活动单位间距 ≥90px。胜利条件 / +100 / 出兵周期 / 上限 2 / 机关数值均未动。
+    siege: {
+      enabledEnvironments: ["futureTech"],
+      anchor: { x: 5310, y: 1530, column: 88, row: 25 },
+      bounds: { x: 4890, y: 1185, width: 1120, height: 930 },
+      reserve: { x: 4800, y: 1140, width: 1320, height: 1020 },
+      reserveCells: { left: 80, top: 19, right: 101, bottom: 35 },
+      // 内院地面（L 形）：北殿 + 东南扩展院；仅供 siege-art 画地台，不参与规则。
+      court: [
+        { x: 4920, y: 1215, width: 1060, height: 585 },
+        { x: 5350, y: 1800, width: 630, height: 285 }
+      ],
+      walls: [
+        { id: "wallTop", x: 5450, y: 1200, width: 1120, height: 30 },
+        { id: "wallLeftUpper", x: 4905, y: 1315, width: 30, height: 200 },
+        { id: "wallLeftLower", x: 4905, y: 1687.5, width: 30, height: 285 },
+        { id: "wallBottomWestA", x: 4990, y: 1815, width: 140, height: 30 },
+        { id: "wallBottomWestB", x: 5240, y: 1815, width: 160, height: 30 },
+        { id: "wallStep", x: 5335, y: 1965, width: 30, height: 300 },
+        { id: "wallBottomEast", x: 5665, y: 2100, width: 630, height: 30 },
+        { id: "wallRight", x: 5995, y: 1665, width: 30, height: 900 }
+      ],
+      core: { x: 5450, y: 1390, width: 150, height: 140 },
+      gate: { x: 5110, y: 1815, width: 100, height: 30, health: 360, openDuration: 1.5 },
+      breach: { x: 4905, y: 1480, width: 30, height: 130, health: 240 },
+      winch: { x: 6060, y: 1500, width: 44, height: 34, health: 90 },
+      pylon: { x: 5650, y: 1560, width: 50, height: 60, health: 180 },
+      repairBeacon: { x: 5040, y: 1560, width: 50, height: 40, health: 120, interval: 1, healAmount: 12 },
+      turrets: [
+        { id: "gateLeft", label: "左门炮塔", x: 4995, y: 1868, radius: 20, weapon: "bullet" },
+        { id: "gateRight", label: "右门炮塔", x: 5225, y: 1868, radius: 20, weapon: "bullet" },
+        { id: "inner", label: "内院炮塔", x: 5450, y: 1650, radius: 22, weaponCycle: ["bullet", "bomb", "mortar"] }
+      ],
+      garrisonPoints: [{ x: 5150, y: 1620 }, { x: 5750, y: 1620 }],
+      spawnPoints: [{ x: 4960, y: 1920 }, { x: 5040, y: 1920 }, { x: 5120, y: 1920 }, { x: 5200, y: 1920 }],
+      alarmSpawnPoints: [{ x: 5330, y: 1470 }, { x: 5570, y: 1470 }],
+      engineerSpawnPoints: [{ x: 5330, y: 1290 }, { x: 5570, y: 1290 }],
+      alarm: { delay: 1, count: 2 },
+      baseDefenseTrapSites: [{ x: 5060, y: 1878 }, { x: 5110, y: 1725 }],
+      secondLayerSites: {
+        west: { x: 5020, y: 1420 },
+        center: { x: 5400, y: 1600 },
+        east: { x: 5800, y: 1720 }
+      },
+      trapSchedule: {
+        futureTech: [
+          { type: "highVoltageCapacitor", site: "west", minStage: 1 },
+          { type: "electromagneticField", site: "center", minStage: 3, powerRequired: true },
+          { type: "droneStation", site: "east", minStage: 5, powerRequired: true }
+        ]
+      }
     },
     fixedTurret: {
       health: 200,
@@ -780,15 +851,16 @@
     },
     // ------------------------------------------------------------------ 2026-12-25 军械切换
     // 炸弹 / 迫击炮是一次性解锁的纯武器模式，没有等级和概率成长；只沿用旧道具的
-    // 无尽 / 勇者作用域。旧库存首件转永久解锁，其余按 legacyPrices 逐件退款。
+    // 无尽 / 勇者作用域。2026-12-25 晚调价：炸弹 4500、迫击炮 5000，永久解锁；
+    // 旧库存首件转永久解锁，其余仍按 legacyPrices（旧商店价 2608 / 2604）逐件退款。
     ordnance: {
       modes: ["endless", "brave"],
       defaultMode: "standard",
       legacyPrices: { bomb: 2608, mortar: 2604 },
       nodes: [
         { id: "standard", label: "标准弹", glyph: "●", cost: 0, description: "常规穿甲弹，始终可用。" },
-        { id: "bomb", label: "炸弹", glyph: "✹", cost: 2608, description: "玩家子弹 100% 按炸弹发射，范围爆炸。" },
-        { id: "mortar", label: "迫击炮", glyph: "◎", cost: 2604, description: "玩家子弹 100% 按迫击炮发射，越过掩体落向准星。" }
+        { id: "bomb", label: "炸弹", glyph: "✹", cost: 4500, description: "玩家子弹 100% 按炸弹发射，范围爆炸。" },
+        { id: "mortar", label: "迫击炮", glyph: "◎", cost: 5000, description: "玩家子弹 100% 按迫击炮发射，越过掩体落向准星。" }
       ]
     },
     // 皮肤特效全模式生效。数值集中在这里，命中逻辑只读取本表。

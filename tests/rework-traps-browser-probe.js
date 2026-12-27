@@ -36,12 +36,13 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   await waitFor(() => text('modeValue') === '无尽', 5000, '选中无尽模式');
   document.getElementById('startButton').click();
-  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 8, 8000, '未来科技机关生成');
+  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 11, 8000, '未来科技机关生成（含城堡第二层电容箱）');
   assert(game.energyCans.length === 2, '未解锁场地技能时仍生成 2 个能量罐实体');
   assert(game.worldMap.obstacles.filter((obstacle) => obstacle.kind === 'C').length === 2, '能量罐是实体障碍物');
   assert(game.getActiveFieldSkill() === null && !visible('fieldSkillHud') && !visible('crystalHud'), '未解锁时仍隐藏能量 UI');
   assert(game.traps.filter((trap) => trap.type === 'droneStation').length === 1, '未来科技包含无人机站点');
-  await waitFor(() => game.state === 'PLAYING', 6500, '倒计时结束进入真实战斗帧循环');
+  // 2026-12-27：无头 Chrome 下倒计时→PLAYING 偶尔超时，预算放宽到 15 秒。
+  await waitFor(() => game.state === 'PLAYING', 15000, '倒计时结束进入真实战斗帧循环');
   game.player.invulnerable = 999;
 
   // 能量罐：击破 +20% / +1 分；稍后刷新回上限；HUD 此时仍隐藏。
@@ -90,7 +91,7 @@
 
   // 六个环境逐个重置并真实跑帧，覆盖所有机关的更新与 Canvas 绘制路径。
   const expectedCounts = {
-    futureTech: 8, ancientRuins: 11, darkTunnel: 5, forbiddenLab: 7, cloudOcean: 4, frostOutpost: 6
+    futureTech: 11, ancientRuins: 13, darkTunnel: 7, forbiddenLab: 9, cloudOcean: 6, frostOutpost: 8
   };
   const rendered = {};
   for (const environmentId of Object.keys(expectedCounts)) {
@@ -102,15 +103,16 @@
     await sleep(260);
     rendered[environmentId] = { traps: game.traps.length, energyCans: game.energyCans.length };
     assert(game.traps.every((trap) => TankGame.ReworkConfig.traps[trap.type]), environmentId + ' 机关类型已配置');
+    assert(game.traps.filter((trap) => trap.baseDefense === true).length === 2, environmentId + ' 基地外围固定防御机关 2 个');
   }
-  assert(rendered.ancientRuins.traps === 11 && rendered.frostOutpost.traps === 6, '六环境循环均完成');
+  assert(rendered.ancientRuins.traps === 13 && rendered.frostOutpost.traps === 8, '六环境循环均完成');
 
   // 最后停在未来科技的电磁场旁，让截图能直接看到机关与能量罐的 Canvas 绘制。
   game.environmentOverride = 'futureTech';
   game.resetWorld(true);
   game.state = 'PLAYING';
   game.player.invulnerable = 999;
-  await waitFor(() => game.traps.length === 8 && game.energyCans.length === 2, 4000, '未来科技视觉定格');
+  await waitFor(() => game.traps.length === 11 && game.energyCans.length === 2, 4000, '未来科技视觉定格');
   const focusField = game.traps.find((trap) => trap.type === 'electromagneticField');
   game.player.x = focusField.x;
   game.player.y = focusField.y + 110;

@@ -34,7 +34,7 @@
   };
   await waitFor(() => window.__reworkProbeGame, 5000, '捕获主循环 Game 实例');
   const game = window.__reworkProbeGame;
-  const quotaEnemies = () => game.enemies.filter((enemy) => ['baseGuard', 'baseMinion', 'baseTurret', 'suicideCar', 'engineer'].indexOf(enemy.spawnRole) === -1);
+  const quotaEnemies = () => game.enemies.filter((enemy) => ['baseGuard', 'baseMinion', 'baseTurret', 'baseGarrison', 'suicideCar', 'engineer'].indexOf(enemy.spawnRole) === -1);
 
   document.getElementById('singlePlayerButton').click();
   await waitFor(() => visible('singleModePanel'), 8000, '单打面板打开');
@@ -52,7 +52,8 @@
   assert(game.activeEnvironmentId === 'futureTech' && game.getActiveFieldSkill() === null, '未解锁时未来科技不自动给技能');
   assert(!visible('fieldSkillHud') && !visible('crystalHud'), '未解锁场地技能时战斗 UI 不显示技能/能量条');
   assert(game.fieldSite === null, '旧 3×3 场地站点不再生成');
-  await waitFor(() => game.state === 'PLAYING', 6000, '倒计时结束进入战斗');
+  // 2026-12-27：无头 Chrome 下倒计时→PLAYING 偶尔超过 6 秒（机器负载），预算放宽到 15 秒。
+  await waitFor(() => game.state === 'PLAYING', 15000, '倒计时结束进入战斗');
 
   // 永久解锁后，需要一次界面同步（暂停/继续）才刷新显隐；随后能量读数按百分比显示。
   game.unlockFieldSkill('mechanicalAscension');

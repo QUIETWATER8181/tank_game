@@ -51,7 +51,7 @@ function near(actual, expected, tolerance, message) {
 
 function quotaEnemies(game) {
   return game.enemies.filter(function (enemy) {
-    return ["baseGuard", "baseMinion", "baseTurret", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
+    return ["baseGuard", "baseMinion", "baseTurret", "baseGarrison", "suicideCar", "engineer", "repairTruck"].indexOf(enemy.spawnRole) === -1;
   });
 }
 

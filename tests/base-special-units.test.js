@@ -37,7 +37,11 @@ function createGame(mode, level) {
   };
   var game = new TankGame.Game(canvas, input);
   game.setMode(mode || "endless");
-  if ((mode || "endless") === "endless") { game.endlessLevel = level || 1; }
+  if ((mode || "endless") === "endless") {
+    game.endlessLevel = level || 1;
+    // 本文件回归旧单点基地的兵种节奏；未来科技新城堡的兵种由 siege-citadel.test.js 覆盖。
+    game.environmentOverride = "ancientRuins";
+  }
   game.resetWorld(false);
   game.state = Config.states.PLAYING;
   game.player.invulnerable = 0;

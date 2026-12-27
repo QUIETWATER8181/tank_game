@@ -196,6 +196,20 @@
       spawnInterval: 10,
       maxOwnedNormals: 2,
       initialGuardCount: 1,
+      // 2026-12-25 晚：基地由「一座建筑」升级为「一座由许多模块堆砌的大要塞」，
+      // 外围布置 2 名常驻守军（不占基地自产普通上限）与 2 个环境专属防御机关。
+      garrisonCount: 2,
+      garrisonRole: "baseGarrison",
+      garrisonOffsets: [{ dx: -150, dy: 112 }, { dx: 150, dy: 112 }],
+      baseDefenseTraps: {
+        futureTech: ["proximityMine", "proximityMine"],
+        ancientRuins: ["fallingTile", "fallingTile"],
+        darkTunnel: ["spikeTrap", "spikeTrap"],
+        forbiddenLab: ["acidDrip", "acidDrip"],
+        cloudOcean: ["whirlpool", "whirlpool"],
+        frostOutpost: ["icePatch", "icePatch"]
+      },
+      baseDefenseTrapOffsets: [{ dx: -78, dy: 138 }, { dx: 78, dy: 138 }],
       destroyScore: 100,
       spawnRoles: ["baseGuard", "baseMinion"],
       turretSpawnEntry: "spawnEndlessBaseTurret",
@@ -780,15 +794,16 @@
     },
     // ------------------------------------------------------------------ 2026-12-25 军械切换
     // 炸弹 / 迫击炮是一次性解锁的纯武器模式，没有等级和概率成长；只沿用旧道具的
-    // 无尽 / 勇者作用域。旧库存首件转永久解锁，其余按 legacyPrices 逐件退款。
+    // 无尽 / 勇者作用域。2026-12-25 晚调价：炸弹 4500、迫击炮 5000，永久解锁；
+    // 旧库存首件转永久解锁，其余仍按 legacyPrices（旧商店价 2608 / 2604）逐件退款。
     ordnance: {
       modes: ["endless", "brave"],
       defaultMode: "standard",
       legacyPrices: { bomb: 2608, mortar: 2604 },
       nodes: [
         { id: "standard", label: "标准弹", glyph: "●", cost: 0, description: "常规穿甲弹，始终可用。" },
-        { id: "bomb", label: "炸弹", glyph: "✹", cost: 2608, description: "玩家子弹 100% 按炸弹发射，范围爆炸。" },
-        { id: "mortar", label: "迫击炮", glyph: "◎", cost: 2604, description: "玩家子弹 100% 按迫击炮发射，越过掩体落向准星。" }
+        { id: "bomb", label: "炸弹", glyph: "✹", cost: 4500, description: "玩家子弹 100% 按炸弹发射，范围爆炸。" },
+        { id: "mortar", label: "迫击炮", glyph: "◎", cost: 5000, description: "玩家子弹 100% 按迫击炮发射，越过掩体落向准星。" }
       ]
     },
     // 皮肤特效全模式生效。数值集中在这里，命中逻辑只读取本表。

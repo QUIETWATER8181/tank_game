@@ -42,7 +42,7 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   await waitFor(() => text('modeValue') === '无尽', 5000, '选中无尽模式');
   document.getElementById('startButton').click();
-  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 8 && game.energyCans.length === 2, 8000, '未来科技开局');
+  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 10 && game.energyCans.length === 2, 8000, '未来科技开局');
   await waitFor(() => game.state === 'PLAYING', 15000, '倒计时结束进入真实战斗帧循环');
   game.player.invulnerable = 999;
   game.unlockFieldSkill('mechanicalAscension');
@@ -93,7 +93,7 @@
   game.resetWorld(true);
   game.state = 'PLAYING';
   game.player.invulnerable = 999;
-  await waitFor(() => game.traps.length === 8 && game.energyCans.length === 2, 4000, '重置后能量罐刷新');
+  await waitFor(() => game.traps.length === 10 && game.energyCans.length === 2, 4000, '重置后能量罐刷新');
   assert(audio.lastEnergyPickupStep === -1, '新一关重置连击音');
   // 只冻结模拟，不暂停渲染：清场避免敌人/陷阱挡住展示，也避免空场触发过关奖励面板。
   game.update = function () {};

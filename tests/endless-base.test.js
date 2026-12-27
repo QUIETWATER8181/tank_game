@@ -43,7 +43,11 @@ function createGame(mode, level) {
   };
   var game = new TankGame.Game(canvas, input);
   game.setMode(mode || "endless");
-  if ((mode || "endless") === "endless") { game.endlessLevel = level || 1; }
+  if ((mode || "endless") === "endless") {
+    game.endlessLevel = level || 1;
+    // 本文件是旧「单点基地」的回归；未来科技已改走新城堡，由 tests/siege-citadel.test.js 覆盖。
+    game.environmentOverride = "ancientRuins";
+  }
   game.resetWorld(false);
   game.state = Config.states.PLAYING;
   return game;
@@ -82,6 +86,11 @@ var guard = baseUnits(game)[0];
 assert.ok(guard && guard.spawnRole === "baseGuard" && guard.fromBase, "守卫是基地产生的普通敌坦");
 assert.strictEqual(guard.health, 100, "第 1 关守卫属性沿用关卡普通敌坦");
 assert.strictEqual(guard.bulletDamage, 20);
+var garrison = game.enemies.filter(function (enemy) { return enemy.spawnRole === "baseGarrison"; });
+assert.strictEqual(garrison.length, 2, "大要塞外围有 2 名常驻守军");
+assert.ok(garrison.every(function (enemy) { return enemy.baseGarrison === true && enemy.isBaseDefense === true && enemy.baseNormal === false && enemy.baseOwned === false; }), "常驻守军标记为基地防御，但不占基地自产普通敌坦上限");
+assert.ok(garrison.every(function (enemy) { return Math.hypot(enemy.x - game.enemyBase.x, enemy.y - game.enemyBase.y) < 260; }), "常驻守军布置在要塞外围");
+assert.strictEqual(game.getBaseOwnedNormalCount(), 1, "额外守军不改变基地自产普通敌坦计数");
 
 var levelSix = createGame("endless", 6);
 assert.ok(levelSix.enemyBase && levelSix.enemyBase.alive, "BOSS 关也有基地");

@@ -160,7 +160,12 @@
     } else if (shadow) {
       context.filter = "sepia(0.9) saturate(2.2) hue-rotate(225deg) brightness(0.72)";
     }
-    context.drawImage(image, -256, -256);
+    // 坦克材质精修：首次绘制时把原版贴图预渲染成带倒角 / 受光 / 积尘 / 划痕的增强图；
+    // 阴影剪影仍用原图，避免把增强后的高光也染成阴影色。原版 PNG 文件不变。
+    var drawImageSource = (!shadow && TankGame.TankArt && TankGame.TankArt.getEnhancedSprite)
+      ? TankGame.TankArt.getEnhancedSprite(image, tank, shadow)
+      : image;
+    context.drawImage(drawImageSource, -256, -256);
     context.restore();
   }
 

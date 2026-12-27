@@ -11,6 +11,9 @@
   }
 
   function hasLineOfSight(enemy, player, worldMap) {
+    if (worldMap.siege && TankGame.SiegeCitadel && TankGame.SiegeCitadel.segmentBlocked(worldMap, enemy.x, enemy.y, player.x, player.y, 3)) {
+      return false;
+    }
     return !TankGame.Map.findSegmentObstacle(worldMap, enemy.x, enemy.y, player.x, player.y, 3);
   }
 
@@ -62,6 +65,7 @@
 
   function isWalkable(worldMap, column, row) {
     if (row < 0 || row >= TankGame.Map.rows || column < 0 || column >= TankGame.Map.columns) { return false; }
+    if (worldMap.siege && TankGame.SiegeCitadel && TankGame.SiegeCitadel.isCellBlocked(worldMap, column, row)) { return false; }
     var gate = worldMap.escapeGate;
     if (gate && !gate.open && column === gate.column && row === gate.row) { return false; }
     return ["#", "B", "I", "W"].indexOf(worldMap.cells[row][column]) === -1;
@@ -192,6 +196,16 @@
 
     update: function (game, deltaTime) {
       var self = this;
+      var revision = game.worldMap && game.worldMap.navigationRevision;
+      if (game._aiNavigationRevision !== revision) {
+        game._aiNavigationRevision = revision;
+        (game.enemies || []).forEach(function (enemy) {
+          if (!enemy || enemy.wreck) { return; }
+          enemy.path = [];
+          enemy.pathIndex = 0;
+          enemy.pathTimer = 0;
+        });
+      }
       game.enemies.forEach(function (enemy) { self.updateEnemy(game, enemy, deltaTime); });
     },
 

@@ -49,7 +49,7 @@ function createGame(mode, keepStorage) {
 
 // ---------------------------------------------------------------- 配置
 assert.deepStrictEqual(Rework.ordnance.modes, ["endless", "brave"]);
-assert.deepStrictEqual(Rework.ordnance.nodes.map(function (node) { return [node.id, node.cost]; }), [["standard", 0], ["bomb", 2608], ["mortar", 2604]]);
+assert.deepStrictEqual(Rework.ordnance.nodes.map(function (node) { return [node.id, node.cost]; }), [["standard", 0], ["bomb", 4500], ["mortar", 5000]]);
 assert.deepStrictEqual(Rework.ordnance.legacyPrices, { bomb: 2608, mortar: 2604 });
 assert.strictEqual(Config.shop.items.some(function (item) { return item.id === "bomb" || item.id === "mortar"; }), false);
 
@@ -58,27 +58,27 @@ var game = createGame("endless");
 assert.deepStrictEqual(game.getOrdnanceState().unlocks, { bomb: false, mortar: false });
 assert.strictEqual(game.getOrdnanceState().mode, "standard");
 assert.strictEqual(game.setWeaponMode("bomb").reason, "locked", "未解锁不可切换");
-game.parts = 3000;
+game.parts = 5000;
 var bomb = game.purchaseOrdnance("bomb");
 assert.strictEqual(bomb.ok, true);
-assert.strictEqual(bomb.cost, 2608);
+assert.strictEqual(bomb.cost, 4500);
 assert.strictEqual(bomb.unlocked, true);
-assert.strictEqual(game.parts, 392);
+assert.strictEqual(game.parts, 500);
 assert.strictEqual(game.shopData.weaponMode, "bomb");
 assert.strictEqual(game.getOrdnanceState().unlocks.bomb, true);
 assert.strictEqual(game.getOrdnanceState().nodes.find(function (node) { return node.id === "bomb"; }).active, true);
 var again = game.purchaseOrdnance("bomb");
 assert.strictEqual(again.ok, true);
 assert.strictEqual(again.cost, 0, "已解锁节点只切换，不重复收费");
-assert.strictEqual(game.parts, 392);
+assert.strictEqual(game.parts, 500);
 assert.strictEqual(game.purchaseOrdnance("mortar").reason, "parts");
-assert.strictEqual(game.purchaseOrdnance("mortar").shortfall, 2604 - 392);
+assert.strictEqual(game.purchaseOrdnance("mortar").shortfall, 5000 - 500);
 assert.strictEqual(game.getOrdnanceState().mode, "bomb", "余额不足不改变当前模式");
-game.parts = 3000;
+game.parts = 5000;
 var mortar = game.purchaseOrdnance("mortar");
 assert.strictEqual(mortar.ok, true);
-assert.strictEqual(mortar.cost, 2604);
-assert.strictEqual(game.parts, 396);
+assert.strictEqual(mortar.cost, 5000);
+assert.strictEqual(game.parts, 0);
 assert.strictEqual(game.shopData.weaponMode, "mortar");
 assert.deepStrictEqual(game.getOrdnanceState().unlocks, { bomb: true, mortar: true });
 assert.strictEqual(game.purchaseOrdnance("standard").cost, 0, "标准弹默认解锁且免费");
@@ -99,7 +99,7 @@ assert.strictEqual(game.getOrdnanceState().mode, "bomb");
 var reloaded = createGame("endless", true);
 assert.strictEqual(reloaded.getOrdnanceState().mode, "bomb", "重开实例保持上次选择");
 assert.deepStrictEqual(reloaded.getOrdnanceState().unlocks, { bomb: true, mortar: true });
-assert.strictEqual(reloaded.parts, 396);
+assert.strictEqual(reloaded.parts, 0);
 
 // ---------------------------------------------------------------- 旧库存迁移：首件转永久解锁、其余退款
 clearStorage();

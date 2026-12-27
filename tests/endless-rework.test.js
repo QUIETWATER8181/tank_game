@@ -85,6 +85,13 @@ envIds.forEach(function (environmentId, index) {
   assert.ok(map.routes.every(function (route) { return route.cells.length > 20; }));
   assert.ok(map.enemySpawns.length >= 14, "足够敌军出生点");
   assert.ok(map.keyCandidates.length > 100, "有足够钥匙候选");
+  var minDecorationGap = Infinity;
+  for (var d1 = 0; d1 < map.decorations.length; d1 += 1) {
+    for (var d2 = d1 + 1; d2 < map.decorations.length; d2 += 1) {
+      minDecorationGap = Math.min(minDecorationGap, Math.hypot(map.decorations[d1].x - map.decorations[d2].x, map.decorations[d1].y - map.decorations[d2].y));
+    }
+  }
+  assert.ok(map.decorations.length === 0 || minDecorationGap >= 85.9, environmentId + " 装饰物之间保留间距（不再叠成组合物）：" + minDecorationGap);
   assert.deepStrictEqual(Array.from(new Set(map.keyCandidates.map(function (point) { return point.zoneId; }))).sort(),
     ["northeast", "northwest", "southeast", "southwest"], "四个候选区都可用");
   assert.ok(Math.hypot(map.enemyBaseAnchor.x - map.playerSpawn.x, map.enemyBaseAnchor.y - map.playerSpawn.y) >= 600, "基地距玩家 ≥600");
@@ -94,15 +101,26 @@ envIds.forEach(function (environmentId, index) {
   assert.strictEqual(Map.queryObstacles(map, map.bossArena.x, map.bossArena.y, map.bossArena.x + map.bossArena.width - 1, map.bossArena.y + map.bossArena.height - 1).length, 0);
   assert.ok(map.escapeGateAnchor && Math.hypot(map.escapeGateAnchor.x - map.bossArena.centerX, map.escapeGateAnchor.y - map.bossArena.centerY) > 0, "通道在竞技场边缘");
   assert.ok(map.escapeGateAnchor.y > map.bossArena.y + map.bossArena.height, "通道位于竞技场下边缘外");
-  var serialized = map.cells.map(function (row) { return row.join(""); }).join("\n");
-  if (referenceCells === null) { referenceCells = serialized; }
-  assert.strictEqual(serialized, referenceCells, environmentId + " 与其他环境共用同一布局");
+  if (environmentId === "futureTech") {
+    assert.strictEqual(map.siegeEnabled, true, "未来科技启用 M1 城堡净空");
+    var reserve = map.siegeReserve;
+    assert.strictEqual(Map.queryObstacles(map, reserve.x, reserve.y, reserve.x + reserve.width - 1, reserve.y + reserve.height - 1).length, 0,
+      "未来科技城堡净空内没有静态障碍");
+    assert.ok(map.keyCandidates.every(function (point) {
+      return point.x < reserve.x || point.x > reserve.x + reserve.width || point.y < reserve.y || point.y > reserve.y + reserve.height;
+    }), "未来科技钥匙候选不进入城堡净空");
+  } else {
+    var serialized = map.cells.map(function (row) { return row.join(""); }).join("\n");
+    if (referenceCells === null) { referenceCells = serialized; }
+    assert.strictEqual(serialized, referenceCells, environmentId + " 与其他非攻城环境共用原布局");
+  }
 });
 var futureMap = Map.create({ seed: 7, level: 1, mode: "endless", environmentId: "futureTech" });
 var frostMap = Map.create({ seed: 8, level: 5, mode: "endless", environmentId: "frostOutpost" });
 assert.notStrictEqual(futureMap.endlessTheme.accent, frostMap.endlessTheme.accent, "六环境换配色");
 assert.notDeepStrictEqual(futureMap.endlessTheme.decorations, frostMap.endlessTheme.decorations, "装饰主题随环境变化");
 assert.strictEqual(futureMap.isBossMap, false);
+assert.strictEqual(futureMap.siegeEnabled, true, "未来科技第 1 关启用城堡净空");
 assert.strictEqual(Map.create({ seed: 9, level: 2, mode: "normal" }).isEndlessLayout, undefined, "普通模式不启用新布局");
 
 // ---------------------------------------------------------------- 普通无尽关：钥匙约束与重置
