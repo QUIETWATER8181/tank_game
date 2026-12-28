@@ -90,7 +90,7 @@ var expectedCounts = {
   ancientRuins: { fallingTile: 5, poisonArrowWall: 1, stonePendulum: 1, rollingStone: 1, sacredBrazier: 1, sacrificeAltar: 1, resurrectionAltar: 1, sarcophagus: 1, quicksand: 1 },
   darkTunnel: { spikeTrap: 5, gasBarrel: 3 },
   forbiddenLab: { poisonPool: 2, acidDrip: 4, gasVent: 1, explosiveBarrel: 2 },
-  cloudOcean: { thunderCloud: 2, whirlpool: 3, windZone: 1 },
+  cloudOcean: { thunderCloud: 2, whirlpool: 3, windZone: 2 },
   frostOutpost: { icePatch: 5, icicle: 2, heater: 1 }
 };
 TankGame.ReworkConfig.environments.forEach(function (environment) {

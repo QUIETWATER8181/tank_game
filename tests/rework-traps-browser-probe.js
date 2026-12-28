@@ -91,7 +91,7 @@
 
   // 六个环境逐个重置并真实跑帧，覆盖所有机关的更新与 Canvas 绘制路径。
   const expectedCounts = {
-    futureTech: 11, ancientRuins: 13, darkTunnel: 8, forbiddenLab: 9, cloudOcean: 6, frostOutpost: 8
+    futureTech: 11, ancientRuins: 13, darkTunnel: 8, forbiddenLab: 9, cloudOcean: 7, frostOutpost: 8
   };
   const rendered = {};
   for (const environmentId of Object.keys(expectedCounts)) {

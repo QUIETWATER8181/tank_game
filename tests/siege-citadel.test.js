@@ -134,6 +134,16 @@ assert.deepStrictEqual(tunnelGame.traps.filter(function (trap) { return trap.bas
   ["spikeTrap", "spikeTrap"], "阴暗地道基地防御仍为双地刺");
 assert.strictEqual(tunnelGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasBarrel");
 
+var cloudGame = createGame(1, "cloudOcean");
+assert.ok(cloudGame.siege, "云端海洋启用新城堡");
+assert.strictEqual(cloudGame.siege.environmentId, "cloudOcean");
+assert.strictEqual(cloudGame.siege.id, "cloudOcean-citadel");
+assert.strictEqual(cloudGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "云端海洋第 1 关：2 漩涡 + 1 狂风带");
+assert.strictEqual(cloudGame.traps.length, 7, "云端海洋第 1 关：随机 4 + 基地 2 + 第二层 1");
+assert.deepStrictEqual(cloudGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
+  ["whirlpool", "whirlpool"], "云端海洋基地防御仍为双漩涡");
+assert.strictEqual(cloudGame.traps.find(function (trap) { return trap.secondLayer; }).type, "windZone");
+
 // 旧环境与其它模式不启用新城堡。
 var legacy = createGame(7, "ancientRuins");
 assert.strictEqual(legacy.siege, null, "古老遗迹在 M1 仍走旧基地");
