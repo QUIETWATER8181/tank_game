@@ -8,7 +8,7 @@
 >
 > **M1 反馈轮完成（2026-12-27）：** 阵地放大（外框 1120×930 L 形、净空 1320×1020、落点重排、东南扩展院留空）+ M2 机关重画（未来科技 `proximityMine` / `highVoltageCapacitor` / `electromagneticField` / `droneStation` 四个 painter + 城堡已毁态 / 维修闪白）已实装全绿；放大后实机截图 `screenshots/siege-expand-futureTech-initial|mid-desktop-1440x900.png`，机关重画对照板 `traps-m2-redraw-board.html/.png` 与前后特写 / gallery `screenshots/traps-m2-before|after-*.png`。鬼影箱与白边框文字牌仍等用户原图。详见该交接文档 §9。
 >
-> **M2.5 美术精修（2026-12-28）：** 用户验收 M2 截图时反馈「**好廉价的炮台，好廉价的机关，好廉价的城墙**」，M2 白盒城墙 / 结构 / 炮台与细线机关被否。本轮重做：城墙 / 核心 / 供能塔 / 维修信标 / 绞盘 / 正门 / 爆破点（`js/siege-art.js`）、固定炮台（`js/battlefield.js`）、未来科技 6 类机关（`js/trap-art.js`），并把高机关纳入 2.5D 深度排序（`js/game.js`）。对照板 `siege-m25-art-upgrade-board.html/.png`，实机截图 `screenshots/siege-m25-futureTech-initial|mid-desktop-1440x900.png` 与 `screenshots/siege-m25-traps-closeup-desktop-1440x900.png`。**仍待用户验收 M2.5；M3 / M4 压后。**
+> **M2.5 美术精修（2026-12-28）：** 用户验收 M2 截图时反馈「**好廉价的炮台，好廉价的机关，好廉价的城墙**」，M2 白盒城墙 / 结构 / 炮台与细线机关被否。本轮重做：城墙 / 核心 / 供能塔 / 维修信标 / 绞盘 / 正门 / 爆破点（`js/siege-art.js`）、固定炮台（`js/battlefield.js`）、未来科技 6 类机关（`js/trap-art.js`），并把高机关纳入 2.5D 深度排序（`js/game.js`）；随后按用户追问修正炮台压墙 / 电磁场线圈柱穿己方炮塔（`js/battlefield.js` 锚点 + `js/trap-art.js` 视觉避让，规则未动）。对照板 `siege-m25-art-upgrade-board.html/.png`（§⑤ 为叠放修复对照），实机截图 `screenshots/siege-m25-futureTech-initial|mid-desktop-1440x900.png`、`screenshots/siege-m25-traps-closeup-desktop-1440x900.png`、`screenshots/siege-m25-futureTech-stage6-before|after-overlapfix-desktop-1440x900.png`。**仍待用户验收 M2.5；M3 / M4 压后。**
 
 本目录是交接文档 §7 的美术验收包。所有新美术均已接入运行期：新地图、墙体、地面、基地、钥匙、逃生通道、机关、兵种、环境变体、皮肤特效与 2.5D 小地图都会在真实 `index.html` 中绘制，不只是候选稿。
 
@@ -26,7 +26,7 @@
 - `fortress-compound-board.html` / `fortress-compound-board.png`：二轮单体宏伟基地 → 三轮「21 结构城墙围合军事基地 + 守军 / 机关」before / after 对照。
 - `traps-refinement-board.html` / `traps-refinement-board.png`：代表机关四态 before / after，以及六环境全部 27 种机关的实机同屏。
 - `traps-m2-redraw-board.html` / `traps-m2-redraw-board.png`：2026-12-27 M2 重画——未来科技 4 个优先机关（地雷 / 电容箱 / 电磁场 / 无人机站点）× 四态特写与 gallery 的重画前 / 后对照，附逐机关改法清单。
-- `siege-m25-art-upgrade-board.html` / `siege-m25-art-upgrade-board.png`：2026-12-28 M2.5 美术精修对照——整场、城墙 / 正门 / 炮台 / 核心 / 供能塔 / 维修信标、机关四态的 before / after，附改动清单。
+- `siege-m25-art-upgrade-board.html` / `siege-m25-art-upgrade-board.png`：2026-12-28 M2.5 美术精修对照——整场、城墙 / 正门 / 炮台 / 核心 / 供能塔 / 维修信标、机关四态、叠放修复（炮台压墙 / 线圈柱穿炮塔）的 before / after，附改动清单。
 - `base-refinement-board.html` / `base-refinement-board.png`：未来科技基地 before / after、六环境基地独立建筑语言、钥匙与通道开启态。
 - `map-old-vs-new.html` / `map-old-vs-new-board.png`：旧版地图（爆破契约 / 旧生成器）与精修后的无尽堡垒（未来科技）对照，并列出六环境缩略图。
 - `units-traps-board.html` / `units-traps-board.png`：代表兵种（电弧精英、工程维修车、自爆无人车、基地 / 炮台）与代表机关（高压电容箱、毒气喷口）四态对照。
@@ -115,7 +115,8 @@ node tools/pseudo3d/shoot.js --page=docs/art/units-traps-board.html --debugPort=
 node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/siege-citadel-shot-initial.js --out=docs/art/screenshots/siege-m25-futureTech-initial-desktop-1440x900.png
 node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/siege-citadel-shot-mid.js --out=docs/art/screenshots/siege-m25-futureTech-mid-desktop-1440x900.png
 node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/art-shot-siege-traps.js --out=docs/art/screenshots/siege-m25-traps-closeup-desktop-1440x900.png
-node tools/pseudo3d/shoot.js --page=docs/art/siege-m25-art-upgrade-board.html --wait=1300 --width=1600 --height=3060 --out=docs/art/siege-m25-art-upgrade-board.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/siege-citadel-shot-stage6.js --out=docs/art/screenshots/siege-m25-futureTech-stage6-after-overlapfix-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=docs/art/siege-m25-art-upgrade-board.html --wait=1300 --width=1600 --height=3500 --out=docs/art/siege-m25-art-upgrade-board.png
 ```
 
 所有截图均来自真实 `index.html` 的 2.5D 画面；`tests/art-shot-after.js` 只用于切换环境 / 摆放展示位置，不修改任何数值规则。

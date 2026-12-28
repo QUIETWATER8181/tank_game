@@ -36,7 +36,7 @@
 <header>
   <div>
     <h1>钢铁征途 · M2.5 攻城美术精修对照板</h1>
-    <p class="sub">用户反馈「<b>好廉价的炮台，好廉价的机关，好廉价的城墙</b>」→ 城墙 / 炮台 / 机关三类一起重做。<br>只改绘制层与 2.5D 深度排序；规则、落点、数值、胜负条件一行未动。</p>
+    <p class="sub">用户反馈「<b>好廉价的炮台，好廉价的机关，好廉价的城墙</b>」→ 城墙 / 炮台 / 机关三类一起重做，并修正炮台压墙 / 电磁场线圈柱穿炮塔的视觉叠放。<br>只改绘制层、2.5D 深度排序与视觉锚点；规则、落点、数值、胜负条件一行未动。</p>
   </div>
   <div class="tag">2026-12-28 · siege-art.js / battlefield.js / trap-art.js · 实机 Canvas 截图</div>
 </header>
@@ -129,8 +129,32 @@
   <div><b>2.5D 深度排序（js/game.js + js/trap-art.js）</b>：高机关（电容箱 / 电磁场 / 无人机站点 / 电磁栏杆）进入深度队列，与坦克、城墙按 baseY 混排；地雷 / 传送带等贴地机关仍在预绘制阶段画。</div>
 </div>
 
+<div class="section-title">⑤ 叠放修复：炮台压墙 + 电磁场线圈柱穿己方炮塔<small>只修绘制锚点与视觉避让；碰撞 / 触发 / 伤害不变</small></div>
+<div class="quad">
+  <div class="panel">
+    <h2>炮台压墙 · 修前 <small>M2.5 首版</small></h2>
+    <img src="screenshots/siege-m25-overlap-before-wall.png" alt="炮台压墙修前">
+    <p>旧锚点把基座底沿顶到 groundY，整个炮台向北抬约 38px；新美术基座外沿 43px，压住墙沿约 40px。</p>
+  </div>
+  <div class="panel">
+    <h2>炮台压墙 · 修后 <small>M2.5 修正</small></h2>
+    <img src="screenshots/siege-m25-overlap-after-wall.png" alt="炮台压墙修后">
+    <p><b>基座围绕逻辑坐标居中</b>（略偏南 6px 让开墙沿），炮塔中心仍落在 groundY；炮口与子弹出生点重新对齐。逻辑半径 / 伤害 / 血量未动。</p>
+  </div>
+  <div class="panel">
+    <h2>线圈柱穿炮塔 · 修前 <small>M2.5 首版</small></h2>
+    <img src="screenshots/siege-m25-overlap-before-field.png" alt="电磁场线圈柱穿炮塔修前">
+    <p>电磁场 6 根线圈柱轨道半径 77px，内院炮塔在 (5450,1650)，两根柱落在炮塔基座内，被炮塔压住 / 从炮塔里长出。</p>
+  </div>
+  <div class="panel">
+    <h2>线圈柱穿炮塔 · 修后 <small>M2.5 修正</small></h2>
+    <img src="screenshots/siege-m25-overlap-after-field.png" alt="电磁场线圈柱穿炮塔修后">
+    <p><b>视觉避让</b>：与己方炮塔 / 结构占地重叠的柱位不画（导管 / 插座一起跳过），场环 / 主桅 / 其余柱保持；电磁场只伤害玩家，规则与触发半径未动。</p>
+  </div>
+</div>
+
 <footer>
-  <span>验证：npm test 53/53 · test:3d 107/107 · check:contrast 129/129 · 桌面/移动探针 passed=true · consoleErrors=[]</span>
+  <span>验证：npm test 53/53 · test:3d 107/107 · check:contrast 129/129 · 桌面/移动/动态探针 passed=true · consoleErrors=[]</span>
   <span>红线：不改触发判定 / 冷却 / 伤害 / 供电 / 胜利条件 / +100 口径；不改落点与碰撞；不动 3D 与发布包</span>
 </footer>
 </body>
