@@ -7,6 +7,8 @@
 > **M1 已接入 + 试玩反馈（2026-12-25）：** 未来科技无尽城堡已进主游戏，见 [M1 接入与验收](../攻城城堡-M1-接入与验收.md) 与 `screenshots/siege-m1-futureTech-initial-desktop-1440x900.png` / `screenshots/siege-m1-futureTech-mid-desktop-1440x900.png`。用户试玩反馈「阵地太小、敌人太密集；机关画得不好；有贴图 BUG」，处理计划见 [交接文档-攻城M1反馈与阵地放大](../../交接文档-攻城M1反馈与阵地放大.md)。本轮是 2.5D 白盒接入，M2 正式美术未做；其余五环境仍是旧基地。
 >
 > **M1 反馈轮完成（2026-12-27）：** 阵地放大（外框 1120×930 L 形、净空 1320×1020、落点重排、东南扩展院留空）+ M2 机关重画（未来科技 `proximityMine` / `highVoltageCapacitor` / `electromagneticField` / `droneStation` 四个 painter + 城堡已毁态 / 维修闪白）已实装全绿；放大后实机截图 `screenshots/siege-expand-futureTech-initial|mid-desktop-1440x900.png`，机关重画对照板 `traps-m2-redraw-board.html/.png` 与前后特写 / gallery `screenshots/traps-m2-before|after-*.png`。鬼影箱与白边框文字牌仍等用户原图。详见该交接文档 §9。
+>
+> **M2.5 美术精修（2026-12-28）：** 用户验收 M2 截图时反馈「**好廉价的炮台，好廉价的机关，好廉价的城墙**」，M2 白盒城墙 / 结构 / 炮台与细线机关被否。本轮重做：城墙 / 核心 / 供能塔 / 维修信标 / 绞盘 / 正门 / 爆破点（`js/siege-art.js`）、固定炮台（`js/battlefield.js`）、未来科技 6 类机关（`js/trap-art.js`），并把高机关纳入 2.5D 深度排序（`js/game.js`）。对照板 `siege-m25-art-upgrade-board.html/.png`，实机截图 `screenshots/siege-m25-futureTech-initial|mid-desktop-1440x900.png` 与 `screenshots/siege-m25-traps-closeup-desktop-1440x900.png`。**仍待用户验收 M2.5；M3 / M4 压后。**
 
 本目录是交接文档 §7 的美术验收包。所有新美术均已接入运行期：新地图、墙体、地面、基地、钥匙、逃生通道、机关、兵种、环境变体、皮肤特效与 2.5D 小地图都会在真实 `index.html` 中绘制，不只是候选稿。
 
@@ -24,6 +26,7 @@
 - `fortress-compound-board.html` / `fortress-compound-board.png`：二轮单体宏伟基地 → 三轮「21 结构城墙围合军事基地 + 守军 / 机关」before / after 对照。
 - `traps-refinement-board.html` / `traps-refinement-board.png`：代表机关四态 before / after，以及六环境全部 27 种机关的实机同屏。
 - `traps-m2-redraw-board.html` / `traps-m2-redraw-board.png`：2026-12-27 M2 重画——未来科技 4 个优先机关（地雷 / 电容箱 / 电磁场 / 无人机站点）× 四态特写与 gallery 的重画前 / 后对照，附逐机关改法清单。
+- `siege-m25-art-upgrade-board.html` / `siege-m25-art-upgrade-board.png`：2026-12-28 M2.5 美术精修对照——整场、城墙 / 正门 / 炮台 / 核心 / 供能塔 / 维修信标、机关四态的 before / after，附改动清单。
 - `base-refinement-board.html` / `base-refinement-board.png`：未来科技基地 before / after、六环境基地独立建筑语言、钥匙与通道开启态。
 - `map-old-vs-new.html` / `map-old-vs-new-board.png`：旧版地图（爆破契约 / 旧生成器）与精修后的无尽堡垒（未来科技）对照，并列出六环境缩略图。
 - `units-traps-board.html` / `units-traps-board.png`：代表兵种（电弧精英、工程维修车、自爆无人车、基地 / 炮台）与代表机关（高压电容箱、毒气喷口）四态对照。
@@ -73,6 +76,8 @@
 ## 4. 27 种场景机关
 
 `js/trap-art.js` 为 27 种机关各提供独立 painter：接地阴影、范围环、环境材质、状态变化（待机 / 预警 / 激活 / 破坏）、2.5D 厚度高光。地面类机关继续跟随地面压扁；电容 / 炮塔 / 雷云 / 冰锥 / 取暖炉等竖立结构走 `View.billboard()`。`js/rework-traps.js` 只保留规则与状态更新；`Game.prototype.drawTraps` 在 `scene-art.js` 之后由 `trap-art.js` 接管，旧绘制仍保留为模块未加载时的回退。
+>
+> **2026-12-28 M2.5：** 未来科技 6 类机关（`proximityMine` / `highVoltageCapacitor` / `electromagneticField` / `droneStation` / `electromagneticBarrier` / `magneticConveyor`）改为 M25 painter，整体放大、补金属 / 陶瓷 / 铜线圈 / 厚度 / 磨损；四态配色、预警环、破坏残骸保持。高机关由 `SceneArt.appendTrapDepthItems` 挂进 2.5D 深度队列，与坦克 / 城墙按 baseY 混排；贴地机关仍在预绘制阶段画。
 
 27 种：`electromagneticField`、`electromagneticBarrier`、`highVoltageCapacitor`、`proximityMine`、`magneticConveyor`、`droneStation`、`fallingTile`、`poisonArrowWall`、`stonePendulum`、`rollingStone`、`sacredBrazier`、`sacrificeAltar`、`resurrectionAltar`、`sarcophagus`、`quicksand`、`spikeTrap`、`gasBarrel`、`poisonPool`、`acidDrip`、`gasVent`、`explosiveBarrel`、`thunderCloud`、`whirlpool`、`windZone`、`icePatch`、`icicle`、`heater`。
 
@@ -83,6 +88,7 @@
 - 6 个环境 BOSS：通用 BOSS 底盘 + 王冠 / 双肩 + 环境专属轮廓；技能为 1 专属 + 2 通用技能。
 - 2 个新兵种独立剪影：自爆无人车（红橙低矮尖刺 + 炸药桶 + 警示灯）、工程维修车（绿色十字 + 吊臂 / 扳手 + 琥珀信号灯）。
 - 皮肤特效：熔岩灼烧火苗 / 陨石落点圈与坠落体、未来科技电磁盾电弧环 / 连锁闪电折线；全部走 billboard 或地面投影，2.5D 兼容。
+- 固定炮台（2026-12-28 M2.5）：`battlefield.js` 的 `paintTurretBase` / `paintTurretGun` 重画为冷钢重型炮台（楔形装甲 / 青色能量导管 / 观瞄镜 / 烟幕发射器 / 热护套炮管 / 炮口制退器）；未来科技不再套 170° 色相旋转。炮口位置 / 炮台半径 / 数值口径不变。
 
 ## 6. 复现
 
@@ -104,6 +110,12 @@ node tools/pseudo3d/shoot.js --page=docs/art/traps-refinement-board.html --debug
 node tools/pseudo3d/shoot.js --page=docs/art/base-refinement-board.html --debugPort=9444 --port=8123 --wait=1300 --width=1600 --height=2010 --out=docs/art/base-refinement-board.png
 node tools/pseudo3d/shoot.js --page=docs/art/map-old-vs-new.html --debugPort=9444 --port=8123 --wait=1500 --width=1600 --height=1400 --out=docs/art/map-old-vs-new-board.png
 node tools/pseudo3d/shoot.js --page=docs/art/units-traps-board.html --debugPort=9444 --port=8123 --wait=1500 --width=1600 --height=850 --out=docs/art/units-traps-board.png
+
+# 2026-12-28 M2.5 实机截图与对照板
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/siege-citadel-shot-initial.js --out=docs/art/screenshots/siege-m25-futureTech-initial-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/siege-citadel-shot-mid.js --out=docs/art/screenshots/siege-m25-futureTech-mid-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --evalFile=tests/art-shot-siege-traps.js --out=docs/art/screenshots/siege-m25-traps-closeup-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=docs/art/siege-m25-art-upgrade-board.html --wait=1300 --width=1600 --height=3060 --out=docs/art/siege-m25-art-upgrade-board.png
 ```
 
 所有截图均来自真实 `index.html` 的 2.5D 画面；`tests/art-shot-after.js` 只用于切换环境 / 摆放展示位置，不修改任何数值规则。

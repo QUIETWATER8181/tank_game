@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · M2.5 攻城美术精修对照板（城墙 / 炮台 / 机关）</title>
+<style>
+  :root { color-scheme:dark; --ink:#e9f6ef; --muted:#91aaa0; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.84); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:22px 26px 18px; background:radial-gradient(ellipse at 85% 0%,#17282e 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:12px; }
+  h1 { margin:0; font-size:27px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.6; }
+  .sub b { color:var(--ink); }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:12px; }
+  .quad { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:12px; margin-bottom:12px; }
+  .panel { border:1px solid var(--line); background:var(--panel); padding:8px 9px 7px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .panel h2 { margin:0 0 6px; font-size:15px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .panel h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; white-space:nowrap; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); background:#071013; }
+  .panel p { margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.58; }
+  .panel p b { color:var(--gold); }
+  .panel p i { color:var(--mint); font-style:normal; }
+  .section-title { display:flex; align-items:center; gap:10px; margin:14px 0 8px; color:var(--gold); font-size:17px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { margin-left:auto; color:var(--muted); font:11px Consolas,monospace; }
+  .rows { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; color:var(--muted); font-size:12px; line-height:1.62; }
+  .rows b { color:var(--ink); }
+  .rows i { color:var(--mint); font-style:normal; }
+  footer { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · M2.5 攻城美术精修对照板</h1>
+    <p class="sub">用户反馈「<b>好廉价的炮台，好廉价的机关，好廉价的城墙</b>」→ 城墙 / 炮台 / 机关三类一起重做。<br>只改绘制层与 2.5D 深度排序；规则、落点、数值、胜负条件一行未动。</p>
+  </div>
+  <div class="tag">2026-12-28 · siege-art.js / battlefield.js / trap-art.js · 实机 Canvas 截图</div>
+</header>
+
+<div class="section-title">① 整场对照：未来科技攻城城堡（初始）<small>上：M2 白盒 → 下：M2.5 精修</small></div>
+<div class="compare">
+  <div class="panel">
+    <h2>重做前 <small>siege-expand-futureTech-initial</small></h2>
+    <img src="screenshots/siege-expand-futureTech-initial-desktop-1440x900.png" alt="M2 白盒整场">
+    <p><b>问题：</b>城墙是渐变矩形 + 霓虹描边；核心 / 供能塔 / 信标是「方块 + 图标」；炮台是灰紫八边形；机关是细线小图标——和精细的地面、坦克完全不在一个层级。</p>
+  </div>
+  <div class="panel">
+    <h2>重做后 <small>siege-m25-futureTech-initial</small></h2>
+    <img src="screenshots/siege-m25-futureTech-initial-desktop-1440x900.png" alt="M2.5 精修整场">
+    <p><b>改法：</b>城墙改为分段装甲墙；核心 / 供能塔 / 信标 / 绞盘 / 正门 / 爆破点各自独立造型；炮台重画为冷钢重型炮台；庭院补上装甲地台与检修舱盖；机关整体放大重绘。</p>
+  </div>
+</div>
+
+<div class="section-title">② 局部特写：城墙 / 正门 / 炮台 / 核心 / 供能塔 / 信标<small>同机位、同坐标裁切放大</small></div>
+<div class="quad">
+  <div class="panel">
+    <h2>炮台 · 前 <small>M2</small></h2>
+    <img src="screenshots/siege-m25-before-turret.png" alt="旧炮台特写">
+    <p>橄榄绿扁平八边形，被未来科技滤镜染成灰紫，像塑料棋子。</p>
+  </div>
+  <div class="panel">
+    <h2>炮台 · 后 <small>M2.5</small></h2>
+    <img src="screenshots/siege-m25-after-turret.png" alt="新炮台特写">
+    <p><b>冷钢楔形装甲</b>：能量导管 / 散热格栅 / 警示条 / 编号；炮塔有防盾、观瞄镜、烟幕发射器、顶舱盖、热护套炮管与炮口制退器。</p>
+  </div>
+  <div class="panel">
+    <h2>维修信标 · 前 <small>M2</small></h2>
+    <img src="screenshots/siege-m25-before-beacon.png" alt="旧维修信标特写">
+    <p>绿色方块 + 白色加号，底下垫一条暗色块。</p>
+  </div>
+  <div class="panel">
+    <h2>维修信标 · 后 <small>M2.5</small></h2>
+    <img src="screenshots/siege-m25-after-beacon.png" alt="新维修信标特写">
+    <p><b>维修站</b>：八角基座 + 双储能罐 + 发射桅杆 + 悬浮绿色十字 + 天线 + 呼吸光环。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>城墙 / 正门 / 门炮塔 · 前 <small>M2</small></h2>
+    <img src="screenshots/siege-m25-before-wallgate.png" alt="旧城墙与正门特写">
+    <p><b>旧：</b>30px 渐变矩形 + 一条青色霓虹边；正门是橙色木栅；门炮塔是灰紫八边形；墙与墙之间没有材质细节。</p>
+  </div>
+  <div class="panel">
+    <h2>城墙 / 正门 / 门炮塔 · 后 <small>M2.5</small></h2>
+    <img src="screenshots/siege-m25-after-wallgate.png" alt="新城墙与正门特写">
+    <p><b>新：</b>分段装甲板 + 中央能量导管 + 铜座发射节点 + 铆钉 + 通风口 + 警示条 + 锈蚀划痕；正门有装甲门柱、顶部横梁、双扇装甲门、门缝锁芯与门洞导引条。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>核心 / 供能塔 · 前 <small>M2</small></h2>
+    <img src="screenshots/siege-m25-before-core.png" alt="旧核心与供能塔特写">
+    <p><b>旧：</b>核心是棕色方块 + 五边形图标；供能塔是蓝色方块 + 闪电符号。</p>
+  </div>
+  <div class="panel">
+    <h2>核心 / 供能塔 · 后 <small>M2.5</small></h2>
+    <img src="screenshots/siege-m25-after-core.png" alt="新核心与供能塔特写">
+    <p><b>新：</b>核心 = 青铜装甲反应堆（八角装甲台 / 玻璃穹顶 / 环形铜箍 / 楔形护板 / 脉动光）；供能塔 = 线圈塔（陶瓷玻璃能量柱 / 五层铜线圈 / 等离子球 / 浮动光环）。</p>
+  </div>
+</div>
+
+<div class="section-title">③ 机关四态特写：感应地雷 / 高压电容箱 / 电磁场 / 无人机站点<small>行序：地雷 → 电容箱 → 电磁场 → 站点；列序：待机 → 预警 → 激活 → 破坏</small></div>
+<div class="compare">
+  <div class="panel">
+    <h2>重画前 <small>traps-m2-after-closeup（M2）</small></h2>
+    <img src="screenshots/traps-m2-after-closeup-desktop-1440x900.png" alt="M2 机关四态特写">
+    <p><b>旧：</b>体量小、细线矢量感强；地雷只是小圆盘；电容箱像小罐；电磁场是一圈淡环；站点是薄坪 + 细桅杆。</p>
+  </div>
+  <div class="panel">
+    <h2>重画后 <small>siege-m25-traps-closeup</small></h2>
+    <img src="screenshots/siege-m25-traps-closeup-desktop-1440x900.png" alt="M2.5 机关四态特写">
+    <p><b>新：</b>钢橇 + 三只瓷绝缘罐 + 铜母线；六根线圈柱 + 中心主桅浮环；八角起降坪 + 充电桅杆 + 四旋翼无人机；四支腿 + 压力盘 + 引信。四态仍可读，体量与场景对齐。</p>
+  </div>
+</div>
+
+<div class="section-title">④ 改动清单与口径<small>只改绘制 / 深度排序；规则仍在 js/rework-traps.js 与 js/siege-citadel.js</small></div>
+<div class="rows">
+  <div><b>城墙（js/siege-art.js）</b>：每段墙独立缓存贴图——分段装甲、中央凹槽能量导管、铜座发射节点、两侧边轨、铆钉、通风槽、警示裙边、滴水污渍、锈蚀与划痕；纵向墙同样沿长度分段。</div>
+  <div><b>城堡结构（js/siege-art.js）</b>：核心 = 反应堆；供能塔 = 线圈塔；维修信标 = 维修站；绞盘 = 绕缆滚筒 + 黄铜齿轮 + 拖出缆绳；正门 = 装甲门柱 + 双扇门 + 锁芯；爆破点 = 受损墙体 + 炸药包 + 红闪；全部补已毁态残骸。</div>
+  <div><b>庭院地面（js/siege-art.js）</b>：L 形内院改为装甲地台——分块面板、板缝、角铆钉、圆形检修舱盖、通风槽、电路走线、周边警示收边带；东南扩展院加起降徽记；城外只留四角括号。</div>
+  <div><b>炮台（js/battlefield.js）</b>：重画 512×512 基座与炮塔贴图；未来科技不再套 170° 色相旋转；炮口位置 / 炮台半径 / 伤害与血量口径不变。</div>
+  <div><b>机关（js/trap-art.js）</b>：重绘未来科技 6 类（地雷 / 电容箱 / 电磁场 / 无人机站点 / 电磁栏杆 / 磁力传送带），新增 M25 绘制函数；四态配色、预警环、破坏残骸保持；<i>触发 / 冷却 / 伤害 / 供电判定不动</i>。</div>
+  <div><b>2.5D 深度排序（js/game.js + js/trap-art.js）</b>：高机关（电容箱 / 电磁场 / 无人机站点 / 电磁栏杆）进入深度队列，与坦克、城墙按 baseY 混排；地雷 / 传送带等贴地机关仍在预绘制阶段画。</div>
+</div>
+
+<footer>
+  <span>验证：npm test 53/53 · test:3d 107/107 · check:contrast 129/129 · 桌面/移动探针 passed=true · consoleErrors=[]</span>
+  <span>红线：不改触发判定 / 冷却 / 伤害 / 供电 / 胜利条件 / +100 口径；不改落点与碰撞；不动 3D 与发布包</span>
+</footer>
+</body>
+</html>
