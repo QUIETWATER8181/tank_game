@@ -144,6 +144,16 @@ assert.deepStrictEqual(cloudGame.traps.filter(function (trap) { return trap.base
   ["whirlpool", "whirlpool"], "云端海洋基地防御仍为双漩涡");
 assert.strictEqual(cloudGame.traps.find(function (trap) { return trap.secondLayer; }).type, "windZone");
 
+var frostGame = createGame(1, "frostOutpost");
+assert.ok(frostGame.siege, "寒霜前哨启用新城堡");
+assert.strictEqual(frostGame.siege.environmentId, "frostOutpost");
+assert.strictEqual(frostGame.siege.id, "frostOutpost-citadel");
+assert.strictEqual(frostGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "寒霜前哨第 1 关：2 冰面 + 1 冰锥");
+assert.strictEqual(frostGame.traps.length, 9, "寒霜前哨第 1 关：随机 6 + 基地 2 + 第二层 1");
+assert.deepStrictEqual(frostGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
+  ["icePatch", "icePatch"], "寒霜前哨基地防御仍为双冰面");
+assert.strictEqual(frostGame.traps.find(function (trap) { return trap.secondLayer; }).type, "icicle");
+
 // 旧环境与其它模式不启用新城堡。
 var legacy = createGame(7, "ancientRuins");
 assert.strictEqual(legacy.siege, null, "古老遗迹在 M1 仍走旧基地");

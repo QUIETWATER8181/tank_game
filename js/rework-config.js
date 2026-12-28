@@ -222,7 +222,7 @@
     // east-inner 路线与 (4710,1830) 敌军出生点顶住，只能向东、向南扩），内院落点全部重排，
     // 任意两个活动单位间距 ≥90px。胜利条件 / +100 / 出兵周期 / 上限 2 / 机关数值均未动。
     siege: {
-      enabledEnvironments: ["futureTech", "darkTunnel", "cloudOcean"],
+      enabledEnvironments: ["futureTech", "darkTunnel", "cloudOcean", "frostOutpost"],
       anchor: { x: 5310, y: 1530, column: 88, row: 25 },
       bounds: { x: 4890, y: 1185, width: 1120, height: 930 },
       reserve: { x: 4800, y: 1140, width: 1320, height: 1020 },
@@ -279,6 +279,11 @@
           { type: "windZone", site: "west", minStage: 1 },
           { type: "thunderCloud", site: "center", minStage: 3 },
           { type: "whirlpool", site: "east", minStage: 5 }
+        ],
+        frostOutpost: [
+          { type: "icicle", site: "west", minStage: 1 },
+          { type: "heater", site: "center", minStage: 3 },
+          { type: "icePatch", site: "east", minStage: 5 }
         ]
       }
     },

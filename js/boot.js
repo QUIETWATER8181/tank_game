@@ -55,7 +55,7 @@
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
     "js/config.js": "de0f7421",
-    "js/rework-config.js": "81462886",
+    "js/rework-config.js": "e4beb1c2",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
