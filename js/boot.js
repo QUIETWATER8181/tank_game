@@ -79,7 +79,7 @@
     "js/scene-art.js": "ace2a605",
     "js/tank-art.js": "f56f2520",
     "js/trap-art.js": "7856a759",
-    "js/trap-art-m25.js": "af6358eb",
+    "js/trap-art-m25.js": "72c3c90b",
     "js/siege-art.js": "f166470e",
     "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "61447216",

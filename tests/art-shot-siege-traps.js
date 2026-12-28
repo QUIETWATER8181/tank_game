@@ -59,43 +59,59 @@
   const types = rowsByEnv[artEnv] || rowsByEnv.futureTech;
   const gap = types.length > 5 ? 112 : (types.length > 3 ? 180 : 230);
   const startDy = -((types.length - 1) * gap) / 2;
-  const rows = types.map(function (type, index) { return { type: type, dy: startDy + index * gap }; });
   const states = ['idle', 'warning', 'active', 'broken'];
-  rows.forEach(function (row) {
-    [-450, -150, 150, 450].forEach(function (dx, index) {
-      const tx = px + dx;
-      const ty = py + row.dy;
-      const cell = { x: tx, y: ty, column: Math.floor(tx / TankGame.Map.tileSize), row: Math.floor(ty / TankGame.Map.tileSize) };
-      const trap = game.createTrap(row.type, cell, function () { return 0.42; });
-      if (!trap) { return; }
-      trap.x = tx; trap.y = ty;
-      const state = states[index];
-      trap.phase = state;
-      trap.state = state;
-      trap.broken = state === 'broken';
-      trap.alive = true;
-      trap.warningTimer = 0.5;
-      trap.timer = 0.5;
-      trap.cycleTimer = state === 'active' ? 0.2 : (state === 'warning' ? 0.4 : 1.2);
-      trap.disabledTimer = state === 'broken' ? 1 : 0;
-      if (trap.parts) {
-        trap.parts.forEach(function (part) {
-          part.x = tx + (part.x - cell.x);
-          part.y = ty + (part.y - cell.y);
-          part.alive = state !== 'broken';
-        });
-      }
-      game.traps.push(trap);
+  const positions = [];
+  if (types.length > 5) {
+    // 古老遗迹 9 类：3 个类型组 × 每组 4 个状态，避免 9 行在 900 高画面里被裁掉。
+    const groups = Math.ceil(types.length / 3);
+    types.forEach(function (type, index) {
+      const group = Math.floor(index / 3);
+      const within = index % 3;
+      const groupCenter = (group - (groups - 1) / 2) * 440;
+      states.forEach(function (state, stateIndex) {
+        positions.push({ type: type, state: state, dx: groupCenter + (stateIndex - 1.5) * 108, dy: -230 + within * 225 });
+      });
     });
+  } else {
+    types.forEach(function (type, rowIndex) {
+      states.forEach(function (state, stateIndex) {
+        positions.push({ type: type, state: state, dx: [-450, -150, 150, 450][stateIndex], dy: startDy + rowIndex * gap });
+      });
+    });
+  }
+  positions.forEach(function (item) {
+    const tx = px + item.dx;
+    const ty = py + item.dy;
+    const cell = { x: tx, y: ty, column: Math.floor(tx / TankGame.Map.tileSize), row: Math.floor(ty / TankGame.Map.tileSize) };
+    const trap = game.createTrap(item.type, cell, function () { return 0.42; });
+    if (!trap) { return; }
+    trap.x = tx; trap.y = ty;
+    const state = item.state;
+    trap.phase = state;
+    trap.state = state;
+    trap.broken = state === 'broken';
+    trap.alive = true;
+    trap.warningTimer = 0.5;
+    trap.timer = 0.5;
+    trap.cycleTimer = state === 'active' ? 0.2 : (state === 'warning' ? 0.4 : 1.2);
+    trap.disabledTimer = state === 'broken' ? 1 : 0;
+    if (trap.parts) {
+      trap.parts.forEach(function (part) {
+        part.x = tx + (part.x - cell.x);
+        part.y = ty + (part.y - cell.y);
+        part.alive = state !== 'broken';
+      });
+    }
+    game.traps.push(trap);
   });
   game.state = 'PAUSED';
   // 2026-12-28：行距拉大后整体下移 500（相机跟随），把四行都推进可视区。
-  game.player.y += 500;
+  game.player.y += (types.length > 5 ? 620 : 500);
   game.updateCamera(0, true);
   await sleep(400);
   return {
     prepared: true,
-    rows: rows.map(function (row) { return row.type; }),
+    rows: types,
     trapCount: game.traps.length,
     width: window.innerWidth,
     height: window.innerHeight

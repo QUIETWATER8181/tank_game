@@ -25,6 +25,9 @@ require(path.join(root, "js", "result.js"));
 require(path.join(root, "js", "boss.js"));
 require(path.join(root, "js", "field-skills.js"));
 require(path.join(root, "js", "rework-traps.js"));
+// 2026-12-28 夜班：六环境无尽已全部走新城堡；本文件保留旧单点基地的兵种节奏回归，
+// 通过测试专用开关强制旧基地路径，不改变运行期配置。
+TankGame.SiegeCitadel.isEnabled = function () { return false; };
 var Config = TankGame.Config;
 var Rework = TankGame.ReworkConfig;
 
@@ -176,6 +179,9 @@ var repairGame = createGame("endless", 6);
 repairGame.updateEnemyBase(15);
 var repairEngineer = specials(repairGame, "engineer")[0];
 var repairBase = repairGame.enemyBase;
+// 本用例只验证 180px 维修半径；旧基地测试开关下地图仍是新城堡清障后的布局，先把工程车放到基地旁。
+repairEngineer.x = repairBase.x + 100;
+repairEngineer.y = repairBase.y;
 var repairAlly = repairGame.enemies.find(function (enemy) { return enemy.spawnRole === "baseGuard"; });
 var farAlly = repairGame.enemies.find(function (enemy) { return enemy.spawnRole === "baseTurret"; });
 repairAlly.x = repairEngineer.x + 100; repairAlly.y = repairEngineer.y; repairAlly.health = 50; repairAlly.maxHealth = 100;

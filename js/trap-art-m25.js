@@ -405,6 +405,14 @@
     billboardAt(ctx, trap.x, trap.y, function (g) {
       if (broken) {
         // 焦黑地坑 + 撕开的桶壳 + 阀盖残件
+        var residue = g.createRadialGradient(0, 2, 2, 0, 2, 38);
+        residue.addColorStop(0, "rgba(156,222,96,0.34)");
+        residue.addColorStop(0.55, "rgba(98,160,66,0.18)");
+        residue.addColorStop(1, "rgba(60,110,48,0)");
+        g.fillStyle = residue;
+        g.beginPath();
+        g.ellipse(0, 2, 38, 18, 0, 0, Math.PI * 2);
+        g.fill();
         var crater = g.createRadialGradient(0, 2, 2, 0, 2, 34);
         crater.addColorStop(0, "rgba(4,7,4,0.92)");
         crater.addColorStop(0.6, "rgba(18,22,12,0.66)");
@@ -417,9 +425,9 @@
         g.translate(-8, -2);
         g.rotate(-0.26);
         var shell = g.createLinearGradient(-22, -18, 16, 8);
-        shell.addColorStop(0, "#7e7452");
-        shell.addColorStop(0.5, "#4c4732");
-        shell.addColorStop(1, "#201f16");
+        shell.addColorStop(0, "#b4a678");
+        shell.addColorStop(0.5, "#7d7450");
+        shell.addColorStop(1, "#342f20");
         g.fillStyle = shell;
         g.strokeStyle = "rgba(201,176,112,0.62)";
         g.lineWidth = 1.6;
@@ -436,6 +444,7 @@
         g.closePath();
         g.fill();
         g.stroke();
+        hazardStrip(g, -22, -7, 44, 5, AMBER, 0.62, 7);
         g.strokeStyle = "rgba(26,22,12,0.75)";
         g.lineWidth = 2;
         g.beginPath();
