@@ -1,5 +1,7 @@
 # 《钢铁征途》2D 无尽重装 · T5 美术交付说明（2026-12-25）
 
+> **✅ 2026-12-28 夜班：六环境攻城城堡与 21 类机关 M2.5 重绘已完成（运行期提交 `fd232da` → `fa55367`，待用户验收美术）。** 以未来科技 M2.5 为样张，其余五环境全部走新城堡：`ancientRuins` 砂岩 / 青铜 / 日轮、`darkTunnel` 潮石 / 锈铁 / 矿灯、`forbiddenLab` 搪瓷 / 警戒带 / 收容、`cloudOcean` 天空甲板 / 黄铜 / 罗盘、`frostOutpost` 冰封钢板 / 积雪 / 暖灯；21 类 / 33 实例机关重绘到 M25 规格。六环境无尽均启用新城堡，旧单点基地仅保留给非无尽 / 回退。对照板 [siege-m25-six-environments-board.png](siege-m25-six-environments-board.png)；逐环境截图见 §7。**仍待用户看实机截图 / 试玩验收；M4 发布包未同步，3D 未动。**
+>
 > **⚠️ 基地样貌未通过用户验收：** 本页记录的「三轮精修」城墙围合基地仍被用户明确判为理解错误。新窗口请先读 [交接文档-基地样貌重做](../../交接文档-基地样貌重做.md)，不要继续按当前基地加码。
 >
 > **M0 计划 v1 → M1：** [关卡改造计划 v1](../关卡改造计划-v1.md) 与 [一页板 / 俯视结构草图](siege-plan-v1-board.png) 保留为确认口径；本页的三轮基地仍是被替换的旧实现，**一页板是计划图，不是运行期美术**。
@@ -120,3 +122,37 @@ node tools/pseudo3d/shoot.js --page=docs/art/siege-m25-art-upgrade-board.html --
 ```
 
 所有截图均来自真实 `index.html` 的 2.5D 画面；`tests/art-shot-after.js` 只用于切换环境 / 摆放展示位置，不修改任何数值规则。
+
+## 7. 2026-12-28 夜班 · 六环境攻城城堡与 21 类机关 M2.5
+
+### 7.1 对照板与逐环境证据
+
+- 总对照板：[siege-m25-six-environments-board.png](siege-m25-six-environments-board.png) / [.html](siege-m25-six-environments-board.html)（六环境旧基地 → 新城堡、六环境机关四态、落点与口径）。
+- 每环境实机图（1440×900）：
+  - 初始：`screenshots/siege-m25-six-<env>-initial-desktop-1440x900.png`
+  - 中盘：`screenshots/siege-m25-six-<env>-mid-desktop-1440x900.png`
+  - 第 6 关：`screenshots/siege-m25-six-<env>-stage6-desktop-1440x900.png`
+  - 机关四态特写：`screenshots/siege-m25-six-<env>-traps-closeup-desktop-1440x900.png`
+- `<env>` 取 `futureTech` / `ancientRuins` / `darkTunnel` / `forbiddenLab` / `cloudOcean` / `frostOutpost`。
+- 说明：古老遗迹 9 类机关在特写中排成「3 个类型组 × 每组 4 态」，每组 4 列列序仍为待机 → 预警 → 激活 → 破坏。
+
+### 7.2 复现命令
+
+```powershell
+# 六环境初始 / 中盘 / 第 6 关 / 机关四态（环境名替换 artEnv）
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --query="artEnv=ancientRuins" --evalFile=tests/siege-citadel-shot-initial.js --out=docs/art/screenshots/siege-m25-six-ancientRuins-initial-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --query="artEnv=ancientRuins" --evalFile=tests/siege-citadel-shot-mid.js --out=docs/art/screenshots/siege-m25-six-ancientRuins-mid-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --query="artEnv=ancientRuins" --evalFile=tests/siege-citadel-shot-stage6.js --out=docs/art/screenshots/siege-m25-six-ancientRuins-stage6-desktop-1440x900.png
+node tools/pseudo3d/shoot.js --page=index.html --raw=1 --width=1440 --height=900 --wait=1400 --query="artEnv=ancientRuins" --evalFile=tests/art-shot-siege-traps.js --out=docs/art/screenshots/siege-m25-six-ancientRuins-traps-closeup-desktop-1440x900.png
+
+# 六环境总对照板
+node tools/pseudo3d/shoot.js --page=docs/art/siege-m25-six-environments-board.html --wait=1300 --width=1600 --height=4600 --out=docs/art/siege-m25-six-environments-board.png
+```
+
+### 7.3 实现口径
+
+- `js/siege-art.js`：`THEMES` 注册五套材质；`makeSprite` 缓存键统一带环境 ID；`renderArt` / 庭院缓存走 `themedKey`；`prewarm(environmentId)` 预热墙 / 结构 / 庭院 / 炮台；`withTheme` 只影响绘制光色。
+- `js/battlefield.js`：`getTurretSprites(environmentId)` 按环境缓存 512×512 炮台基座 / 炮塔贴图；非未来科技不再叠旧 `hue-rotate`；`anchorY` / 炮口 / 半径常量未改。
+- `js/trap-art-m25.js`：21 类机关 painter 注册到 `SceneArt.trapPainters`；只改绘制，不改规则 / 数值。
+- `js/trap-art.js`：`DEPTH_TRAP_TYPES` 增加立式 / 高机关（地刺、毒箭墙、摆锤、火盆、祭坛、石棺、瓦斯桶、酸液滴管、爆炸桶、雷云、冰锥、暖炉）。
+- `js/rework-config.js` / `js/rework-traps.js`：六环境启用；逐环境 stage1/3/5 排程；`baseDefenseSitesByEnv` / `secondLayerSitesByEnv` 只对非未来科技生效。

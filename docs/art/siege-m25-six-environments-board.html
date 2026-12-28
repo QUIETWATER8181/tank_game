@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钢铁征途 · 六环境攻城城堡与机关 M2.5 重绘对照板</title>
+<style>
+  :root { color-scheme:dark; --ink:#eef7ef; --muted:#9aafa5; --gold:#f7d87c; --mint:#8cf6c3; --line:rgba(140,246,195,.22); --panel:rgba(8,20,17,.86); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { width:1600px; padding:22px 26px 18px; background:radial-gradient(ellipse at 85% 0%,#1c2b2c 0,#08110f 48%,#050908 100%); color:var(--ink); font-family:"Microsoft YaHei","Segoe UI",sans-serif; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:12px; }
+  h1 { margin:0; font-size:27px; letter-spacing:.06em; color:var(--gold); }
+  .sub { margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.6; }
+  .sub b { color:var(--ink); }
+  .tag { border:1px solid var(--line); color:var(--mint); padding:7px 12px; font:12px Consolas,monospace; white-space:nowrap; }
+  .section-title { display:flex; align-items:center; gap:10px; margin:16px 0 8px; color:var(--gold); font-size:17px; }
+  .section-title:before { content:""; width:8px; height:8px; background:var(--gold); transform:rotate(45deg); }
+  .section-title small { margin-left:auto; color:var(--muted); font:11px Consolas,monospace; }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:12px; }
+  .trio { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-bottom:12px; }
+  .panel { border:1px solid var(--line); background:var(--panel); padding:8px 9px 7px; box-shadow:0 10px 28px rgba(0,0,0,.28); }
+  .panel h2 { margin:0 0 6px; font-size:15px; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+  .panel h2 small { color:var(--muted); font:11px Consolas,monospace; font-weight:400; white-space:nowrap; }
+  .panel img { display:block; width:100%; height:auto; border:1px solid rgba(255,255,255,.09); background:#071013; }
+  .panel p { margin:6px 0 0; color:var(--muted); font-size:12px; line-height:1.58; }
+  .panel p b { color:var(--gold); }
+  .panel p i { color:var(--mint); font-style:normal; }
+  .rows { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; color:var(--muted); font-size:12px; line-height:1.62; }
+  .rows b { color:var(--ink); }
+  .rows i { color:var(--mint); font-style:normal; }
+  footer { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:18px; color:#78928a; font:11px Consolas,monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>钢铁征途 · 六环境攻城城堡与机关 M2.5 重绘对照板</h1>
+    <p class="sub">以未来科技 M2.5 为样张，其余五环境全部走新城堡：<b>砂岩 / 潮石 / 搪瓷 / 天空甲板 / 冰封钢板</b>五套材质主题，21 类机关 33 个实例重绘；只改绘制、缓存与视觉落点，<b>规则 / 数值 / 未来科技固定坐标 / 3D / 发布包均未动</b>。</p>
+  </div>
+  <div class="tag">2026-12-28 夜班 · siege-art.js / battlefield.js / trap-art-m25.js · 实机 Canvas</div>
+</header>
+
+<div class="section-title">① 六环境整场对照：旧基地 → 新城堡主题（第 6 关）<small>上：改造前旧基地；下：新城堡实机</small></div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>未来科技 · 改造前 <small>M2 白盒</small></h2>
+    <img src="screenshots/siege-expand-futureTech-initial-desktop-1440x900.png" alt="未来科技旧白盒城堡">
+    <p>作为样张，本轮保留 M2.5 美术不回退；仅以缓存键 / 预热 / 深度排序接入六环境管线。</p>
+  </div>
+  <div class="panel">
+    <h2>未来科技 · 改造后 <small>M2.5 第 6 关</small></h2>
+    <img src="screenshots/siege-m25-six-futureTech-stage6-desktop-1440x900.png" alt="未来科技 M2.5 新城堡">
+    <p><b>冷钢 / 青铜 / 青色能量</b>：分段装甲、反应堆核心、线圈塔、装甲门与重型炮台；本轮仅加环境缓存隔离与炮台按环境贴图。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>古老遗迹 · 改造前 <small>旧单点基地</small></h2>
+    <img src="screenshots/map-ancientRuins-base-desktop-1440x900.png" alt="古老遗迹旧基地">
+    <p>旧基地仍走 scene-art.js 单点 21 模块；机关为旧 painter。</p>
+  </div>
+  <div class="panel">
+    <h2>古老遗迹 · 改造后 <small>砂岩 / 青铜 / 日轮</small></h2>
+    <img src="screenshots/siege-m25-six-ancientRuins-stage6-desktop-1440x900.png" alt="古老遗迹新城堡">
+    <p><b>风化砂岩 + 青铜箍带 + 日轮 / 日晷</b>：大块错缝石砌、苔藓、裂纹、黄沙；核心日轮神殿、方尖碑供能塔、石闸门；庭院铺日晷 / 星图。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>阴暗地道 · 改造前 <small>旧单点基地</small></h2>
+    <img src="screenshots/map-darkTunnel-base-desktop-1440x900.png" alt="阴暗地道旧基地">
+    <p>旧矿堡单点基地；地刺与瓦斯桶为旧绘制。</p>
+  </div>
+  <div class="panel">
+    <h2>阴暗地道 · 改造后 <small>潮石 / 锈铁 / 矿灯</small></h2>
+    <img src="screenshots/siege-m25-six-darkTunnel-stage6-desktop-1440x900.png" alt="阴暗地道新城堡">
+    <p><b>潮湿块石 + 锈铁箍 + 矿轨 / 枕木</b>：苔藓、水渍、铁格栅、暗红熔炉核心、铁笼矿灯供能塔；地刺 / 瓦斯桶按 M25 重绘。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>禁区密所 · 改造前 <small>旧单点基地</small></h2>
+    <img src="screenshots/map-forbiddenLab-base-desktop-1440x900.png" alt="禁区密所旧基地">
+    <p>旧收容基地；毒液池 / 酸液滴落 / 毒气喷口 / 爆炸桶为旧绘制。</p>
+  </div>
+  <div class="panel">
+    <h2>禁区密所 · 改造后 <small>搪瓷 / 警戒带 / 收容</small></h2>
+    <img src="screenshots/siege-m25-six-forbiddenLab-stage6-desktop-1440x900.png" alt="禁区密所新城堡">
+    <p><b>灰绿搪瓷板 + 不锈钢压条 + 黄黑警戒带</b>：绿色收容管线、生物危害标、冷白灯；核心收容反应堆、气密门、医疗站信标。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>云端海洋 · 改造前 <small>旧单点基地</small></h2>
+    <img src="screenshots/map-cloudOcean-base-desktop-1440x900.png" alt="云端海洋旧基地">
+    <p>旧云端穹顶基地；雷云 / 漩涡 / 狂风带为旧绘制。</p>
+  </div>
+  <div class="panel">
+    <h2>云端海洋 · 改造后 <small>天空甲板 / 黄铜 / 罗盘</small></h2>
+    <img src="screenshots/siege-m25-six-cloudOcean-stage6-desktop-1440x900.png" alt="云端海洋新城堡">
+    <p><b>白色 / 天蓝复合甲板 + 黄铜压条</b>：罗盘 / 风纹浮雕、云影；核心天穹罗盘、白塔风塔、黄铜天空门；庭院大罗盘。</p>
+  </div>
+</div>
+
+<div class="compare">
+  <div class="panel">
+    <h2>寒霜前哨 · 改造前 <small>旧单点基地</small></h2>
+    <img src="screenshots/map-frostOutpost-base-desktop-1440x900.png" alt="寒霜前哨旧基地">
+    <p>旧冰晶基地；冰面 / 冰锥 / 取暖炉为旧绘制。</p>
+  </div>
+  <div class="panel">
+    <h2>寒霜前哨 · 改造后 <small>冰封钢板 / 积雪 / 暖灯</small></h2>
+    <img src="screenshots/siege-m25-six-frostOutpost-stage6-desktop-1440x900.png" alt="寒霜前哨新城堡">
+    <p><b>冰封钢板 + 防滑格栅 + 雪帽 / 冰柱</b>：冰裂、霜花、暖灯反光；核心霜晶、冰封线圈塔、破冰防爆门。</p>
+  </div>
+</div>
+
+<div class="section-title">② 机关四态特写：21 类 / 33 实例全部重绘<small>每张图列序：待机 → 预警 → 激活 → 破坏；古老遗迹为 3 类型组 × 每组 4 态</small></div>
+<div class="trio">
+  <div class="panel">
+    <h2>古老遗迹 · 9 类 <small>ancientRuins</small></h2>
+    <img src="screenshots/siege-m25-six-ancientRuins-traps-closeup-desktop-1440x900.png" alt="古老遗迹机关四态">
+    <p>陷落地砖 / 毒箭墙 / 石摆锤 / 滚石 / 圣火盆 / 献祭祭坛 / 复活祭坛 / 石棺 / 流沙坑。</p>
+  </div>
+  <div class="panel">
+    <h2>阴暗地道 · 2 类 <small>darkTunnel</small></h2>
+    <img src="screenshots/siege-m25-six-darkTunnel-traps-closeup-desktop-1440x900.png" alt="阴暗地道机关四态">
+    <p>地刺：潮湿石板 + 锈铁格栅 + 钢刺；瓦斯桶：锈铁桶 + 黄铜阀 + 绿色观察窗。</p>
+  </div>
+  <div class="panel">
+    <h2>禁区密所 · 4 类 <small>forbiddenLab</small></h2>
+    <img src="screenshots/siege-m25-six-forbiddenLab-traps-closeup-desktop-1440x900.png" alt="禁区密所机关四态">
+    <p>毒液池 / 酸液滴落 / 毒气喷口 / 化学爆炸桶；不锈钢、警戒带、绿色收容液。</p>
+  </div>
+</div>
+<div class="trio">
+  <div class="panel">
+    <h2>云端海洋 · 3 类 <small>cloudOcean</small></h2>
+    <img src="screenshots/siege-m25-six-cloudOcean-traps-closeup-desktop-1440x900.png" alt="云端海洋机关四态">
+    <p>雷云（体积云 + 黄铜引雷针）/ 漩涡（白蓝旋臂 + 黄铜边界）/ 狂风带（云纹气流 + 风羽）。</p>
+  </div>
+  <div class="panel">
+    <h2>寒霜前哨 · 3 类 <small>frostOutpost</small></h2>
+    <img src="screenshots/siege-m25-six-frostOutpost-traps-closeup-desktop-1440x900.png" alt="寒霜前哨机关四态">
+    <p>冰面（冰裂 / 霜花 / 融水碎冰）/ 冰锥（冰封钢梁 + 冰棱）/ 暖炉（冰封钢框 + 琥珀热光）。</p>
+  </div>
+  <div class="panel">
+    <h2>未来科技 · 6 类 <small>futureTech（对照）</small></h2>
+    <img src="screenshots/siege-m25-six-futureTech-traps-closeup-desktop-1440x900.png" alt="未来科技机关四态">
+    <p>样张机关保留原绘制；新增 21 类 painter 不改未来科技入口，只按环境注册到 trap-art-m25.js。</p>
+  </div>
+</div>
+
+<div class="section-title">③ 口径与落点<small>规则 / 数值 / 未来科技固定坐标保持；只加按环境覆盖</small></div>
+<div class="rows">
+  <div><b>城堡主题（js/siege-art.js）</b>：缓存键带环境 ID；<code>prewarm(environmentId)</code> 预热墙 / 结构 / 庭院 / 炮台；主题染色 + 材质覆盖，不改几何与碰撞。</div>
+  <div><b>炮台（js/battlefield.js）</b>：<code>getTurretSprites(environmentId)</code> 按环境缓存；五环境贴图阶段完成主题化，不再叠旧 hue-rotate；锚点 / 半径 / 炮口常量不变。</div>
+  <div><b>机关（js/trap-art-m25.js）</b>：21 类 painter 注册到 <code>SceneArt.trapPainters</code>；立式 / 高机关加入 2.5D 深度排序；规则仍在 rework-traps.js。</div>
+  <div><b>配置（js/rework-config.js）</b>：六环境启用；逐环境 stage1/3/5 排程；仅未来科技保留 <code>powerRequired</code>；新增 <code>baseDefenseSitesByEnv</code> / <code>secondLayerSitesByEnv</code>。</div>
+  <div><b>未来科技固定落点</b>：地雷 <code>(5060,1878)</code> / <code>(5110,1725)</code>、第二层 <code>west(5020,1420)</code> / <code>center(5400,1600)</code> / <code>east(5800,1720)</code> 保持；其余五环境大机关落点避让。</div>
+  <div><b>发布包 / 3D</b>：未同步发布包、未改 3D；<code>npm run stamp:versions</code> 更新运行期版本戳。</div>
+</div>
+
+<footer>
+  <span>验证口径：npm test / npm run test:3d / npm run check:contrast / 浏览器探针 / 实机截图；测试全绿不等于美术验收。</span>
+  <span>最终美术验收属于用户 · 2026-12-28 夜班</span>
+</footer>
+</body>
+</html>
