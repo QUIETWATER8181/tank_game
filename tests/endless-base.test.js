@@ -28,6 +28,9 @@ require(path.join(root, "js", "result.js"));
 require(path.join(root, "js", "boss.js"));
 require(path.join(root, "js", "field-skills.js"));
 require(path.join(root, "js", "rework-traps.js"));
+// 2026-12-28 夜班：六环境无尽已全部走新城堡；本文件保留旧单点基地的回归，
+// 通过测试专用开关强制走旧基地路径，不改变运行期配置。
+TankGame.SiegeCitadel.isEnabled = function () { return false; };
 var Config = TankGame.Config;
 var Rework = TankGame.ReworkConfig;
 var Map = TankGame.Map;

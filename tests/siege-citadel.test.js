@@ -164,11 +164,34 @@ assert.deepStrictEqual(labGame.traps.filter(function (trap) { return trap.baseDe
   ["acidDrip", "acidDrip"], "禁区密所基地防御仍为双酸液滴落");
 assert.strictEqual(labGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasVent");
 
-// 旧环境与其它模式不启用新城堡。
-var legacy = createGame(7, "ancientRuins");
-assert.strictEqual(legacy.siege, null, "古老遗迹在 M1 仍走旧基地");
-assert.strictEqual(legacy.enemyBase.radius, 36);
-assert.strictEqual(legacy.enemies.filter(function (enemy) { return enemy.spawnRole === "baseTurret"; }).length, 1);
+var ruinsGame = createGame(7, "ancientRuins");
+assert.ok(ruinsGame.siege, "古老遗迹启用新城堡");
+assert.strictEqual(ruinsGame.siege.environmentId, "ancientRuins");
+assert.strictEqual(ruinsGame.siege.id, "ancientRuins-citadel");
+assert.strictEqual(ruinsGame.enemyBase, ruinsGame.siege.core, "enemyBase 兼容句柄指向核心");
+assert.strictEqual(ruinsGame.traps.length, 14, "古老遗迹第 1 关：随机 11 + 基地 2 + 第二层 1");
+assert.deepStrictEqual(ruinsGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
+  ["fallingTile", "fallingTile"], "古老遗迹基地防御仍为双陷落地砖");
+assert.strictEqual(ruinsGame.traps.find(function (trap) { return trap.secondLayer; }).type, "poisonArrowWall");
+
+// 六环境全部启用：无尽六环境都走新城堡，旧基地不再被无尽调用。
+["futureTech", "ancientRuins", "darkTunnel", "forbiddenLab", "cloudOcean", "frostOutpost"].forEach(function (environmentId) {
+  assert.strictEqual(Rework.siege.enabledEnvironments.indexOf(environmentId) !== -1, true, environmentId + " 在启用列表");
+  var envGame = createGame(1, environmentId);
+  assert.ok(envGame.siege, environmentId + " 无尽走新城堡");
+  assert.strictEqual(envGame.siege.environmentId, environmentId);
+  assert.strictEqual(envGame.siege.id, environmentId + "-citadel");
+  assert.strictEqual(envGame.worldMap.siege, envGame.siege);
+  assert.strictEqual(envGame.enemyBase, envGame.siege.core);
+  assert.strictEqual(envGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, environmentId + " 第 1 关基地防御 2 + 第二层 1");
+});
+assert.deepStrictEqual(Rework.siege.trapSchedule.futureTech.map(function (entry) { return entry.powerRequired; }), [undefined, true, true], "未来科技供能依赖保持");
+["ancientRuins", "darkTunnel", "forbiddenLab", "cloudOcean", "frostOutpost"].forEach(function (environmentId) {
+  assert.ok(Rework.siege.trapSchedule[environmentId].every(function (entry) { return !entry.powerRequired; }), environmentId + " 不新增供能依赖");
+});
+assert.deepStrictEqual(Rework.siege.baseDefenseSitesByEnv.cloudOcean, [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }], "大体型基地防御落点覆盖");
+assert.deepStrictEqual(Rework.siege.baseDefenseTrapSites, [{ x: 5060, y: 1878 }, { x: 5110, y: 1725 }], "未来科技地雷固定落点不变");
+assert.strictEqual(Rework.siege.secondLayerSitesByEnv.darkTunnel.center.x, 5320, "地刺避开内院炮塔");
 
 // ---------------------------------------------------------------- 真碰撞：门 / 墙 / 内部建筑
 assert.strictEqual(Map.circleCollides(game.worldMap, { x: 5110, y: 1850, radius: 23 }), true, "关闭的正门挡玩家");

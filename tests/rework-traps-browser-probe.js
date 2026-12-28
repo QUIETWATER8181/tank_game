@@ -91,7 +91,7 @@
 
   // 六个环境逐个重置并真实跑帧，覆盖所有机关的更新与 Canvas 绘制路径。
   const expectedCounts = {
-    futureTech: 11, ancientRuins: 13, darkTunnel: 8, forbiddenLab: 10, cloudOcean: 7, frostOutpost: 9
+    futureTech: 11, ancientRuins: 14, darkTunnel: 8, forbiddenLab: 10, cloudOcean: 7, frostOutpost: 9
   };
   const rendered = {};
   for (const environmentId of Object.keys(expectedCounts)) {
@@ -105,7 +105,7 @@
     assert(game.traps.every((trap) => TankGame.ReworkConfig.traps[trap.type]), environmentId + ' 机关类型已配置');
     assert(game.traps.filter((trap) => trap.baseDefense === true).length === 2, environmentId + ' 基地外围固定防御机关 2 个');
   }
-  assert(rendered.ancientRuins.traps === 13 && rendered.frostOutpost.traps === 8, '六环境循环均完成');
+  assert(rendered.ancientRuins.traps === 14 && rendered.frostOutpost.traps === 9, '六环境循环均完成');
 
   // 最后停在未来科技的电磁场旁，让截图能直接看到机关与能量罐的 Canvas 绘制。
   game.environmentOverride = 'futureTech';
