@@ -4440,7 +4440,11 @@
     var scale = (tank.visualScale || 1) * HARDWARE_SCALE;
     var groundY = drawY + (pitched ? lift : 0);
     var half = TURRET_BASE_RADIUS * scale;
-    var anchorY = pitched ? groundY - (half - 2) : groundY;
+    // 2026-12-28 重叠修复：旧实现把基座底沿顶到 groundY，等于把整个炮台向北抬了
+    // (half - 2) ≈ 38px——新美术基座外沿 43px，北侧压住墙沿约 40px，炮口也比子弹出生点
+    // 高约 44px。基座本质是贴地圆盘，应围绕逻辑坐标居中：基座中心落在 groundY + 6（略偏南，
+    // 让开北侧墙沿），炮塔中心仍落在 groundY（+6 后再 -6），炮口与逻辑炮口重新对齐。
+    var anchorY = pitched ? groundY + 6 : groundY;
 
     // 接地投影（跟着地面压扁）
     context.save();

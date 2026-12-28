@@ -2465,6 +2465,41 @@
     });
   }
 
+  // 2026-12-28：电磁场 M25 的线圈柱比旧版高，且可能正好落在己方炮塔 / 建筑脚下。
+  // 这里只做视觉避让：柱位与己方炮塔 / 结构占地重叠时，不画这根柱（导管 / 插座一并跳过）；
+  // 规则、触发半径与伤害判定完全不动（电磁场只伤害玩家，不伤害己方炮塔 / 建筑）。
+  function ftFieldBlockers(game) {
+    var list = [];
+    var siege = game && game.siege;
+    if (!siege) { return list; }
+    (siege.turrets || []).forEach(function (turret) {
+      var entity = turret && turret.entity ? turret.entity : turret;
+      if (!entity || entity.alive === false) { return; }
+      list.push({ x: entity.x, y: entity.y, radius: 46 });
+    });
+    [siege.core, siege.pylon, siege.repairBeacon, siege.winch, siege.gate, siege.breach].forEach(function (structure) {
+      if (!structure) { return; }
+      list.push({ x: structure.x, y: structure.y, halfW: structure.width / 2, halfH: structure.height / 2 });
+    });
+    (siege.walls || []).forEach(function (wall) {
+      if (!wall) { return; }
+      list.push({ x: wall.x, y: wall.y, halfW: wall.width / 2, halfH: wall.height / 2 });
+    });
+    return list;
+  }
+
+  function ftFieldBlocked(blockers, x, y, radius) {
+    for (var i = 0; i < blockers.length; i += 1) {
+      var b = blockers[i];
+      if (b.radius) {
+        if (Math.hypot(x - b.x, y - b.y) < b.radius + radius) { return true; }
+      } else if (Math.abs(x - b.x) < b.halfW + radius && Math.abs(y - b.y) < b.halfH + radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // ---------------------------------------------------------------- 电磁场（M2.5）
   function drawElectromagneticFieldM25(ctx, trap, def, state, time, env, p, game) {
     var active = state === "active";
@@ -2472,6 +2507,13 @@
     var broken = state === "broken";
     var radius = def.radius || 110;
     var hex = broken ? "#7c7c74" : (warning ? "#ffd166" : (active ? "#74e8ff" : "#6aa6b8"));
+    var blockers = ftFieldBlockers(game);
+    var blockedNodes = [];
+    for (var bn = 0; bn < 6; bn += 1) {
+      var ba = bn * Math.PI / 3 + Math.PI / 6;
+      blockedNodes.push(ftFieldBlocked(blockers, trap.x + Math.cos(ba) * radius * 0.7,
+        trap.y + Math.sin(ba) * radius * 0.7, 14));
+    }
     groundGlow(ctx, trap.x, trap.y, radius, active ? CYAN : (warning ? AMBER : [80, 126, 144]), active ? 0.20 : (warning ? 0.10 : 0.05));
     stateRing(ctx, trap.x, trap.y, radius, state, CYAN, time);
     // 地面发射平台
@@ -2513,6 +2555,7 @@
     }
     // 六向导管 + 插座
     for (var k = 0; k < 6; k += 1) {
+      if (blockedNodes[k]) { continue; }
       var ang = k * Math.PI / 3 + Math.PI / 6;
       var x1 = Math.cos(ang) * 30;
       var y1 = Math.sin(ang) * 11;
@@ -2555,6 +2598,7 @@
     ctx.restore();
     // 六根线圈柱
     for (var node = 0; node < 6; node += 1) {
+      if (blockedNodes[node]) { continue; }
       var na = node * Math.PI / 3 + Math.PI / 6;
       var nx = trap.x + Math.cos(na) * radius * 0.7;
       var ny = trap.y + Math.sin(na) * radius * 0.7;
