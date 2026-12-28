@@ -3073,7 +3073,9 @@
   // 受击闪白 / 燃烧：和坦克贴图用同一套滤镜，避免另外维护一套配色
   function environmentHardwareFilter(environmentId) {
     return {
-      futureTech: "hue-rotate(170deg) saturate(1.4) brightness(1.1)",
+      // 2026-12-28 炮台美术精修：新炮台本身已按未来科技冷钢 / 青光配色绘制，
+      // 不再套 170° 色相旋转（旧旋转会把钢蓝染成灰紫，像廉价塑料）。
+      futureTech: "saturate(1.06) brightness(1.04)",
       ancientRuins: "sepia(0.55) saturate(1.22) hue-rotate(-15deg) brightness(1.05)",
       darkTunnel: "brightness(0.72) saturate(0.82) hue-rotate(36deg)",
       forbiddenLab: "hue-rotate(68deg) saturate(1.4) brightness(0.96)",
@@ -3539,257 +3541,601 @@
   }
 
   // ---- 固定炮台：八边形装甲基座 + 可旋转炮塔（+x 是炮口方向）
+  // 2026-12-28 美术精修：从「橄榄绿扁平八边形」升级为未来科技重型炮台——
+  // 基座：外裙边 / 八块楔形装甲 / 环形加强筋 / 青色能量导管 / 散热格栅 / 警示条 / 磨损锈蚀；
+  // 炮塔：防盾 / 观瞄镜 / 烟幕发射器 / 顶舱盖 / 天线 / 热护套炮管 / 炮口制退器。
+  var TURRET_BODY = [
+    [-86, -26], [-72, -48], [-40, -56], [18, -56], [50, -44], [64, -26],
+    [64, 26], [50, 44], [18, 56], [-40, 56], [-72, 48], [-86, 26]
+  ];
+  var TURRET_TOP = [
+    [-70, -21], [-60, -38], [-37, -45], [14, -45], [40, -35], [50, -19],
+    [50, 19], [40, 35], [14, 45], [-37, 45], [-60, 38], [-70, 21]
+  ];
+
+  function turretOctagon(g, grow) {
+    var radius = TURRET_BASE_RADIUS + (grow || 0);
+    g.beginPath();
+    for (var corner = 0; corner < 8; corner += 1) {
+      var angle = Math.PI / 8 + corner * Math.PI / 4;
+      var px = Math.cos(angle) * radius;
+      var py = Math.sin(angle) * radius;
+      if (corner === 0) { g.moveTo(px, py); } else { g.lineTo(px, py); }
+    }
+    g.closePath();
+  }
+
+  function turretBolt(g, x, y, r) {
+    g.fillStyle = "rgba(2, 8, 10, 0.9)";
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(200, 238, 245, 0.34)";
+    g.beginPath();
+    g.arc(x - r * 0.3, y - r * 0.34, Math.max(0.7, r * 0.42), 0, Math.PI * 2);
+    g.fill();
+  }
+
   function paintTurretBase(g, random) {
     var radius = TURRET_BASE_RADIUS;
-    function octagon(grow) {
-      g.beginPath();
-      for (var corner = 0; corner < 8; corner += 1) {
-        var angle = Math.PI / 8 + corner * Math.PI / 4;
-        var r = radius + (grow || 0);
-        var px = Math.cos(angle) * r;
-        var py = Math.sin(angle) * r;
-        if (corner === 0) { g.moveTo(px, py); } else { g.lineTo(px, py); }
-      }
-      g.closePath();
-    }
 
-    // 座圈外的一圈焦土/阴影，让基座「坐」进地面
-    var rim = g.createRadialGradient(0, 4, radius * 0.7, 0, 4, radius + 34);
-    rim.addColorStop(0, "rgba(8, 10, 8, 0.5)");
-    rim.addColorStop(1, "rgba(8, 10, 8, 0)");
+    // 座圈外的一圈接地阴影，让基座「坐」进地面
+    var rim = g.createRadialGradient(0, 6, radius * 0.72, 0, 6, radius + 38);
+    rim.addColorStop(0, "rgba(2, 6, 8, 0.58)");
+    rim.addColorStop(0.68, "rgba(2, 6, 8, 0.3)");
+    rim.addColorStop(1, "rgba(2, 6, 8, 0)");
     g.fillStyle = rim;
     g.beginPath();
-    g.arc(0, 4, radius + 34, 0, Math.PI * 2);
+    g.arc(0, 6, radius + 38, 0, Math.PI * 2);
     g.fill();
 
-    octagon(10);
-    g.fillStyle = "#0d0f0c";
+    // 外裙边 + 倒角环 + 主甲板
+    turretOctagon(g, 10);
+    g.fillStyle = "#050b0e";
     g.fill();
-
-    octagon(0);
-    g.fillStyle = decorVShade(g, -radius, radius, "#7d7f65", "#3c4033");
+    turretOctagon(g, 5);
+    g.fillStyle = "#2b454f";
+    g.fill();
+    g.strokeStyle = "rgba(0, 0, 0, 0.6)";
+    g.lineWidth = 2;
+    g.stroke();
+    turretOctagon(g, 0);
+    var deck = g.createLinearGradient(-radius, -radius, radius, radius);
+    deck.addColorStop(0, "#7a99a2");
+    deck.addColorStop(0.3, "#4a6973");
+    deck.addColorStop(0.68, "#2a444d");
+    deck.addColorStop(1, "#0f2027");
+    g.fillStyle = deck;
     g.fill();
 
     g.save();
-    octagon(0);
+    turretOctagon(g, 0);
     g.clip();
-    // 西北受光
-    g.fillStyle = "rgba(214, 210, 178, 0.12)";
+    // 八块楔形装甲板
+    for (var plate = 0; plate < 8; plate += 1) {
+      var a0 = Math.PI / 8 + plate * Math.PI / 4;
+      var a1 = a0 + Math.PI / 4;
+      g.beginPath();
+      g.arc(0, 0, radius, a0, a1);
+      g.arc(0, 0, radius * 0.55, a1, a0, true);
+      g.closePath();
+      g.fillStyle = plate % 2 ? "rgba(255, 255, 255, 0.04)" : "rgba(0, 0, 0, 0.10)";
+      g.fill();
+      // 径向分缝
+      g.strokeStyle = "rgba(2, 8, 10, 0.8)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(Math.cos(a0) * radius * 0.54, Math.sin(a0) * radius * 0.54);
+      g.lineTo(Math.cos(a0) * radius, Math.sin(a0) * radius);
+      g.stroke();
+      g.strokeStyle = "rgba(200, 238, 245, 0.20)";
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(Math.cos(a0 + 0.028) * radius * 0.56, Math.sin(a0 + 0.028) * radius * 0.56);
+      g.lineTo(Math.cos(a0 + 0.028) * radius * 0.98, Math.sin(a0 + 0.028) * radius * 0.98);
+      g.stroke();
+    }
+    // 西北受光扫掠 / 东南落暗
+    g.fillStyle = "rgba(215, 245, 250, 0.10)";
     g.beginPath();
-    g.moveTo(-radius, -radius * 0.5);
-    g.lineTo(-radius * 0.2, -radius);
-    g.lineTo(radius * 0.7, -radius * 0.55);
-    g.lineTo(-radius * 0.1, -radius * 0.1);
+    g.moveTo(-radius, -radius * 0.55);
+    g.lineTo(-radius * 0.15, -radius);
+    g.lineTo(radius * 0.7, -radius * 0.6);
+    g.lineTo(-radius * 0.05, -radius * 0.08);
     g.closePath();
     g.fill();
-    // 南侧落暗
-    g.fillStyle = "rgba(6, 8, 6, 0.34)";
+    g.fillStyle = "rgba(0, 6, 8, 0.34)";
     g.beginPath();
-    g.moveTo(-radius, radius * 0.4);
+    g.moveTo(-radius, radius * 0.42);
     g.lineTo(0, radius);
     g.lineTo(radius, radius * 0.45);
     g.lineTo(radius, radius);
     g.lineTo(-radius, radius);
     g.closePath();
     g.fill();
-    // 锈迹：从铆钉往下淌
-    for (var streak = 0; streak < 5; streak += 1) {
-      var streakX = (random() - 0.5) * radius * 1.5;
-      var streakTop = radius * (0.1 + random() * 0.5);
-      var rust = g.createLinearGradient(0, streakTop, 0, streakTop + 34 + random() * 26);
-      rust.addColorStop(0, "rgba(104, 66, 38, 0.3)");
-      rust.addColorStop(1, "rgba(104, 66, 38, 0)");
-      g.fillStyle = rust;
-      g.fillRect(streakX, streakTop, 2 + random() * 3, 60);
+    // 四条径向能量导管（深槽 + 青光）
+    for (var channel = 0; channel < 4; channel += 1) {
+      var ca = channel * Math.PI / 2 + Math.PI / 4;
+      g.save();
+      g.rotate(ca);
+      g.fillStyle = "rgba(2, 8, 10, 0.85)";
+      g.fillRect(radius * 0.56, -8, radius * 0.4, 16);
+      g.fillStyle = "rgba(0, 0, 0, 0.55)";
+      g.fillRect(radius * 0.56, -8, radius * 0.4, 3);
+      g.save();
+      g.shadowColor = "rgba(80, 225, 255, 0.9)";
+      g.shadowBlur = 9;
+      g.fillStyle = "rgba(120, 238, 255, 0.88)";
+      g.fillRect(radius * 0.6, -2.4, radius * 0.32, 4.8);
+      g.restore();
+      g.fillStyle = "#1c333b";
+      g.fillRect(radius * 0.76, -10, 9, 20);
+      g.fillStyle = "rgba(200, 238, 245, 0.25)";
+      g.fillRect(radius * 0.76, -10, 9, 2);
+      g.restore();
     }
-    // 顶面被踩踏/熏黑的痕迹
-    g.fillStyle = "rgba(10, 12, 10, 0.2)";
-    g.beginPath();
-    g.ellipse(radius * 0.34, radius * 0.18, radius * 0.5, radius * 0.36, 0.6, 0, Math.PI * 2);
-    g.fill();
+    // 散热格栅（四个斜向板）
+    [0.6, 2.2, 3.8, 5.4].forEach(function (angle) {
+      g.save();
+      g.rotate(angle);
+      g.translate(radius * 0.82, 0);
+      g.fillStyle = "rgba(3, 10, 13, 0.86)";
+      for (var slot = 0; slot < 4; slot += 1) { g.fillRect(-12 + slot * 7, -22, 4, 44); }
+      g.fillStyle = "rgba(120, 215, 235, 0.12)";
+      g.fillRect(-12, -22, 28, 2);
+      g.restore();
+    });
+    // 外圈警示条（南侧两段）
+    [[Math.PI * 0.36, 0.17], [Math.PI * 0.64, 0.17]].forEach(function (seg) {
+      g.save();
+      g.beginPath();
+      g.arc(0, 0, radius - 6, seg[0] - seg[1], seg[0] + seg[1]);
+      g.arc(0, 0, radius - 22, seg[0] + seg[1], seg[0] - seg[1], true);
+      g.closePath();
+      g.clip();
+      g.fillStyle = "rgba(8, 12, 12, 0.8)";
+      g.fillRect(-radius, -radius, radius * 2, radius * 2);
+      g.strokeStyle = "rgba(255, 196, 102, 0.62)";
+      g.lineWidth = 7;
+      for (var stripe = -radius; stripe < radius; stripe += 17) {
+        g.beginPath();
+        g.moveTo(stripe, radius);
+        g.lineTo(stripe + radius, -radius);
+        g.stroke();
+      }
+      g.restore();
+    });
+    // 锈迹与划痕
+    for (var rust = 0; rust < 6; rust += 1) {
+      var ra = random() * Math.PI * 2;
+      var rr = radius * (0.4 + random() * 0.5);
+      var rx = Math.cos(ra) * rr;
+      var ry = Math.sin(ra) * rr;
+      var rg = g.createRadialGradient(rx, ry, 1, rx, ry, 22 + random() * 20);
+      rg.addColorStop(0, "rgba(132, 80, 40, 0.30)");
+      rg.addColorStop(1, "rgba(132, 80, 40, 0)");
+      g.fillStyle = rg;
+      g.fillRect(rx - 44, ry - 44, 88, 88);
+    }
+    g.strokeStyle = "rgba(215, 242, 248, 0.16)";
+    g.lineWidth = 1.2;
+    for (var scratch = 0; scratch < 8; scratch += 1) {
+      var sa = random() * Math.PI * 2;
+      var sr = radius * (0.58 + random() * 0.36);
+      g.beginPath();
+      g.moveTo(Math.cos(sa) * sr, Math.sin(sa) * sr);
+      g.lineTo(Math.cos(sa + 0.12) * (sr + 14), Math.sin(sa + 0.12) * (sr + 14));
+      g.stroke();
+    }
     g.restore();
 
-    // 内圈斜角：上沿提亮、下沿压暗，做出厚度
-    octagon(-16);
-    g.strokeStyle = "rgba(222, 218, 184, 0.16)";
-    g.lineWidth = 3;
+    // 外沿压线
+    turretOctagon(g, 0);
+    g.strokeStyle = "rgba(2, 8, 10, 0.9)";
+    g.lineWidth = 3.4;
     g.stroke();
-    octagon(-19);
-    g.strokeStyle = "rgba(6, 8, 6, 0.4)";
-    g.lineWidth = 2.4;
+    turretOctagon(g, -3);
+    g.strokeStyle = "rgba(205, 240, 248, 0.32)";
+    g.lineWidth = 1.4;
+    g.stroke();
+
+    // 外圈铆钉 + 加强筋
+    for (var bolt = 0; bolt < 16; bolt += 1) {
+      var boltAngle = bolt * Math.PI / 8;
+      turretBolt(g, Math.cos(boltAngle) * radius * 0.9, Math.sin(boltAngle) * radius * 0.9, 4.2);
+    }
+    g.strokeStyle = "rgba(3, 10, 13, 0.5)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(0, 0, radius * 0.9, 0, Math.PI * 2);
+    g.stroke();
+
+    // 内圈斜角（上沿提亮、下沿压暗）
+    turretOctagon(g, -16);
+    g.strokeStyle = "rgba(215, 245, 250, 0.24)";
+    g.lineWidth = 3.4;
+    g.stroke();
+    turretOctagon(g, -20);
+    g.strokeStyle = "rgba(2, 8, 10, 0.6)";
+    g.lineWidth = 2.6;
     g.stroke();
 
     // 座圈（炮塔转盘）
     g.beginPath();
-    g.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
-    g.fillStyle = decorVShade(g, -radius * 0.56, radius * 0.56, "#575945", "#2b2f26");
+    g.arc(0, 0, radius * 0.55, 0, Math.PI * 2);
+    var collar = g.createLinearGradient(-radius * 0.55, -radius * 0.55, radius * 0.55, radius * 0.55);
+    collar.addColorStop(0, "#5c7a83");
+    collar.addColorStop(0.5, "#334d56");
+    collar.addColorStop(1, "#15272e");
+    g.fillStyle = collar;
     g.fill();
-    g.strokeStyle = "rgba(8, 10, 8, 0.6)";
-    g.lineWidth = 3;
+    g.strokeStyle = "rgba(2, 8, 10, 0.85)";
+    g.lineWidth = 4;
     g.stroke();
     g.beginPath();
-    g.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
-    g.strokeStyle = "rgba(214, 210, 178, 0.1)";
-    g.lineWidth = 1.6;
-    g.stroke();
-
-    // 外圈铆钉
-    for (var bolt = 0; bolt < 16; bolt += 1) {
-      var boltAngle = bolt * Math.PI / 8;
-      var boltRadius = radius * 0.86;
-      var bx = Math.cos(boltAngle) * boltRadius;
-      var by = Math.sin(boltAngle) * boltRadius;
-      g.fillStyle = "#0e100e";
-      g.beginPath();
-      g.arc(bx, by, 3.4, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = "rgba(222, 218, 184, 0.22)";
-      g.beginPath();
-      g.arc(bx - 0.8, by - 0.9, 1.5, 0, Math.PI * 2);
-      g.fill();
-    }
-    // 螺栓连成的加强筋
-    g.strokeStyle = "rgba(10, 12, 10, 0.3)";
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.arc(0, 0, radius * 0.86, 0, Math.PI * 2);
-    g.stroke();
-    g.strokeStyle = "rgba(206, 202, 172, 0.08)";
-    g.beginPath();
-    g.arc(0, 0, radius * 0.86 - 3, 0, Math.PI * 2);
-    g.stroke();
-
-    // 侧面的检修门 + 一段线缆
-    g.save();
-    g.translate(-radius * 0.62, radius * 0.28);
-    g.rotate(-0.3);
-    g.fillStyle = "#3c3e33";
-    g.fillRect(-13, -9, 26, 18);
-    g.strokeStyle = "rgba(8, 10, 8, 0.7)";
+    g.arc(0, 0, radius * 0.47, 0, Math.PI * 2);
+    g.strokeStyle = "rgba(215, 242, 248, 0.18)";
     g.lineWidth = 1.8;
-    g.strokeRect(-13, -9, 26, 18);
-    g.fillStyle = "rgba(214, 210, 178, 0.16)";
-    g.fillRect(-11, -7, 22, 2);
-    g.restore();
-    g.strokeStyle = "rgba(12, 14, 12, 0.55)";
-    g.lineWidth = 2.2;
-    g.beginPath();
-    g.moveTo(-radius * 0.55, radius * 0.42);
-    g.quadraticCurveTo(-radius * 0.3, radius * 0.62, -radius * 0.02, radius * 0.5);
     g.stroke();
+    // 座圈齿轮齿
+    for (var tooth = 0; tooth < 20; tooth += 1) {
+      var ta = tooth * Math.PI / 10;
+      g.save();
+      g.rotate(ta);
+      g.fillStyle = "rgba(3, 10, 13, 0.62)";
+      g.fillRect(radius * 0.51, -5, 10, 10);
+      g.fillStyle = "rgba(200, 238, 245, 0.18)";
+      g.fillRect(radius * 0.51, -5, 10, 2);
+      g.restore();
+    }
+    // 青色能量环
+    g.save();
+    g.shadowColor = "rgba(80, 225, 255, 0.95)";
+    g.shadowBlur = 12;
+    g.strokeStyle = "rgba(130, 240, 255, 0.9)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 0, radius * 0.44, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+    g.beginPath();
+    g.arc(0, 0, radius * 0.41, 0, Math.PI * 2);
+    g.fillStyle = "rgba(4, 12, 15, 0.9)";
+    g.fill();
+    for (var innerBolt = 0; innerBolt < 12; innerBolt += 1) {
+      var ia = innerBolt * Math.PI / 6;
+      turretBolt(g, Math.cos(ia) * radius * 0.38, Math.sin(ia) * radius * 0.38, 3.2);
+    }
 
-    // 灰土
-    for (var speck = 0; speck < 40; speck += 1) {
+    // 检修门 + 线缆 + 编号
+    g.save();
+    g.translate(-radius * 0.62, radius * 0.3);
+    g.rotate(-0.3);
+    g.fillStyle = "#2c4852";
+    g.fillRect(-16, -11, 32, 22);
+    g.strokeStyle = "rgba(2, 8, 10, 0.85)";
+    g.lineWidth = 2;
+    g.strokeRect(-16, -11, 32, 22);
+    g.fillStyle = "rgba(210, 240, 246, 0.22)";
+    g.fillRect(-13, -8, 26, 2.4);
+    g.fillStyle = "rgba(255, 196, 102, 0.55)";
+    g.fillRect(-10, 1, 20, 4);
+    g.restore();
+    g.strokeStyle = "rgba(3, 10, 12, 0.8)";
+    g.lineWidth = 3.4;
+    g.beginPath();
+    g.moveTo(-radius * 0.54, radius * 0.44);
+    g.quadraticCurveTo(-radius * 0.28, radius * 0.66, 0, radius * 0.52);
+    g.stroke();
+    g.strokeStyle = "rgba(150, 205, 215, 0.24)";
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(-radius * 0.54, radius * 0.43);
+    g.quadraticCurveTo(-radius * 0.28, radius * 0.65, 0, radius * 0.51);
+    g.stroke();
+    g.fillStyle = "rgba(214, 238, 242, 0.34)";
+    g.font = "700 22px Consolas, monospace";
+    g.textAlign = "center";
+    g.fillText("T-07", radius * 0.28, radius * 0.76);
+
+    // 尘土
+    for (var speck = 0; speck < 46; speck += 1) {
       var speckAngle = random() * Math.PI * 2;
-      var speckRadius = radius * (0.35 + random() * 0.62);
-      g.fillStyle = "rgba(198, 192, 166, " + (0.04 + random() * 0.1).toFixed(3) + ")";
-      g.fillRect(Math.cos(speckAngle) * speckRadius, Math.sin(speckAngle) * speckRadius, 1.4 + random() * 2, 1.4 + random() * 2);
+      var speckRadius = radius * (0.32 + random() * 0.64);
+      g.fillStyle = "rgba(190, 215, 215, " + (0.04 + random() * 0.1).toFixed(3) + ")";
+      g.fillRect(Math.cos(speckAngle) * speckRadius, Math.sin(speckAngle) * speckRadius, 1.4 + random() * 2.4, 1.4 + random() * 2.4);
     }
   }
 
   function paintTurretGun(g, random) {
-    // 炮塔本体（后方圆角、前方接防盾）
-    g.beginPath();
-    g.moveTo(-74, -30); g.lineTo(-52, -46); g.lineTo(24, -44); g.lineTo(54, -26);
-    g.lineTo(58, 26); g.lineTo(24, 44); g.lineTo(-52, 44); g.lineTo(-74, 28);
-    g.closePath();
-    g.fillStyle = decorVShade(g, -46, 46, "#71735b", "#33362b");
-    g.fill();
-    g.strokeStyle = "rgba(8, 10, 8, 0.72)";
-    g.lineWidth = 2.6;
-    g.stroke();
-
+    // 炮塔投影
     g.save();
-    g.beginPath();
-    g.moveTo(-74, -30); g.lineTo(-52, -46); g.lineTo(24, -44); g.lineTo(54, -26);
-    g.lineTo(58, 26); g.lineTo(24, 44); g.lineTo(-52, 44); g.lineTo(-74, 28);
-    g.closePath();
-    g.clip();
-    // 顶面受光
-    g.fillStyle = "rgba(216, 212, 180, 0.14)";
-    g.beginPath();
-    g.moveTo(-70, -30); g.lineTo(-50, -43); g.lineTo(20, -41); g.lineTo(10, -6); g.lineTo(-68, -4);
-    g.closePath();
-    g.fill();
-    // 南侧落暗
-    g.fillStyle = "rgba(6, 8, 6, 0.3)";
-    g.beginPath();
-    g.moveTo(-70, 16); g.lineTo(50, 14); g.lineTo(56, 26); g.lineTo(24, 44); g.lineTo(-52, 44); g.lineTo(-74, 28);
-    g.closePath();
+    g.shadowColor = "rgba(0, 0, 0, 0.58)";
+    g.shadowBlur = 16;
+    g.shadowOffsetX = 8;
+    g.shadowOffsetY = 10;
+    g.fillStyle = "#22343c";
+    decorPath(g, TURRET_BODY);
     g.fill();
     g.restore();
 
-    // 炮塔顶盖 + 舱盖
-    g.fillStyle = "#43463a";
-    g.beginPath();
-    g.ellipse(-24, -2, 26, 22, 0, 0, Math.PI * 2);
+    // 炮塔主装甲
+    decorPath(g, TURRET_BODY);
+    var body = g.createLinearGradient(0, -56, 0, 56);
+    body.addColorStop(0, "#8ba8b0");
+    body.addColorStop(0.3, "#5b7a84");
+    body.addColorStop(0.68, "#34515b");
+    body.addColorStop(1, "#15272e");
+    g.fillStyle = body;
     g.fill();
-    g.strokeStyle = "rgba(8, 10, 8, 0.6)";
+    g.strokeStyle = "rgba(2, 8, 10, 0.92)";
+    g.lineWidth = 4.4;
+    g.stroke();
+
+    g.save();
+    decorPath(g, TURRET_BODY);
+    g.clip();
+    // 顶甲板
+    decorPath(g, TURRET_TOP);
+    var top = g.createLinearGradient(-70, -45, 50, 45);
+    top.addColorStop(0, "rgba(190, 228, 235, 0.36)");
+    top.addColorStop(0.45, "rgba(120, 170, 180, 0.12)");
+    top.addColorStop(1, "rgba(0, 0, 0, 0.22)");
+    g.fillStyle = top;
+    g.fill();
+    g.strokeStyle = "rgba(2, 8, 10, 0.55)";
     g.lineWidth = 2;
     g.stroke();
-    g.fillStyle = "rgba(216, 212, 180, 0.14)";
+    // 侧裙装甲带（上亮下暗）
+    g.fillStyle = "rgba(0, 0, 0, 0.34)";
+    g.fillRect(-90, 36, 160, 22);
+    g.fillStyle = "rgba(210, 242, 248, 0.10)";
+    g.fillRect(-90, -56, 160, 12);
+    // 装甲分缝
+    g.strokeStyle = "rgba(2, 8, 10, 0.5)";
+    g.lineWidth = 2.4;
+    [-54, -14, 28].forEach(function (sx) {
+      g.beginPath();
+      g.moveTo(sx, -56);
+      g.lineTo(sx + 4, 56);
+      g.stroke();
+      g.strokeStyle = "rgba(205, 240, 246, 0.14)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(sx + 3, -56);
+      g.lineTo(sx + 7, 56);
+      g.stroke();
+      g.strokeStyle = "rgba(2, 8, 10, 0.5)";
+      g.lineWidth = 2.4;
+    });
+    // 铆钉
+    for (var rivet = 0; rivet < 7; rivet += 1) {
+      turretBolt(g, -66 + rivet * 17, 47, 3.4);
+      turretBolt(g, -62 + rivet * 17, -47, 3);
+    }
+    // 前部警示条
+    g.save();
     g.beginPath();
-    g.ellipse(-26, -6, 18, 14, 0, 0, Math.PI * 2);
-    g.fill();
-    // 观察窗
-    g.fillStyle = "#0b0d0b";
-    g.fillRect(12, -22, 26, 7);
-    g.fillStyle = "rgba(96, 190, 210, 0.22)";
-    g.fillRect(13, -21, 24, 3);
+    g.rect(24, -52, 42, 13);
+    g.clip();
+    g.fillStyle = "rgba(8, 12, 12, 0.82)";
+    g.fillRect(24, -52, 42, 13);
+    g.strokeStyle = "rgba(255, 196, 102, 0.7)";
+    g.lineWidth = 5;
+    for (var hs = 18; hs < 72; hs += 11) {
+      g.beginPath();
+      g.moveTo(hs, -39);
+      g.lineTo(hs + 13, -52);
+      g.stroke();
+    }
+    g.restore();
+    // 磨损锈斑
+    for (var rust = 0; rust < 5; rust += 1) {
+      g.fillStyle = "rgba(126, 78, 40, " + (0.10 + random() * 0.12).toFixed(3) + ")";
+      g.beginPath();
+      g.ellipse(-56 + random() * 90, -34 + random() * 62, 5 + random() * 8, 3 + random() * 5, random() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    // 编号
+    g.fillStyle = "rgba(214, 242, 248, 0.42)";
+    g.font = "700 22px Consolas, monospace";
+    g.fillText("A-07", -64, 12);
+    g.restore();
 
-    // 防盾
+    // 尾舱 / 弹药架
+    g.fillStyle = "#1b2f37";
+    g.fillRect(-102, -28, 18, 56);
+    g.strokeStyle = "rgba(2, 8, 10, 0.9)";
+    g.lineWidth = 2.4;
+    g.strokeRect(-102, -28, 18, 56);
+    g.fillStyle = "rgba(200, 238, 245, 0.22)";
+    g.fillRect(-100, -26, 14, 2);
+    for (var box = 0; box < 3; box += 1) {
+      g.fillStyle = "rgba(3, 10, 13, 0.72)";
+      g.fillRect(-98, -20 + box * 16, 10, 10);
+      g.fillStyle = "rgba(255, 196, 102, 0.4)";
+      g.fillRect(-98, -20 + box * 16, 10, 2);
+    }
+    // 顶舱盖
     g.beginPath();
-    g.moveTo(52, -30); g.lineTo(70, -22); g.lineTo(70, 22); g.lineTo(52, 30);
+    g.ellipse(-34, 0, 25, 22, 0, 0, Math.PI * 2);
+    var hatch = g.createLinearGradient(-58, -20, -10, 20);
+    hatch.addColorStop(0, "#5b7a84");
+    hatch.addColorStop(1, "#243c45");
+    g.fillStyle = hatch;
+    g.fill();
+    g.strokeStyle = "rgba(2, 8, 10, 0.8)";
+    g.lineWidth = 2.4;
+    g.stroke();
+    g.beginPath();
+    g.ellipse(-34, 0, 17, 14, 0, 0, Math.PI * 2);
+    g.strokeStyle = "rgba(205, 240, 246, 0.22)";
+    g.lineWidth = 1.4;
+    g.stroke();
+    g.strokeStyle = "rgba(2, 8, 10, 0.75)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(-46, -6);
+    g.lineTo(-22, -6);
+    g.stroke();
+    g.fillStyle = "rgba(205, 240, 246, 0.28)";
+    g.beginPath();
+    g.arc(-34, -22, 3.2, 0, Math.PI * 2);
+    g.fill();
+
+    // 观瞄镜（青色镜片）
+    g.fillStyle = "#0a171c";
+    g.beginPath();
+    g.ellipse(18, -30, 15, 11, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(2, 8, 10, 0.9)";
+    g.lineWidth = 2.4;
+    g.stroke();
+    g.save();
+    g.shadowColor = "rgba(80, 225, 255, 0.9)";
+    g.shadowBlur = 8;
+    g.fillStyle = "rgba(130, 240, 255, 0.9)";
+    g.beginPath();
+    g.ellipse(20, -30, 7, 5, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    g.fillStyle = "rgba(255, 255, 255, 0.75)";
+    g.beginPath();
+    g.arc(18, -32, 2, 0, Math.PI * 2);
+    g.fill();
+
+    // 烟幕发射器（两侧各三管）
+    [-1, 1].forEach(function (side) {
+      for (var tube = 0; tube < 3; tube += 1) {
+        var tx = 22 + tube * 11;
+        var ty = side * (43 + tube * 1.5);
+        g.save();
+        g.translate(tx, ty);
+        g.rotate(side * 0.5);
+        g.fillStyle = "#16272e";
+        g.beginPath();
+        g.ellipse(0, 0, 6, 4.4, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = "rgba(205, 240, 246, 0.3)";
+        g.lineWidth = 1.2;
+        g.stroke();
+        g.fillStyle = "rgba(255, 196, 102, 0.65)";
+        g.beginPath();
+        g.ellipse(-2, 0, 2.4, 2.4, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+    });
+
+    // 天线
+    g.strokeStyle = "#8fb0b8";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(-66, -34);
+    g.lineTo(-80, -92);
+    g.stroke();
+    g.fillStyle = "#ffd88a";
+    g.beginPath();
+    g.arc(-80, -93, 2.6, 0, Math.PI * 2);
+    g.fill();
+
+    // 防盾 / 炮管根部
+    g.beginPath();
+    g.moveTo(52, -34);
+    g.lineTo(76, -25);
+    g.lineTo(80, 0);
+    g.lineTo(76, 25);
+    g.lineTo(52, 34);
     g.closePath();
-    g.fillStyle = decorVShade(g, -30, 30, "#5c5e4a", "#2b2e25");
+    var mantlet = g.createLinearGradient(52, -34, 80, 34);
+    mantlet.addColorStop(0, "#7d9ba4");
+    mantlet.addColorStop(0.45, "#4a6872");
+    mantlet.addColorStop(1, "#17292f");
+    g.fillStyle = mantlet;
     g.fill();
-    g.strokeStyle = "rgba(8, 10, 8, 0.7)";
-    g.lineWidth = 2.2;
+    g.strokeStyle = "rgba(2, 8, 10, 0.9)";
+    g.lineWidth = 3;
     g.stroke();
+    turretBolt(g, 62, -20, 3);
+    turretBolt(g, 62, 20, 3);
+    turretBolt(g, 72, 0, 3.2);
 
-    // 炮管：圆柱受光 + 炮口制退器
-    var barrel = g.createLinearGradient(0, -12, 0, 12);
-    barrel.addColorStop(0, "#7d7f66");
-    barrel.addColorStop(0.42, "#5a5c49");
-    barrel.addColorStop(1, "#232620");
+    // 炮管：圆柱受光 + 热护套 + 抽烟装置 + 炮口制退器
+    var barrelEnd = TURRET_BARREL_TIP;
+    var barrel = g.createLinearGradient(0, -14, 0, 14);
+    barrel.addColorStop(0, "#9bb6bd");
+    barrel.addColorStop(0.28, "#6b8892");
+    barrel.addColorStop(0.62, "#3a5660");
+    barrel.addColorStop(1, "#14242a");
     g.fillStyle = barrel;
-    g.fillRect(66, -11, TURRET_BARREL_TIP - 96, 22);
-    g.strokeStyle = "rgba(8, 10, 8, 0.72)";
-    g.lineWidth = 2;
-    g.strokeRect(66, -11, TURRET_BARREL_TIP - 96, 22);
-    g.fillStyle = "#20231d";
-    g.fillRect(TURRET_BARREL_TIP - 26, -15, 20, 30);
-    g.strokeRect(TURRET_BARREL_TIP - 26, -15, 20, 30);
-    g.fillStyle = "#07090a";
+    g.fillRect(76, -12, barrelEnd - 104, 24);
+    g.strokeStyle = "rgba(2, 8, 10, 0.9)";
+    g.lineWidth = 2.6;
+    g.strokeRect(76, -12, barrelEnd - 104, 24);
+    // 热护套分段
+    [92, 108, 124].forEach(function (sx) {
+      g.fillStyle = barrel;
+      g.fillRect(sx, -14, 14, 28);
+      g.strokeStyle = "rgba(2, 8, 10, 0.75)";
+      g.lineWidth = 2;
+      g.strokeRect(sx, -14, 14, 28);
+      g.fillStyle = "rgba(220, 244, 250, 0.22)";
+      g.fillRect(sx + 2, -12, 10, 2.4);
+    });
+    // 抽烟装置
+    g.fillStyle = barrel;
+    g.fillRect(140, -16, 16, 32);
+    g.strokeStyle = "rgba(2, 8, 10, 0.8)";
+    g.lineWidth = 2.2;
+    g.strokeRect(140, -16, 16, 32);
+    g.fillStyle = "rgba(220, 244, 250, 0.2)";
+    g.fillRect(142, -14, 12, 2.6);
+    // 炮口制退器
+    var brakeX = barrelEnd - 22;
+    g.fillStyle = "#1d3038";
+    g.fillRect(brakeX, -18, 22, 36);
+    g.strokeStyle = "rgba(2, 8, 10, 0.92)";
+    g.lineWidth = 2.6;
+    g.strokeRect(brakeX, -18, 22, 36);
+    g.fillStyle = "rgba(220, 244, 250, 0.24)";
+    g.fillRect(brakeX + 2, -16, 18, 2.6);
+    // 制退器侧孔
+    g.fillStyle = "#050c0f";
+    for (var port = 0; port < 3; port += 1) {
+      g.fillRect(brakeX + 4 + port * 5.4, -17, 3.2, 9);
+      g.fillRect(brakeX + 4 + port * 5.4, 8, 3.2, 9);
+    }
+    // 炮口
+    g.fillStyle = "#04090b";
     g.beginPath();
-    g.ellipse(TURRET_BARREL_TIP - 7, 0, 5, 9, 0, 0, Math.PI * 2);
+    g.ellipse(barrelEnd - 2, 0, 5, 11, 0, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = "rgba(216, 212, 180, 0.16)";
-    g.fillRect(68, -9, TURRET_BARREL_TIP - 100, 2.4);
-
-    // 铆钉与编号
-    for (var bolt = 0; bolt < 7; bolt += 1) {
-      var boltX = -60 + bolt * 17;
-      g.fillStyle = "#0d0f0d";
-      g.beginPath();
-      g.arc(boltX, 34, 2.6, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = "rgba(216, 212, 180, 0.2)";
-      g.beginPath();
-      g.arc(boltX - 0.7, 33.2, 1.1, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = "rgba(206, 198, 168, 0.3)";
-    g.font = "700 18px Consolas, monospace";
-    g.fillText("07", -56, 6);
-
-    // 锈斑
-    for (var patch = 0; patch < 6; patch += 1) {
-      g.fillStyle = "rgba(112, 72, 40, " + (0.08 + random() * 0.12).toFixed(3) + ")";
-      g.beginPath();
-      g.ellipse(-40 + random() * 90, -30 + random() * 60, 5 + random() * 9, 3 + random() * 6, random() * 3, 0, Math.PI * 2);
-      g.fill();
-    }
+    g.strokeStyle = "rgba(205, 240, 246, 0.3)";
+    g.lineWidth = 1.6;
+    g.stroke();
+    // 炮管高光
+    g.fillStyle = "rgba(230, 248, 252, 0.4)";
+    g.fillRect(78, -10, barrelEnd - 104, 2.6);
+    // 炮管根部液压管
+    g.strokeStyle = "rgba(3, 10, 13, 0.85)";
+    g.lineWidth = 3.4;
+    g.beginPath();
+    g.moveTo(80, 22);
+    g.quadraticCurveTo(112, 30, 140, 20);
+    g.stroke();
+    g.strokeStyle = "rgba(176, 140, 82, 0.55)";
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(80, 21);
+    g.quadraticCurveTo(112, 29, 140, 19);
+    g.stroke();
+    // 炮塔前端青色能量条
+    g.save();
+    g.shadowColor = "rgba(80, 225, 255, 0.9)";
+    g.shadowBlur = 8;
+    g.fillStyle = "rgba(130, 240, 255, 0.82)";
+    g.fillRect(44, -40, 4, 80);
+    g.restore();
   }
 
   function getTurretSprites() {

@@ -4398,7 +4398,9 @@ Game.prototype.collectSupply = function (supply) {
     this.drawBossCloneTrails(context);
     this.drawSupportAircraft(context);
     this.drawSupplies(context);
-    if (this.drawTraps) { this.drawTraps(context); }
+    // 2.5D 下高机关（电容箱 / 电磁场 / 无人机站点 / 电磁栏杆）改由深度队列绘制，
+    // 与坦克 / 城墙按 baseY 混排；平铺视图仍在这里整批画。
+    if (this.drawTraps && !pitchedView) { this.drawTraps(context); }
     if (this.drawEnergyCans) { this.drawEnergyCans(context); }
     this.drawEnemyHazards(context);
     this.drawEndlessKey(context);
@@ -4431,6 +4433,12 @@ Game.prototype.collectSupply = function (supply) {
         } else if (!(TankGame.SceneArt && TankGame.SceneArt.appendBaseDepthItems &&
               TankGame.SceneArt.appendBaseDepthItems(this, context, depthItems))) {
           depthItems.push({ depth: this.enemyBase.y + 26, draw: function () { this.drawEnemyBase(context); }.bind(this) });
+        }
+      }
+      if (this.drawTraps) {
+        if (!(TankGame.SceneArt && TankGame.SceneArt.appendTrapDepthItems &&
+              TankGame.SceneArt.appendTrapDepthItems(this, context, depthItems))) {
+          this.drawTraps(context);
         }
       }
       this.enemies.forEach(function (enemy) {

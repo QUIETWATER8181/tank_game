@@ -44,11 +44,13 @@
   game.traps = [];
   const px = game.player.x;
   const py = game.player.y;
+  // 2026-12-28 M2.5：机关重画后立柱 / 电容罐更高，行距从 160 拉到 200，整体再上移 60，
+  // 既避免上下行互相遮挡，又保证四行都落在 1440×900 实机画面内。
   const rows = [
-    { type: 'proximityMine', dy: -350 },
-    { type: 'highVoltageCapacitor', dy: -190 },
-    { type: 'electromagneticField', dy: -30 },
-    { type: 'droneStation', dy: 140 }
+    { type: 'proximityMine', dy: -360 },
+    { type: 'highVoltageCapacitor', dy: -160 },
+    { type: 'electromagneticField', dy: 40 },
+    { type: 'droneStation', dy: 240 }
   ];
   const states = ['idle', 'warning', 'active', 'broken'];
   rows.forEach(function (row) {
@@ -79,7 +81,8 @@
     });
   });
   game.state = 'PAUSED';
-  game.player.y += 300;
+  // 2026-12-28：行距拉大后整体下移 500（相机跟随），把四行都推进可视区。
+  game.player.y += 500;
   game.updateCamera(0, true);
   await sleep(400);
   return {
