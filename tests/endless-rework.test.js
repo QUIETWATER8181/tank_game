@@ -101,14 +101,14 @@ envIds.forEach(function (environmentId, index) {
   assert.strictEqual(Map.queryObstacles(map, map.bossArena.x, map.bossArena.y, map.bossArena.x + map.bossArena.width - 1, map.bossArena.y + map.bossArena.height - 1).length, 0);
   assert.ok(map.escapeGateAnchor && Math.hypot(map.escapeGateAnchor.x - map.bossArena.centerX, map.escapeGateAnchor.y - map.bossArena.centerY) > 0, "通道在竞技场边缘");
   assert.ok(map.escapeGateAnchor.y > map.bossArena.y + map.bossArena.height, "通道位于竞技场下边缘外");
-  if (environmentId === "futureTech") {
-    assert.strictEqual(map.siegeEnabled, true, "未来科技启用 M1 城堡净空");
+  if (TankGame.ReworkConfig.siege.enabledEnvironments.indexOf(environmentId) !== -1) {
+    assert.strictEqual(map.siegeEnabled, true, environmentId + " 启用攻城城堡净空");
     var reserve = map.siegeReserve;
     assert.strictEqual(Map.queryObstacles(map, reserve.x, reserve.y, reserve.x + reserve.width - 1, reserve.y + reserve.height - 1).length, 0,
-      "未来科技城堡净空内没有静态障碍");
+      environmentId + " 城堡净空内没有静态障碍");
     assert.ok(map.keyCandidates.every(function (point) {
       return point.x < reserve.x || point.x > reserve.x + reserve.width || point.y < reserve.y || point.y > reserve.y + reserve.height;
-    }), "未来科技钥匙候选不进入城堡净空");
+    }), environmentId + " 钥匙候选不进入城堡净空");
   } else {
     var serialized = map.cells.map(function (row) { return row.join(""); }).join("\n");
     if (referenceCells === null) { referenceCells = serialized; }

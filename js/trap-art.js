@@ -3355,7 +3355,21 @@
     highVoltageCapacitor: true,
     electromagneticField: true,
     droneStation: true,
-    electromagneticBarrier: true
+    electromagneticBarrier: true,
+    // 2026-12-28 夜班：其余五环境的立式 / 高机关也进入 2.5D 深度排序。
+    spikeTrap: true,
+    poisonArrowWall: true,
+    stonePendulum: true,
+    sacredBrazier: true,
+    sacrificeAltar: true,
+    resurrectionAltar: true,
+    sarcophagus: true,
+    gasBarrel: true,
+    acidDrip: true,
+    explosiveBarrel: true,
+    thunderCloud: true,
+    icicle: true,
+    heater: true
   };
   S.appendTrapDepthItems = function (game, context, depthItems) {
     if (!game || !context || !depthItems || typeof depthItems.push !== "function") { return false; }

@@ -25,9 +25,11 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   document.getElementById('startButton').click();
   await waitFor(() => game.state === 'COUNTDOWN' || game.state === 'CINEMATIC' || game.state === 'PLAYING', 8000, '进入倒计时');
-  game.environmentOverride = 'futureTech';
+  const artEnv = new URLSearchParams(location.search).get('artEnv') || 'futureTech';
+  const stage6Level = { futureTech: 6, ancientRuins: 12, darkTunnel: 18, forbiddenLab: 24, cloudOcean: 30, frostOutpost: 36 }[artEnv] || 6;
+  game.environmentOverride = artEnv;
   game.setMode('endless');
-  game.endlessLevel = 6;
+  game.endlessLevel = stage6Level;
   game.resetWorld(false);
   game.countdown = 0.05;
   game.countdownTick = 1;

@@ -132,10 +132,14 @@
     var cfg = config();
     if (!cfg || !worldMap) { return null; }
     var actualLevel = Math.max(1, Math.floor(Number(level) || 1));
+    // 2026-12-28 夜班：六环境都走同一套攻城城堡；环境 ID 跟随地图，不再写死未来科技。
+    var environmentId = worldMap.environmentId ||
+      (worldMap.endlessTheme && worldMap.endlessTheme.id) || "futureTech";
+    if (!isEnabled(environmentId)) { environmentId = "futureTech"; }
     var enemyBase = Tank().ReworkConfig.enemyBase;
     var citadel = {
-      id: "futureTech-citadel",
-      environmentId: "futureTech",
+      id: environmentId + "-citadel",
+      environmentId: environmentId,
       level: actualLevel,
       stage: Tank().ReworkRules ? Tank().ReworkRules.getEndlessStage(actualLevel) : ((actualLevel - 1) % 6 + 1),
       anchor: { x: cfg.anchor.x, y: cfg.anchor.y, column: 88, row: 25 },

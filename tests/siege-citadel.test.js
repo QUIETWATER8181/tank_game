@@ -122,6 +122,18 @@ assert.strictEqual(stageFive.traps.filter(function (trap) { return trap.siegeTra
 assert.strictEqual(stageFive.traps.length, 13, "未来科技第 5 关总机关 13");
 assert.strictEqual(stageFive.traps.find(function (trap) { return trap.type === "droneStation" && trap.secondLayer; }).powerRequired, true);
 
+// 夜班试点：阴暗地道启用新城堡，使用同一套几何但环境 ID 跟随地图。
+var tunnelGame = createGame(1, "darkTunnel");
+assert.ok(tunnelGame.siege, "阴暗地道启用新城堡");
+assert.strictEqual(tunnelGame.siege.environmentId, "darkTunnel");
+assert.strictEqual(tunnelGame.siege.id, "darkTunnel-citadel");
+assert.strictEqual(tunnelGame.worldMap.siege, tunnelGame.siege);
+assert.strictEqual(tunnelGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "阴暗地道第 1 关：2 基地防御 + 1 瓦斯桶");
+assert.strictEqual(tunnelGame.traps.length, 8, "阴暗地道第 1 关：随机 5 + 基地 2 + 第二层 1");
+assert.deepStrictEqual(tunnelGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
+  ["spikeTrap", "spikeTrap"], "阴暗地道基地防御仍为双地刺");
+assert.strictEqual(tunnelGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasBarrel");
+
 // 旧环境与其它模式不启用新城堡。
 var legacy = createGame(7, "ancientRuins");
 assert.strictEqual(legacy.siege, null, "古老遗迹在 M1 仍走旧基地");

@@ -68,7 +68,7 @@ global.document = {
 
 [
   "config", "view", "collision", "entities", "map", "battlefield", "ai", "effects", "game", "shop",
-  "result", "boss", "field-skills", "rework-config", "rework-rules", "rework-traps", "scene-art", "tank-art", "trap-art"
+  "result", "boss", "field-skills", "rework-config", "rework-rules", "rework-traps", "scene-art", "tank-art", "trap-art", "trap-art-m25"
 ].forEach(function (name) { require(path.join(root, "js", name + ".js")); });
 
 var TankGame = global.TankGame;

@@ -3036,7 +3036,8 @@
   var TURRET_BARREL_TIP = 182;      // 炮管口位置（贴图像素）→ 62px，和 getMuzzleDistance 对齐
   var wreckSprites = Object.create(null);
   var turretWreckSprite = null;
-  var turretSprites = null;
+  // 2026-12-28 夜班：炮台按环境缓存独立贴图，避免先加载环境的冷钢贴图串到后续环境。
+  var turretSprites = Object.create(null);
 
   // 侧壁挤出用的纯色剪影：只取贴图 alpha，整块填成近黑。
   function hardwareSide(target, canvas) {
@@ -3053,7 +3054,7 @@
     return side;
   }
 
-  function makeHardwareSprite(paint, seed) {
+  function makeHardwareSprite(paint, seed, environmentId) {
     if (typeof document === "undefined" || !document.createElement) { return null; }
     var canvas = makeCanvas(512, 512);
     var g = canvas.getContext ? canvas.getContext("2d") : null;
@@ -3062,7 +3063,7 @@
     g.lineJoin = "round";
     var sprite = { canvas: canvas };
     try {
-      paint(g, rng(seed), sprite);
+      paint(g, rng(seed), sprite, environmentId);
     } catch (error) {
       /* 贴图生成失败不该拖垮整帧，记下来方便排查 */
       B.lastHardwareError = { message: String(error && error.message || error) };
@@ -3090,7 +3091,8 @@
     } else if (tank.burning) {
       context.filter = "brightness(1.22) saturate(2.8) hue-rotate(-16deg)";
     } else if (tank.environmentId) {
-      context.filter = environmentHardwareFilter(tank.environmentId);
+      // 五环境炮台已在贴图阶段完成主题化；不再叠旧 hue-rotate，避免把砂岩 / 搪瓷 / 冰雪染回冷钢色。
+      context.filter = tank.environmentId === "futureTech" ? environmentHardwareFilter("futureTech") : "none";
     }
   }
 
@@ -3576,7 +3578,7 @@
     g.fill();
   }
 
-  function paintTurretBase(g, random) {
+  function paintTurretBase(g, random, sprite, environmentId) {
     var radius = TURRET_BASE_RADIUS;
 
     // 座圈外的一圈接地阴影，让基座「坐」进地面
@@ -3845,9 +3847,10 @@
       g.fillStyle = "rgba(190, 215, 215, " + (0.04 + random() * 0.1).toFixed(3) + ")";
       g.fillRect(Math.cos(speckAngle) * speckRadius, Math.sin(speckAngle) * speckRadius, 1.4 + random() * 2.4, 1.4 + random() * 2.4);
     }
+    applyTurretTheme(g, environmentId, "base");
   }
 
-  function paintTurretGun(g, random) {
+  function paintTurretGun(g, random, sprite, environmentId) {
     // 炮塔投影
     g.save();
     g.shadowColor = "rgba(0, 0, 0, 0.58)";
@@ -4136,16 +4139,329 @@
     g.fillStyle = "rgba(130, 240, 255, 0.82)";
     g.fillRect(44, -40, 4, 80);
     g.restore();
+    applyTurretTheme(g, environmentId, "gun");
   }
 
-  function getTurretSprites() {
-    if (turretSprites) { return turretSprites; }
-    var base = makeHardwareSprite(paintTurretBase, 0x2F8A11C3);
-    var gun = makeHardwareSprite(paintTurretGun, 0x7B1D4E55);
-    if (!base || !gun) { return null; }
-    turretSprites = { base: base, gun: gun };
-    return turretSprites;
+  // 2026-12-28 夜班：炮台主题材质。与攻城城堡同一套配色方向，按环境缓存。
+  var TURRET_THEMES = {
+    ancientRuins: { tint: "#b98a52", colorAlpha: 0.72, lift: "#ffdca0", liftAlpha: 0.10, accent: "#ffd166" },
+    darkTunnel: { tint: "#5a6658", colorAlpha: 0.68, lift: "#30291d", liftAlpha: 0.03, accent: "#ffb24d" },
+    forbiddenLab: { tint: "#a9c7b6", colorAlpha: 0.62, lift: "#e5fff0", liftAlpha: 0.32, accent: "#b8ffcf" },
+    cloudOcean: { tint: "#86bfe8", colorAlpha: 0.62, lift: "#dff4ff", liftAlpha: 0.30, accent: "#9fe8ff" },
+    frostOutpost: { tint: "#9bbac9", colorAlpha: 0.64, lift: "#d9f1fb", liftAlpha: 0.30, accent: "#9de5ff" }
+  };
+
+  function applyTurretTheme(g, environmentId, kind) {
+    var theme = TURRET_THEMES[environmentId];
+    if (!theme || typeof document === "undefined" || !document.createElement) { return; }
+    var canvas = g.canvas;
+    if (!canvas) { return; }
+    var mask = document.createElement("canvas");
+    mask.width = canvas.width;
+    mask.height = canvas.height;
+    var mg = mask.getContext ? mask.getContext("2d") : null;
+    if (!mg) { return; }
+    mg.drawImage(canvas, 0, 0);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = "color";
+    g.globalAlpha = theme.colorAlpha;
+    g.fillStyle = theme.tint;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.globalCompositeOperation = "screen";
+    g.globalAlpha = theme.liftAlpha;
+    g.fillStyle = theme.lift;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.globalCompositeOperation = "destination-in";
+    g.globalAlpha = 1;
+    g.drawImage(mask, 0, 0);
+    g.restore();
+    g.save();
+    g.setTransform(1, 0, 0, 1, 256, 256);
+    g.globalCompositeOperation = "source-atop";
+    var r = TURRET_BASE_RADIUS;
+    function stroke(color, width, alpha) {
+      g.save();
+      g.globalAlpha = alpha === undefined ? 0.75 : alpha;
+      g.strokeStyle = color;
+      g.lineWidth = width || 2;
+      g.stroke();
+      g.restore();
+    }
+    function ring(radius, color, width, alpha) {
+      g.beginPath();
+      g.arc(0, 0, radius, 0, Math.PI * 2);
+      stroke(color, width, alpha);
+    }
+    if (kind === "base") {
+      if (environmentId === "ancientRuins") {
+        for (var a = 0; a < 16; a += 1) {
+          var an = a * Math.PI / 8;
+          g.beginPath();
+          g.moveTo(Math.cos(an) * r * 0.58, Math.sin(an) * r * 0.58);
+          g.lineTo(Math.cos(an) * r * 0.95, Math.sin(an) * r * 0.95);
+          stroke("rgba(58,34,15,0.55)", 1.8, 0.8);
+        }
+        ring(r * 0.92, "rgba(255,220,140,0.6)", 4, 0.7);
+        ring(r * 0.58, "rgba(255,220,140,0.5)", 3, 0.7);
+        g.save();
+        g.translate(0, 0);
+        g.rotate(0.2);
+        for (var ray = 0; ray < 12; ray += 1) {
+          g.rotate(Math.PI / 6);
+          g.fillStyle = "rgba(255,224,150,0.42)";
+          g.beginPath();
+          g.moveTo(18, -4);
+          g.lineTo(52, 0);
+          g.lineTo(18, 4);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+        g.fillStyle = "rgba(255,230,160,0.5)";
+        g.beginPath();
+        g.arc(0, 0, 13, 0, Math.PI * 2);
+        g.fill();
+        // 苔藓
+        g.fillStyle = "rgba(70,100,48,0.42)";
+        g.beginPath();
+        g.ellipse(-62, 68, 28, 10, -0.5, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.ellipse(54, 76, 20, 8, 0.4, 0, Math.PI * 2);
+        g.fill();
+      } else if (environmentId === "darkTunnel") {
+        for (var d = 0; d < 8; d += 1) {
+          var da = d * Math.PI / 4 + 0.3;
+          g.beginPath();
+          g.moveTo(Math.cos(da) * 38, Math.sin(da) * 38);
+          g.lineTo(Math.cos(da) * 102, Math.sin(da) * 102);
+          stroke("rgba(10,14,10,0.55)", 2, 0.75);
+        }
+        ring(r * 0.9, "rgba(190,130,72,0.55)", 5, 0.72);
+        ring(r * 0.5, "rgba(255,178,90,0.55)", 3, 0.7);
+        g.fillStyle = "rgba(70,100,48,0.5)";
+        g.beginPath();
+        g.ellipse(-70, 58, 26, 9, 0.4, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.ellipse(66, 62, 22, 8, -0.3, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "rgba(255,196,110,0.8)";
+        for (var l = 0; l < 4; l += 1) {
+          var la = l * Math.PI / 2 + Math.PI / 4;
+          g.beginPath();
+          g.arc(Math.cos(la) * 86, Math.sin(la) * 86, 4.2, 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (environmentId === "forbiddenLab") {
+        for (var p = 0; p < 8; p += 1) {
+          var pa = p * Math.PI / 4;
+          g.beginPath();
+          g.moveTo(Math.cos(pa) * 40, Math.sin(pa) * 40);
+          g.lineTo(Math.cos(pa) * 104, Math.sin(pa) * 104);
+          stroke("rgba(42,62,54,0.5)", 2.2, 0.8);
+        }
+        ring(r * 0.86, "rgba(235,250,242,0.72)", 7, 0.65);
+        ring(r * 0.76, "rgba(255,205,110,0.72)", 4, 0.72);
+        ring(r * 0.46, "rgba(180,255,205,0.85)", 3.4, 0.9);
+        // 小型生物危害标
+        g.save();
+        g.translate(0, -72);
+        g.scale(0.55, 0.55);
+        g.globalAlpha = 0.72;
+        g.strokeStyle = "#d8ffe2";
+        g.fillStyle = "#d8ffe2";
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.arc(0, 0, 18, 0, Math.PI * 2);
+        g.stroke();
+        for (var h = 0; h < 3; h += 1) {
+          var ha = -Math.PI / 2 + h * Math.PI * 2 / 3;
+          g.beginPath();
+          g.arc(Math.cos(ha) * 8.6, Math.sin(ha) * 8.6, 7.2, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.restore();
+      } else if (environmentId === "cloudOcean") {
+        for (var c = 0; c < 12; c += 1) {
+          var ca = c * Math.PI / 6;
+          g.beginPath();
+          g.moveTo(Math.cos(ca) * 44, Math.sin(ca) * 44);
+          g.lineTo(Math.cos(ca) * 104, Math.sin(ca) * 104);
+          stroke("rgba(30,60,80,0.42)", 1.8, 0.7);
+        }
+        ring(r * 0.92, "rgba(255,224,150,0.78)", 5, 0.78);
+        ring(r * 0.58, "rgba(255,224,150,0.62)", 3, 0.75);
+        g.save();
+        g.translate(0, 0);
+        g.strokeStyle = "rgba(255,232,175,0.75)";
+        g.fillStyle = "rgba(255,232,175,0.6)";
+        g.lineWidth = 2;
+        for (var n = 0; n < 8; n += 1) {
+          g.rotate(Math.PI / 4);
+          var len = n % 2 === 0 ? 40 : 24;
+          g.beginPath();
+          g.moveTo(0, -len);
+          g.lineTo(5, -6);
+          g.lineTo(-5, -6);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+        ring(r * 0.2, "rgba(159,232,255,0.85)", 2.4, 0.85);
+      } else if (environmentId === "frostOutpost") {
+        for (var f = 0; f < 8; f += 1) {
+          var fa = f * Math.PI / 4 + 0.2;
+          g.beginPath();
+          g.moveTo(Math.cos(fa) * 42, Math.sin(fa) * 42);
+          g.lineTo(Math.cos(fa) * 102, Math.sin(fa) * 102);
+          stroke("rgba(16,44,58,0.5)", 2, 0.75);
+        }
+        ring(r * 0.9, "rgba(220,246,255,0.78)", 5, 0.72);
+        ring(r * 0.5, "rgba(157,229,255,0.85)", 3.4, 0.85);
+        // 北侧雪帽
+        g.save();
+        g.beginPath();
+        g.arc(0, 0, r + 6, Math.PI * 1.05, Math.PI * 1.95);
+        g.arc(0, 0, r * 0.72, Math.PI * 1.95, Math.PI * 1.05, true);
+        g.closePath();
+        g.fillStyle = "rgba(236,250,255,0.62)";
+        g.fill();
+        g.restore();
+        // 冰裂纹
+        g.save();
+        g.strokeStyle = "rgba(240,253,255,0.55)";
+        g.lineWidth = 1.6;
+        for (var k = 0; k < 6; k += 1) {
+          var ka = k * 1.05 + 0.4;
+          g.beginPath();
+          g.moveTo(Math.cos(ka) * r * 0.3, Math.sin(ka) * r * 0.3);
+          g.lineTo(Math.cos(ka + 0.16) * r * 0.56, Math.sin(ka + 0.16) * r * 0.56);
+          g.lineTo(Math.cos(ka + 0.06) * r * 0.78, Math.sin(ka + 0.06) * r * 0.78);
+          g.stroke();
+        }
+        g.restore();
+      }
+    } else {
+      if (environmentId === "ancientRuins") {
+        g.strokeStyle = "rgba(255,220,140,0.58)";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(-82, -24);
+        g.lineTo(40, -24);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(-82, 26);
+        g.lineTo(30, 26);
+        g.stroke();
+        g.fillStyle = "rgba(255,224,150,0.45)";
+        g.beginPath();
+        g.arc(-38, 0, 15, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "rgba(92,62,30,0.8)";
+        g.beginPath();
+        g.arc(-38, 0, 5, 0, Math.PI * 2);
+        g.fill();
+      } else if (environmentId === "darkTunnel") {
+        for (var rr = 0; rr < 7; rr += 1) {
+          g.fillStyle = "rgba(126,76,38,0.32)";
+          g.beginPath();
+          g.ellipse(-66 + rr * 14, -30 + (rr % 3) * 22, 10, 5, rr, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.save();
+        g.shadowColor = "rgba(255,170,70,0.9)";
+        g.shadowBlur = 8;
+        g.fillStyle = "rgba(255,205,120,0.9)";
+        g.beginPath();
+        g.arc(20, -30, 5.4, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      } else if (environmentId === "forbiddenLab") {
+        g.fillStyle = "rgba(235,250,243,0.42)";
+        g.beginPath();
+        g.moveTo(-74, -36);
+        g.lineTo(32, -36);
+        g.lineTo(44, -20);
+        g.lineTo(-74, -20);
+        g.closePath();
+        g.fill();
+        for (var hs = 0; hs < 4; hs += 1) {
+          g.fillStyle = "rgba(255,205,110,0.7)";
+          g.beginPath();
+          g.moveTo(-70 + hs * 18, -46);
+          g.lineTo(-62 + hs * 18, -46);
+          g.lineTo(-72 + hs * 18, -34);
+          g.lineTo(-80 + hs * 18, -34);
+          g.closePath();
+          g.fill();
+        }
+        g.save();
+        g.shadowColor = "rgba(130,255,170,0.9)";
+        g.shadowBlur = 9;
+        g.fillStyle = "rgba(205,255,220,0.9)";
+        g.beginPath();
+        g.ellipse(20, -30, 6.4, 4.6, 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      } else if (environmentId === "cloudOcean") {
+        g.fillStyle = "rgba(255,224,150,0.68)";
+        g.fillRect(70, -16, 86, 6);
+        g.fillRect(70, 10, 86, 6);
+        g.fillRect(144, -18, 16, 36);
+        g.strokeStyle = "rgba(159,232,255,0.78)";
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(44, -36);
+        g.lineTo(44, 36);
+        g.stroke();
+        g.strokeStyle = "rgba(255,232,175,0.62)";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(-34, 0, 16, 0, Math.PI * 2);
+        g.stroke();
+      } else if (environmentId === "frostOutpost") {
+        g.fillStyle = "rgba(236,250,255,0.68)";
+        g.beginPath();
+        g.moveTo(-78, -44);
+        g.lineTo(38, -44);
+        g.lineTo(48, -32);
+        g.lineTo(-70, -32);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "rgba(240,253,255,0.55)";
+        g.lineWidth = 1.6;
+        for (var cr = 0; cr < 4; cr += 1) {
+          g.beginPath();
+          g.moveTo(-58 + cr * 22, -28);
+          g.lineTo(-46 + cr * 22, -6);
+          g.lineTo(-54 + cr * 22, 18);
+          g.stroke();
+        }
+        g.save();
+        g.shadowColor = "rgba(130,220,255,0.9)";
+        g.shadowBlur = 8;
+        g.fillStyle = "rgba(205,242,255,0.9)";
+        g.fillRect(44, -40, 4, 80);
+        g.restore();
+      }
+    }
+    g.restore();
   }
+
+  function getTurretSprites(environmentId) {
+    var id = environmentId || "futureTech";
+    if (!TURRET_THEMES[id] && id !== "futureTech") { id = "futureTech"; }
+    if (turretSprites[id]) { return turretSprites[id]; }
+    var base = makeHardwareSprite(paintTurretBase, 0x2F8A11C3, id);
+    var gun = makeHardwareSprite(paintTurretGun, 0x7B1D4E55, id);
+    if (!base || !gun) { return null; }
+    turretSprites[id] = { base: base, gun: gun };
+    return turretSprites[id];
+  }
+
+  B.prewarmTurrets = function (environmentId) { return Boolean(getTurretSprites(environmentId)); };
 
   B.wreckVariantCount = WRECK_VARIANTS;
   B.turretArt = { scale: HARDWARE_SCALE, baseRadius: TURRET_BASE_RADIUS, barrelTip: TURRET_BARREL_TIP };
@@ -4431,7 +4747,7 @@
   B.drawFixedTurret = function (context, tank, drawY) {
     if (!tank || !context) { return false; }
     if (!ensure(context)) { return false; }
-    var sprites = getTurretSprites();
+    var sprites = getTurretSprites(tank.environmentId || "futureTech");
     if (!sprites) { return false; }
     var view = TankGame.View;
     var pitched = Boolean(view && view.isPitched());

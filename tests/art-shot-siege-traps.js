@@ -26,9 +26,11 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   document.getElementById('startButton').click();
   await waitFor(() => game.state === 'COUNTDOWN' || game.state === 'CINEMATIC' || game.state === 'PLAYING', 8000, '进入倒计时');
-  game.environmentOverride = 'futureTech';
+  const artEnv = new URLSearchParams(location.search).get('artEnv') || 'futureTech';
+  const baseLevel = { futureTech: 6, ancientRuins: 12, darkTunnel: 18, forbiddenLab: 24, cloudOcean: 30, frostOutpost: 36 }[artEnv] || 6;
+  game.environmentOverride = artEnv;
   game.setMode('endless');
-  game.endlessLevel = 6;
+  game.endlessLevel = baseLevel;
   game.resetWorld(false);
   game.countdown = 0.05;
   game.countdownTick = 1;
@@ -46,12 +48,18 @@
   const py = game.player.y;
   // 2026-12-28 M2.5：机关重画后立柱 / 电容罐更高，行距从 160 拉到 200，整体再上移 60，
   // 既避免上下行互相遮挡，又保证四行都落在 1440×900 实机画面内。
-  const rows = [
-    { type: 'proximityMine', dy: -360 },
-    { type: 'highVoltageCapacitor', dy: -160 },
-    { type: 'electromagneticField', dy: 40 },
-    { type: 'droneStation', dy: 240 }
-  ];
+  const rowsByEnv = {
+    futureTech: ['proximityMine', 'highVoltageCapacitor', 'electromagneticField', 'droneStation'],
+    ancientRuins: ['fallingTile', 'poisonArrowWall', 'stonePendulum', 'rollingStone', 'sacredBrazier', 'sacrificeAltar', 'resurrectionAltar', 'sarcophagus', 'quicksand'],
+    darkTunnel: ['spikeTrap', 'gasBarrel'],
+    forbiddenLab: ['poisonPool', 'acidDrip', 'gasVent', 'explosiveBarrel'],
+    cloudOcean: ['thunderCloud', 'whirlpool', 'windZone'],
+    frostOutpost: ['icePatch', 'icicle', 'heater']
+  };
+  const types = rowsByEnv[artEnv] || rowsByEnv.futureTech;
+  const gap = types.length > 5 ? 112 : (types.length > 3 ? 180 : 230);
+  const startDy = -((types.length - 1) * gap) / 2;
+  const rows = types.map(function (type, index) { return { type: type, dy: startDy + index * gap }; });
   const states = ['idle', 'warning', 'active', 'broken'];
   rows.forEach(function (row) {
     [-450, -150, 150, 450].forEach(function (dx, index) {

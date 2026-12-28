@@ -24,6 +24,16 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   document.getElementById('startButton').click();
   await waitFor(() => game.selectedMode === 'endless' && game.state === 'PLAYING', 12000, '无尽开战');
+  const artEnv = new URLSearchParams(location.search).get('artEnv') || 'futureTech';
+  const baseLevel = { futureTech: 6, ancientRuins: 12, darkTunnel: 18, forbiddenLab: 24, cloudOcean: 30, frostOutpost: 36 }[artEnv] || 6;
+  game.environmentOverride = artEnv;
+  game.setMode('endless');
+  game.endlessLevel = baseLevel - 3;
+  game.resetWorld(false);
+  game.countdown = 0.05;
+  game.countdownTick = 1;
+  game.state = 'COUNTDOWN';
+  await waitFor(() => game.state === 'PLAYING', 15000, '目标环境中盘关进入战斗');
   game.state = 'PAUSED';
   game.updateCamera = function () {};
   game.player.invulnerable = 9999;
