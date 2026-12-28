@@ -222,7 +222,7 @@
     // east-inner 路线与 (4710,1830) 敌军出生点顶住，只能向东、向南扩），内院落点全部重排，
     // 任意两个活动单位间距 ≥90px。胜利条件 / +100 / 出兵周期 / 上限 2 / 机关数值均未动。
     siege: {
-      enabledEnvironments: ["futureTech", "darkTunnel", "cloudOcean", "frostOutpost"],
+      enabledEnvironments: ["futureTech", "darkTunnel", "cloudOcean", "frostOutpost", "forbiddenLab"],
       anchor: { x: 5310, y: 1530, column: 88, row: 25 },
       bounds: { x: 4890, y: 1185, width: 1120, height: 930 },
       reserve: { x: 4800, y: 1140, width: 1320, height: 1020 },
@@ -259,10 +259,27 @@
       engineerSpawnPoints: [{ x: 5330, y: 1290 }, { x: 5570, y: 1290 }],
       alarm: { delay: 1, count: 2 },
       baseDefenseTrapSites: [{ x: 5060, y: 1878 }, { x: 5110, y: 1725 }],
+      // 2026-12-28 夜班：其余五环境的基地防御机关体型差异大（漩涡 / 冰面 / 地刺 / 陷落地砖），
+      // 门左落点会压到左门炮塔基座；仅对非未来科技使用按环境覆盖，未来科技坐标保持不变。
+      baseDefenseSitesByEnv: {
+        ancientRuins: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        darkTunnel: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        forbiddenLab: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        cloudOcean: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        frostOutpost: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }]
+      },
       secondLayerSites: {
         west: { x: 5020, y: 1420 },
         center: { x: 5400, y: 1600 },
         east: { x: 5800, y: 1720 }
+      },
+      // 大体型 / 高机关避开内院炮塔、核心与信标；只覆盖指定环境，未来科技落点不动。
+      secondLayerSitesByEnv: {
+        ancientRuins: { center: { x: 5320, y: 1530 } },
+        darkTunnel: { center: { x: 5320, y: 1540 } },
+        forbiddenLab: { west: { x: 5020, y: 1370 }, center: { x: 5280, y: 1530 } },
+        cloudOcean: { center: { x: 5320, y: 1540 } },
+        frostOutpost: { center: { x: 5320, y: 1540 } }
       },
       trapSchedule: {
         futureTech: [
@@ -284,6 +301,11 @@
           { type: "icicle", site: "west", minStage: 1 },
           { type: "heater", site: "center", minStage: 3 },
           { type: "icePatch", site: "east", minStage: 5 }
+        ],
+        forbiddenLab: [
+          { type: "gasVent", site: "west", minStage: 1 },
+          { type: "poisonPool", site: "center", minStage: 3 },
+          { type: "explosiveBarrel", site: "east", minStage: 5 }
         ]
       }
     },

@@ -154,6 +154,16 @@ assert.deepStrictEqual(frostGame.traps.filter(function (trap) { return trap.base
   ["icePatch", "icePatch"], "寒霜前哨基地防御仍为双冰面");
 assert.strictEqual(frostGame.traps.find(function (trap) { return trap.secondLayer; }).type, "icicle");
 
+var labGame = createGame(1, "forbiddenLab");
+assert.ok(labGame.siege, "禁区密所启用新城堡");
+assert.strictEqual(labGame.siege.environmentId, "forbiddenLab");
+assert.strictEqual(labGame.siege.id, "forbiddenLab-citadel");
+assert.strictEqual(labGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "禁区密所第 1 关：2 酸液滴落 + 1 毒气喷口");
+assert.strictEqual(labGame.traps.length, 10, "禁区密所第 1 关：随机 7 + 基地 2 + 第二层 1");
+assert.deepStrictEqual(labGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
+  ["acidDrip", "acidDrip"], "禁区密所基地防御仍为双酸液滴落");
+assert.strictEqual(labGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasVent");
+
 // 旧环境与其它模式不启用新城堡。
 var legacy = createGame(7, "ancientRuins");
 assert.strictEqual(legacy.siege, null, "古老遗迹在 M1 仍走旧基地");

@@ -157,7 +157,8 @@
   Game.prototype.setupSiegeTraps = function (environmentId, rng, used) {
     var siege = Rework.siege;
     var baseDefenseTypes = (Rework.enemyBase.baseDefenseTraps && Rework.enemyBase.baseDefenseTraps[environmentId]) || [];
-    var baseSites = siege.baseDefenseTrapSites || [];
+    var baseSiteOverrides = siege.baseDefenseSitesByEnv && siege.baseDefenseSitesByEnv[environmentId];
+    var baseSites = baseSiteOverrides || siege.baseDefenseTrapSites || [];
     baseDefenseTypes.forEach(function (type, index) {
       var definition = Rules.getTrapDefinition(type);
       var site = baseSites[index];
@@ -177,7 +178,9 @@
     schedule.forEach(function (entry) {
       if (stage < entry.minStage) { return; }
       var definition = Rules.getTrapDefinition(entry.type);
-      var site = siege.secondLayerSites && siege.secondLayerSites[entry.site];
+      var siteOverrides = siege.secondLayerSitesByEnv && siege.secondLayerSitesByEnv[environmentId];
+      var site = (siteOverrides && siteOverrides[entry.site]) ||
+        (siege.secondLayerSites && siege.secondLayerSites[entry.site]);
       if (!definition || !site) { return; }
       var cell = { x: site.x, y: site.y, column: Math.floor(site.x / tileSize), row: Math.floor(site.y / tileSize) };
       var trap = this.createTrap(entry.type, cell, rng);

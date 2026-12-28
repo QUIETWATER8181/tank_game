@@ -55,7 +55,7 @@
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
     "js/config.js": "de0f7421",
-    "js/rework-config.js": "e4beb1c2",
+    "js/rework-config.js": "0698474d",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "832bba2d",
     "js/quality.js": "0707f36d",
@@ -75,7 +75,7 @@
     "js/boss.js": "e49d1d58",
     "js/multiplayer.js": "61cd2c98",
     "js/field-skills.js": "c0e3d363",
-    "js/rework-traps.js": "534ed3b3",
+    "js/rework-traps.js": "1cdd35b5",
     "js/scene-art.js": "ace2a605",
     "js/tank-art.js": "f56f2520",
     "js/trap-art.js": "7856a759",
