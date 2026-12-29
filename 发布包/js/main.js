@@ -1340,6 +1340,8 @@ window.__steel2dBoot = function () {
     });
     var stage = document.getElementById("gameStage");
     if (stage) { stage.classList.toggle("is-25d", pitched); }
+    // 预渲染 3/4 图集：引擎就绪 / 切视角时就开始下载当前档位（懒加载仍在，图集未就绪时走旧渲染）。
+    if (TankGame.TankPrerender && TankGame.TankPrerender.preload) { TankGame.TankPrerender.preload(); }
   }
 
   function toggleView() {

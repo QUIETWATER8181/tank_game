@@ -213,6 +213,13 @@
     muzzleDistance: muzzleDistance,
     depthY: depthY,
     frameIndex: frameIndex,
+    // 提前开始下载当前档位的图集（main.js 在引擎就绪 / 切换视角时调用）：
+    // 慢网络下让下载与菜单操作重叠，进入未来科技关卡时通常已就绪。
+    preload: function () {
+      var key = setKeyFor(TankGame.View);
+      if (key) { ensureLoaded(key); }
+      return key;
+    },
     // 探针 / 文档用
     info: function () {
       return {

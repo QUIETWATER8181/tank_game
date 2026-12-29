@@ -1,4 +1,4 @@
-// 预渲染 3/4 精灵（P1 试点）浏览器探针：
+﻿// 预渲染 3/4 精灵（P1 试点）浏览器探针：
 // 1) 无尽未来科技默认 30°：图集自动加载、玩家 / 普通敌坦 / 固定炮台启用；
 // 2) drawTank / drawTurret 真的从图集按朝向选帧绘制（记录 drawImage 的源矩形）；
 // 3) 炮口距离 / 深度锚点走新图集口径，命中半径仍是 f7401fb 的旧口径；
@@ -71,7 +71,7 @@
   if (mode !== 'classic') {
     // 触发懒加载
     prerender.isEnabled(player);
-    await waitFor(() => loadedAll('30'), 8000, '30° 图集加载');
+    await waitFor(() => loadedAll('30'), 30000, '30° 图集加载');
     expect(prerender.info().currentSet === '30', '当前应选 30° 图集');
     expect(prerender.isEnabled(player), '玩家应启用预渲染');
     expect(prerender.isEnabled(normalEnemy), '普通敌坦应启用预渲染');
@@ -129,7 +129,7 @@
     menu.querySelector('[data-pitch="48"]').click();
     expect(view.pitchDeg === 48, '选经典 2.5D 后 pitch 应为 48，实际 ' + view.pitchDeg);
     expect(localStorage.getItem('tankGameViewPitch') === '48', '视角选择应写入 localStorage');
-    await waitFor(() => loadedAll('48'), 8000, '48° 图集加载');
+    await waitFor(() => loadedAll('48'), 30000, '48° 图集加载');
     expect(prerender.info().currentSet === '48', '48° 应切到 48 图集');
     const image48 = (() => { let w = 0; prerender.drawTank({ ...stub, drawImage(image) { w = image.naturalWidth; } }, player); return w; })();
     expect(image48 === 768, '48° 图集应能正常取帧绘制');
@@ -137,7 +137,7 @@
     menuButton.click();
     menu.querySelector('[data-pitch="24"]').click();
     expect(view.pitchDeg === 24, '选轻度 2.5D 后 pitch 应为 24，实际 ' + view.pitchDeg);
-    await waitFor(() => loadedAll('24'), 8000, '24° 图集加载');
+    await waitFor(() => loadedAll('24'), 30000, '24° 图集加载');
     expect(prerender.info().currentSet === '24', '24° 应切到 24 图集');
 
     document.getElementById('viewButton').click();

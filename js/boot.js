@@ -61,7 +61,7 @@
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "c180d8b1",
     "js/tank-prerender-atlas.js": "267143a1",
-    "js/tank-prerender.js": "998a3d69",
+    "js/tank-prerender.js": "ebc45232",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",
@@ -88,7 +88,7 @@
     "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "61447216",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "d6b7b3b0"
+    "js/main.js": "bd71ae5b"
   };
   // @generated-end
 
