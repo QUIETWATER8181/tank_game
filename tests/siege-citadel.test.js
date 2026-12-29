@@ -108,18 +108,25 @@ assert.deepStrictEqual(fixedTraps.filter(function (trap) { return trap.baseDefen
 var capacitor = fixedTraps.find(function (trap) { return trap.type === "highVoltageCapacitor"; });
 assert.ok(capacitor && capacitor.x === 5020 && capacitor.y === 1420, "第二层电容箱在 W 点");
 assert.strictEqual(capacitor.baseDefense, undefined, "第二层机关不冒充 2 个 baseDefenseTraps");
-assert.strictEqual(game.traps.length, 11, "未来科技第 1 关总机关 11：随机 8 + 基地 2 + 第二层 1");
-assert.strictEqual(Rework.environmentTrapPools.futureTech.reduce(function (sum, entry) { return sum + entry.count; }, 0), 8, "随机机关池配额不变");
+assert.strictEqual(game.traps.length, 15, "未来科技第 1 关总机关 15：基础随机 8 + 方案A额外 4 + 基地 2 + 第二层 1");
+assert.strictEqual(Rework.environmentTrapPools.futureTech.reduce(function (sum, entry) { return sum + entry.count; }, 0), 8, "基础随机池配额保持 8，额外数量由方案A配置叠加");
+assert.deepStrictEqual(Rework.trapPlacement.randomTrapScaling, { enabled: true, baseExtra: 4, extraPerLayer: 2, maxExtra: 12 }, "方案A配置");
+assert.strictEqual(game._randomTrapLayer, 1);
+assert.strictEqual(game._randomTrapExtra, 4);
+assert.ok(game.traps.filter(function (trap) { return !trap.siegeTrap; }).every(function (trap) {
+  var reserve = game.worldMap.siegeReserve;
+  return trap.x < reserve.x || trap.x > reserve.x + reserve.width || trap.y < reserve.y || trap.y > reserve.y + reserve.height;
+}), "额外随机机关仍只落在城堡净空之外");
 
 var stageThree = createGame(3);
 var stageThreeFixed = stageThree.traps.filter(function (trap) { return trap.siegeTrap; });
 assert.strictEqual(stageThreeFixed.length, 4, "第 3 关再加电磁场");
 assert.strictEqual(stageThreeFixed.find(function (trap) { return trap.type === "electromagneticField"; }).powerRequired, true);
-assert.strictEqual(stageThree.traps.length, 12, "未来科技第 3 关总机关 12");
+assert.strictEqual(stageThree.traps.length, 16, "未来科技第 3 关总机关 16：随机 12 + 基地 2 + 第二层 2");
 assert.strictEqual(stageThree.enemies.find(function (enemy) { return enemy.siegeTurretId === "inner"; }).turretWeapon, "mortar", "内院炮塔第 3 关用迫击炮");
 var stageFive = createGame(5);
 assert.strictEqual(stageFive.traps.filter(function (trap) { return trap.siegeTrap; }).length, 5, "第 5 关再加无人机站点");
-assert.strictEqual(stageFive.traps.length, 13, "未来科技第 5 关总机关 13");
+assert.strictEqual(stageFive.traps.length, 17, "未来科技第 5 关总机关 17：随机 12 + 基地 2 + 第二层 3");
 assert.strictEqual(stageFive.traps.find(function (trap) { return trap.type === "droneStation" && trap.secondLayer; }).powerRequired, true);
 
 // 夜班试点：阴暗地道启用新城堡，使用同一套几何但环境 ID 跟随地图。
@@ -129,7 +136,7 @@ assert.strictEqual(tunnelGame.siege.environmentId, "darkTunnel");
 assert.strictEqual(tunnelGame.siege.id, "darkTunnel-citadel");
 assert.strictEqual(tunnelGame.worldMap.siege, tunnelGame.siege);
 assert.strictEqual(tunnelGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "阴暗地道第 1 关：2 基地防御 + 1 瓦斯桶");
-assert.strictEqual(tunnelGame.traps.length, 8, "阴暗地道第 1 关：随机 5 + 基地 2 + 第二层 1");
+assert.strictEqual(tunnelGame.traps.length, 12, "阴暗地道第 1 关：随机 5 + 方案A额外 4 + 基地 2 + 第二层 1");
 assert.deepStrictEqual(tunnelGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
   ["spikeTrap", "spikeTrap"], "阴暗地道基地防御仍为双地刺");
 assert.strictEqual(tunnelGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasBarrel");
@@ -139,7 +146,7 @@ assert.ok(cloudGame.siege, "云端海洋启用新城堡");
 assert.strictEqual(cloudGame.siege.environmentId, "cloudOcean");
 assert.strictEqual(cloudGame.siege.id, "cloudOcean-citadel");
 assert.strictEqual(cloudGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "云端海洋第 1 关：2 漩涡 + 1 狂风带");
-assert.strictEqual(cloudGame.traps.length, 7, "云端海洋第 1 关：随机 4 + 基地 2 + 第二层 1");
+assert.strictEqual(cloudGame.traps.length, 11, "云端海洋第 1 关：随机 4 + 方案A额外 4 + 基地 2 + 第二层 1");
 assert.deepStrictEqual(cloudGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
   ["whirlpool", "whirlpool"], "云端海洋基地防御仍为双漩涡");
 assert.strictEqual(cloudGame.traps.find(function (trap) { return trap.secondLayer; }).type, "windZone");
@@ -149,7 +156,7 @@ assert.ok(frostGame.siege, "寒霜前哨启用新城堡");
 assert.strictEqual(frostGame.siege.environmentId, "frostOutpost");
 assert.strictEqual(frostGame.siege.id, "frostOutpost-citadel");
 assert.strictEqual(frostGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "寒霜前哨第 1 关：2 冰面 + 1 冰锥");
-assert.strictEqual(frostGame.traps.length, 9, "寒霜前哨第 1 关：随机 6 + 基地 2 + 第二层 1");
+assert.strictEqual(frostGame.traps.length, 13, "寒霜前哨第 1 关：随机 6 + 方案A额外 4 + 基地 2 + 第二层 1");
 assert.deepStrictEqual(frostGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
   ["icePatch", "icePatch"], "寒霜前哨基地防御仍为双冰面");
 assert.strictEqual(frostGame.traps.find(function (trap) { return trap.secondLayer; }).type, "icicle");
@@ -159,7 +166,7 @@ assert.ok(labGame.siege, "禁区密所启用新城堡");
 assert.strictEqual(labGame.siege.environmentId, "forbiddenLab");
 assert.strictEqual(labGame.siege.id, "forbiddenLab-citadel");
 assert.strictEqual(labGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, "禁区密所第 1 关：2 酸液滴落 + 1 毒气喷口");
-assert.strictEqual(labGame.traps.length, 10, "禁区密所第 1 关：随机 7 + 基地 2 + 第二层 1");
+assert.strictEqual(labGame.traps.length, 14, "禁区密所第 1 关：随机 7 + 方案A额外 4 + 基地 2 + 第二层 1");
 assert.deepStrictEqual(labGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
   ["acidDrip", "acidDrip"], "禁区密所基地防御仍为双酸液滴落");
 assert.strictEqual(labGame.traps.find(function (trap) { return trap.secondLayer; }).type, "gasVent");
@@ -169,12 +176,15 @@ assert.ok(ruinsGame.siege, "古老遗迹启用新城堡");
 assert.strictEqual(ruinsGame.siege.environmentId, "ancientRuins");
 assert.strictEqual(ruinsGame.siege.id, "ancientRuins-citadel");
 assert.strictEqual(ruinsGame.enemyBase, ruinsGame.siege.core, "enemyBase 兼容句柄指向核心");
-assert.strictEqual(ruinsGame.traps.length, 14, "古老遗迹第 1 关：随机 11 + 基地 2 + 第二层 1");
+assert.strictEqual(ruinsGame.traps.length, 20, "古老遗迹第 2 层第 1 关：随机 11 + 方案A额外 6 + 基地 2 + 第二层 1");
+assert.strictEqual(ruinsGame._randomTrapLayer, 2);
+assert.strictEqual(ruinsGame._randomTrapExtra, 6);
 assert.deepStrictEqual(ruinsGame.traps.filter(function (trap) { return trap.baseDefense; }).map(function (trap) { return trap.type; }),
   ["fallingTile", "fallingTile"], "古老遗迹基地防御仍为双陷落地砖");
 assert.strictEqual(ruinsGame.traps.find(function (trap) { return trap.secondLayer; }).type, "poisonArrowWall");
 
 // 六环境全部启用：无尽六环境都走新城堡，旧基地不再被无尽调用。
+var layerOneTotals = { futureTech: 15, ancientRuins: 18, darkTunnel: 12, forbiddenLab: 14, cloudOcean: 11, frostOutpost: 13 };
 ["futureTech", "ancientRuins", "darkTunnel", "forbiddenLab", "cloudOcean", "frostOutpost"].forEach(function (environmentId) {
   assert.strictEqual(Rework.siege.enabledEnvironments.indexOf(environmentId) !== -1, true, environmentId + " 在启用列表");
   var envGame = createGame(1, environmentId);
@@ -184,6 +194,24 @@ assert.strictEqual(ruinsGame.traps.find(function (trap) { return trap.secondLaye
   assert.strictEqual(envGame.worldMap.siege, envGame.siege);
   assert.strictEqual(envGame.enemyBase, envGame.siege.core);
   assert.strictEqual(envGame.traps.filter(function (trap) { return trap.siegeTrap; }).length, 3, environmentId + " 第 1 关基地防御 2 + 第二层 1");
+  assert.strictEqual(envGame.traps.length, layerOneTotals[environmentId], environmentId + " 方案A第 1 层总机关数");
+});
+var maxLayerGame = createGame(43, "futureTech");
+assert.strictEqual(maxLayerGame._randomTrapLayer, 8);
+assert.strictEqual(maxLayerGame._randomTrapExtra, 12, "方案A额外随机机关封顶 +12");
+assert.strictEqual(maxLayerGame.traps.length, 23, "未来科技第 8 层第 1 关：随机 20 + 基地 2 + 第二层 1");
+// 各环境自然首次出现层：额外随机机关随层数递增，且所有额外机关都能成功落点。
+[
+  ["futureTech", 1, 4, 15],
+  ["ancientRuins", 7, 6, 20],
+  ["darkTunnel", 13, 8, 16],
+  ["forbiddenLab", 19, 10, 20],
+  ["cloudOcean", 25, 12, 19],
+  ["frostOutpost", 31, 12, 21]
+].forEach(function (entry) {
+  var scaledGame = createGame(entry[1], entry[0]);
+  assert.strictEqual(scaledGame._randomTrapExtra, entry[2], entry[0] + " 第 " + scaledGame._randomTrapLayer + " 层额外随机机关");
+  assert.strictEqual(scaledGame.traps.length, entry[3], entry[0] + " 自然首次出现层总机关数");
 });
 assert.deepStrictEqual(Rework.siege.trapSchedule.futureTech.map(function (entry) { return entry.powerRequired; }), [undefined, true, true], "未来科技供能依赖保持");
 ["ancientRuins", "darkTunnel", "forbiddenLab", "cloudOcean", "frostOutpost"].forEach(function (environmentId) {

@@ -418,12 +418,20 @@
       minSpacing: 140,
       maxSpawnAttempts: 160,
     },
-    trapPlacement: {
-      avoidAnchorRadius: 230,
-      avoidBossArenaRadius: 260,
-      minSpacing: 92,
-      maxAttempts: 240
-    },
+  trapPlacement: {
+    avoidAnchorRadius: 230,
+    avoidBossArenaRadius: 260,
+    minSpacing: 92,
+    maxAttempts: 240,
+    // 2026-12-29 方案 A：仅无尽模式增加全图随机机关数量，仍只出本环境机关。
+    // 基础额外 +4，每深入一层 +2，上限 +12；不修改任何单个机关的规则 / 数值。
+    randomTrapScaling: {
+      enabled: true,
+      baseExtra: 4,
+      extraPerLayer: 2,
+      maxExtra: 12
+    }
+  },
     traps: {
       // ---- 未来科技 ----
       electromagneticField: {

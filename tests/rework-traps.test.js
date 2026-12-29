@@ -86,12 +86,12 @@ assert.strictEqual(Object.isFrozen(TankGame.ReworkConfig.traps), true);
 assert.strictEqual(TankGame.ReworkConfig.energyCans.energyGain, 20);
 assert.strictEqual(TankGame.ReworkConfig.energyCans.score, 1);
 var expectedCounts = {
-  futureTech: { electromagneticField: 2, electromagneticBarrier: 1, highVoltageCapacitor: 2, proximityMine: 4, magneticConveyor: 1, droneStation: 1 },
-  ancientRuins: { fallingTile: 5, poisonArrowWall: 2, stonePendulum: 1, rollingStone: 1, sacredBrazier: 1, sacrificeAltar: 1, resurrectionAltar: 1, sarcophagus: 1, quicksand: 1 },
-  darkTunnel: { spikeTrap: 5, gasBarrel: 3 },
-  forbiddenLab: { poisonPool: 2, acidDrip: 4, gasVent: 2, explosiveBarrel: 2 },
-  cloudOcean: { thunderCloud: 2, whirlpool: 3, windZone: 2 },
-  frostOutpost: { icePatch: 5, icicle: 3, heater: 1 }
+  futureTech: { electromagneticField: 3, electromagneticBarrier: 2, highVoltageCapacitor: 3, proximityMine: 5, magneticConveyor: 1, droneStation: 1 },
+  ancientRuins: { fallingTile: 6, poisonArrowWall: 3, stonePendulum: 2, rollingStone: 2, sacredBrazier: 1, sacrificeAltar: 1, resurrectionAltar: 1, sarcophagus: 1, quicksand: 1 },
+  darkTunnel: { spikeTrap: 7, gasBarrel: 5 },
+  forbiddenLab: { poisonPool: 3, acidDrip: 5, gasVent: 3, explosiveBarrel: 3 },
+  cloudOcean: { thunderCloud: 4, whirlpool: 4, windZone: 3 },
+  frostOutpost: { icePatch: 7, icicle: 4, heater: 2 }
 };
 TankGame.ReworkConfig.environments.forEach(function (environment) {
   var game = createGame(environment.id);

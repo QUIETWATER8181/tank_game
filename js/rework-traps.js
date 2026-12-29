@@ -87,6 +87,19 @@
     return null;
   }
 
+  // 2026-12-29 方案 A：在不改机关数值的前提下，把额外随机机关按环境随机池顺序轮转分配，
+  // 避免只堆某一种机关；返回新数组，不改冻结的 ReworkConfig。
+  function expandRandomTrapPool(pool, extra) {
+    var entries = (pool || []).map(function (entry) {
+      return { type: entry.type, count: entry.count };
+    });
+    if (!(extra > 0) || !entries.length) { return entries; }
+    for (var index = 0; index < extra; index += 1) {
+      entries[index % entries.length].count += 1;
+    }
+    return entries;
+  }
+
   Game.prototype.setupEnvironmentContent = function () {
     ensure(this);
     this.traps = [];
@@ -101,8 +114,21 @@
     var rng = createRng(seed);
     this._trapRng = rng;
     var used = [];
-    var pool = Rework.environmentTrapPools[environmentId] || [];
     var placement = Rework.trapPlacement;
+    // 方案 A 只作用于无尽：层数越深，随机池越大；其他模式保持原池。
+    var scaling = placement.randomTrapScaling || {};
+    var layer = this.selectedMode === "endless" && Rules.getEndlessLayer
+      ? Rules.getEndlessLayer(this.endlessLevel) : 1;
+    var extraRandomTraps = 0;
+    if (this.selectedMode === "endless" && scaling.enabled !== false) {
+      var baseExtra = Math.max(0, Number(scaling.baseExtra) || 0);
+      var perLayer = Math.max(0, Number(scaling.extraPerLayer) || 0);
+      var maxExtra = Math.max(0, Number(scaling.maxExtra) || 0);
+      extraRandomTraps = Math.min(maxExtra, baseExtra + perLayer * Math.max(0, layer - 1));
+    }
+    this._randomTrapLayer = layer;
+    this._randomTrapExtra = extraRandomTraps;
+    var pool = expandRandomTrapPool(Rework.environmentTrapPools[environmentId] || [], extraRandomTraps);
     pool.forEach(function (entry) {
       var definition = Rules.getTrapDefinition(entry.type);
       if (!definition) { return; }

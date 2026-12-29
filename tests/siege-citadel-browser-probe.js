@@ -38,7 +38,7 @@
   assert(game.enemyBase === siege.core && siege.core.maxHealth === 560 && siege.core.health === 560, '第 1 关核心 560 HP');
   assert(game.enemies.filter((enemy) => enemy.spawnRole === 'baseTurret').length === 3, '真实开局有 3 座炮塔');
   assert(game.enemies.filter((enemy) => enemy.baseGarrison).length === 2, '真实开局有 2 名常驻守军');
-  assert(game.traps.filter((trap) => trap.siegeTrap).length === 3 && game.traps.length === 11, '真实开局有 2 地雷 + 电容箱，共 11 机关');
+  assert(game.traps.filter((trap) => trap.siegeTrap).length === 3 && game.traps.length === 15, '真实开局有 2 地雷 + 电容箱 + 方案A额外随机机关，共 15 机关');
   assert(Map.validate(game.worldMap).valid && Map.validate(game.worldMap).siegeRoutesClear, '城堡净空后地图 / 四路线仍验证通过');
   assert(Map.circleCollides(game.worldMap, { x: 5110, y: 1850, radius: 23 }), '关闭的正门挡玩家');
   assert(!Map.circleCollides(game.worldMap, { x: 5300, y: 1700, radius: 23 }), '内院可进入');
@@ -99,7 +99,7 @@
   game.player.invulnerable = 9999;
   siege = game.siege;
   const fieldTrap = game.traps.find((trap) => trap.type === 'electromagneticField' && trap.powerRequired);
-  assert(fieldTrap && game.traps.length === 12, '第 3 关有供能电磁场，总机关 12');
+  assert(fieldTrap && game.traps.length === 16, '第 3 关有供能电磁场，总机关 16');
   game.updateTraps(0.1);
   assert(fieldTrap.powered === true, '供能塔存活时电磁场供电');
   Siege.damageStructure(game, siege.pylon, 999, {});
@@ -137,7 +137,8 @@
     turrets: 3,
     garrison: 2,
     fixedTraps: 3,
-    stage3Traps: 12,
+    totalTraps: 15,
+    stage3Traps: 16,
     gate: 'closed -> opening -> open',
     breach: 'intact -> broken',
     shield: 'on -> off',

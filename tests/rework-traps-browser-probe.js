@@ -36,7 +36,7 @@
   document.querySelector('#singleModeSelector [data-mode="endless"]').click();
   await waitFor(() => text('modeValue') === '无尽', 5000, '选中无尽模式');
   document.getElementById('startButton').click();
-  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 11, 8000, '未来科技机关生成（含城堡第二层电容箱）');
+  await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && game.traps.length === 15, 8000, '未来科技机关生成（含方案A额外随机机关与城堡第二层电容箱）');
   assert(game.energyCans.length === 2, '未解锁场地技能时仍生成 2 个能量罐实体');
   assert(game.worldMap.obstacles.filter((obstacle) => obstacle.kind === 'C').length === 2, '能量罐是实体障碍物');
   assert(game.getActiveFieldSkill() === null && !visible('fieldSkillHud') && !visible('crystalHud'), '未解锁时仍隐藏能量 UI');
@@ -91,7 +91,7 @@
 
   // 六个环境逐个重置并真实跑帧，覆盖所有机关的更新与 Canvas 绘制路径。
   const expectedCounts = {
-    futureTech: 11, ancientRuins: 14, darkTunnel: 8, forbiddenLab: 10, cloudOcean: 7, frostOutpost: 9
+    futureTech: 15, ancientRuins: 18, darkTunnel: 12, forbiddenLab: 14, cloudOcean: 11, frostOutpost: 13
   };
   const rendered = {};
   for (const environmentId of Object.keys(expectedCounts)) {
@@ -105,14 +105,14 @@
     assert(game.traps.every((trap) => TankGame.ReworkConfig.traps[trap.type]), environmentId + ' 机关类型已配置');
     assert(game.traps.filter((trap) => trap.baseDefense === true).length === 2, environmentId + ' 基地外围固定防御机关 2 个');
   }
-  assert(rendered.ancientRuins.traps === 14 && rendered.frostOutpost.traps === 9, '六环境循环均完成');
+  assert(rendered.ancientRuins.traps === 18 && rendered.frostOutpost.traps === 13, '六环境循环均完成');
 
   // 最后停在未来科技的电磁场旁，让截图能直接看到机关与能量罐的 Canvas 绘制。
   game.environmentOverride = 'futureTech';
   game.resetWorld(true);
   game.state = 'PLAYING';
   game.player.invulnerable = 999;
-  await waitFor(() => game.traps.length === 11 && game.energyCans.length === 2, 4000, '未来科技视觉定格');
+  await waitFor(() => game.traps.length === 15 && game.energyCans.length === 2, 4000, '未来科技视觉定格');
   const focusField = game.traps.find((trap) => trap.type === 'electromagneticField');
   game.player.x = focusField.x;
   game.player.y = focusField.y + 110;
