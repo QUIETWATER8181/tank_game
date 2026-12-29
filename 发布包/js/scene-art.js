@@ -1309,9 +1309,14 @@
     g.beginPath(); g.arc(0, top - 17, 3.2, 0, Math.PI * 2); g.fill();
     g.shadowBlur = 0;
     // 侧挂电池与线缆
-    g.fillStyle = "#2c4144"; g.strokeStyle = "rgba(255,152,131,0.6)"; g.lineWidth = 1;
-    g.fillRect(-22, -29, 9, 15); g.strokeRect(-22, -29, 9, 15);
-    g.fillStyle = "rgba(255,150,126,0.7)"; g.fillRect(-20, -26, 5, 2); g.fillRect(-20, -21, 5, 2);
+    // 侧挂电池：与塔身同色系的暗金属盒 + 青色 slit，再用支架桁架连回塔身，
+    // 避免小比例下橙红描边看起来像贴在塔上的错位贴纸（2026-12-25 用户反馈）。
+    g.strokeStyle = "rgba(120,160,166,0.75)"; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(-13, -26); g.lineTo(-20, -26); g.moveTo(-13, -17); g.lineTo(-20, -17); g.stroke();
+    g.fillStyle = "#243b42"; g.strokeStyle = "rgba(126,220,232,0.55)"; g.lineWidth = 1;
+    g.fillRect(-24, -30, 10, 16); g.strokeRect(-24, -30, 10, 16);
+    g.fillStyle = "rgba(126,220,232,0.5)"; g.fillRect(-22, -27, 6, 1.6); g.fillRect(-22, -22, 6, 1.6);
+    g.fillStyle = "rgba(10,22,26,0.8)"; g.fillRect(-24, -16, 10, 2);
     g.strokeStyle = "rgba(15,32,36,0.9)"; g.lineWidth = 2.2;
     g.beginPath(); g.moveTo(14, -18); g.bezierCurveTo(27, -9, 21, -3, 30, 3); g.stroke();
     // 旧化：掉漆与雨痕

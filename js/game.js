@@ -684,6 +684,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.player.baseRadius = this.player.radius || 23;
     this.player.character = this.shopData.equippedCharacter || "standard";
     this.player.skin = this.shopData.equippedSkin;
+    // 预渲染 3/4 精灵按环境启用（目前只试点未来科技）；玩家对象也带上环境 id。
+    this.player.environmentId = this.activeEnvironmentId;
     var skinBonus = (Rework.skinBonuses && Rework.skinBonuses[this.player.skin]) || { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 };
     if (skinBonus.healthFlat) {
       this.player.maxHealth = Math.max(1, this.player.maxHealth + skinBonus.healthFlat);

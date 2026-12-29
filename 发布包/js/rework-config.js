@@ -215,6 +215,105 @@
       turretSpawnEntry: "spawnEndlessBaseTurret",
       turretWeaponCycle: ["bullet", "bomb", "mortar"]
     },
+    // 2026-12-25 M1：未来科技无尽攻城城堡。数值是《关卡改造计划 v1》的建议起点，
+    // 与旧 enemyBase 的灰盒 / 单点实现分开；其它环境在 M3 前继续走旧 enemyBase。
+    // 2026-12-25 深夜阵地放大（用户反馈「阵地太小、敌人太密集」）：
+    // 外框 840×600 → 1120×930，净空 1080×840 → 1320×1020；南面改为阶梯形（西南角被
+    // east-inner 路线与 (4710,1830) 敌军出生点顶住，只能向东、向南扩），内院落点全部重排，
+    // 任意两个活动单位间距 ≥90px。胜利条件 / +100 / 出兵周期 / 上限 2 / 机关数值均未动。
+    siege: {
+      enabledEnvironments: ["futureTech", "ancientRuins", "darkTunnel", "forbiddenLab", "cloudOcean", "frostOutpost"],
+      anchor: { x: 5310, y: 1530, column: 88, row: 25 },
+      bounds: { x: 4890, y: 1185, width: 1120, height: 930 },
+      reserve: { x: 4800, y: 1140, width: 1320, height: 1020 },
+      reserveCells: { left: 80, top: 19, right: 101, bottom: 35 },
+      // 内院地面（L 形）：北殿 + 东南扩展院；仅供 siege-art 画地台，不参与规则。
+      court: [
+        { x: 4920, y: 1215, width: 1060, height: 585 },
+        { x: 5350, y: 1800, width: 630, height: 285 }
+      ],
+      walls: [
+        { id: "wallTop", x: 5450, y: 1200, width: 1120, height: 30 },
+        { id: "wallLeftUpper", x: 4905, y: 1315, width: 30, height: 200 },
+        { id: "wallLeftLower", x: 4905, y: 1687.5, width: 30, height: 285 },
+        { id: "wallBottomWestA", x: 4990, y: 1815, width: 140, height: 30 },
+        { id: "wallBottomWestB", x: 5240, y: 1815, width: 160, height: 30 },
+        { id: "wallStep", x: 5335, y: 1965, width: 30, height: 300 },
+        { id: "wallBottomEast", x: 5665, y: 2100, width: 630, height: 30 },
+        { id: "wallRight", x: 5995, y: 1665, width: 30, height: 900 }
+      ],
+      core: { x: 5450, y: 1390, width: 150, height: 140 },
+      gate: { x: 5110, y: 1815, width: 100, height: 30, health: 360, openDuration: 1.5 },
+      breach: { x: 4905, y: 1480, width: 30, height: 130, health: 240 },
+      winch: { x: 6060, y: 1500, width: 44, height: 34, health: 90 },
+      pylon: { x: 5650, y: 1560, width: 50, height: 60, health: 180 },
+      repairBeacon: { x: 5040, y: 1560, width: 50, height: 40, health: 120, interval: 1, healAmount: 12 },
+      turrets: [
+        { id: "gateLeft", label: "左门炮塔", x: 4995, y: 1868, radius: 20, weapon: "bullet" },
+        { id: "gateRight", label: "右门炮塔", x: 5225, y: 1868, radius: 20, weapon: "bullet" },
+        { id: "inner", label: "内院炮塔", x: 5450, y: 1650, radius: 22, weaponCycle: ["bullet", "bomb", "mortar"] }
+      ],
+      garrisonPoints: [{ x: 5150, y: 1620 }, { x: 5750, y: 1620 }],
+      spawnPoints: [{ x: 4960, y: 1920 }, { x: 5040, y: 1920 }, { x: 5120, y: 1920 }, { x: 5200, y: 1920 }],
+      alarmSpawnPoints: [{ x: 5330, y: 1470 }, { x: 5570, y: 1470 }],
+      engineerSpawnPoints: [{ x: 5330, y: 1290 }, { x: 5570, y: 1290 }],
+      alarm: { delay: 1, count: 2 },
+      baseDefenseTrapSites: [{ x: 5060, y: 1878 }, { x: 5110, y: 1725 }],
+      // 2026-12-28 夜班：其余五环境的基地防御机关体型差异大（漩涡 / 冰面 / 地刺 / 陷落地砖），
+      // 门左落点会压到左门炮塔基座；仅对非未来科技使用按环境覆盖，未来科技坐标保持不变。
+      baseDefenseSitesByEnv: {
+        ancientRuins: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        darkTunnel: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        forbiddenLab: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        cloudOcean: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }],
+        frostOutpost: [{ x: 5110, y: 1905 }, { x: 5110, y: 1725 }]
+      },
+      secondLayerSites: {
+        west: { x: 5020, y: 1420 },
+        center: { x: 5400, y: 1600 },
+        east: { x: 5800, y: 1720 }
+      },
+      // 大体型 / 高机关避开内院炮塔、核心与信标；只覆盖指定环境，未来科技落点不动。
+      secondLayerSitesByEnv: {
+        ancientRuins: { center: { x: 5320, y: 1530 } },
+        darkTunnel: { center: { x: 5320, y: 1540 } },
+        forbiddenLab: { west: { x: 5020, y: 1370 }, center: { x: 5280, y: 1530 } },
+        cloudOcean: { center: { x: 5320, y: 1540 } },
+        frostOutpost: { center: { x: 5320, y: 1540 } }
+      },
+      trapSchedule: {
+        futureTech: [
+          { type: "highVoltageCapacitor", site: "west", minStage: 1 },
+          { type: "electromagneticField", site: "center", minStage: 3, powerRequired: true },
+          { type: "droneStation", site: "east", minStage: 5, powerRequired: true }
+        ],
+        darkTunnel: [
+          { type: "gasBarrel", site: "west", minStage: 1 },
+          { type: "spikeTrap", site: "center", minStage: 3 },
+          { type: "gasBarrel", site: "east", minStage: 5 }
+        ],
+        cloudOcean: [
+          { type: "windZone", site: "west", minStage: 1 },
+          { type: "thunderCloud", site: "center", minStage: 3 },
+          { type: "whirlpool", site: "east", minStage: 5 }
+        ],
+        frostOutpost: [
+          { type: "icicle", site: "west", minStage: 1 },
+          { type: "heater", site: "center", minStage: 3 },
+          { type: "icePatch", site: "east", minStage: 5 }
+        ],
+        forbiddenLab: [
+          { type: "gasVent", site: "west", minStage: 1 },
+          { type: "poisonPool", site: "center", minStage: 3 },
+          { type: "explosiveBarrel", site: "east", minStage: 5 }
+        ],
+        ancientRuins: [
+          { type: "poisonArrowWall", site: "west", minStage: 1 },
+          { type: "stonePendulum", site: "center", minStage: 3 },
+          { type: "sacredBrazier", site: "east", minStage: 5 }
+        ]
+      }
+    },
     fixedTurret: {
       health: 200,
       healthGrowth: 0,
@@ -319,12 +418,20 @@
       minSpacing: 140,
       maxSpawnAttempts: 160,
     },
-    trapPlacement: {
-      avoidAnchorRadius: 230,
-      avoidBossArenaRadius: 260,
-      minSpacing: 92,
-      maxAttempts: 240
-    },
+  trapPlacement: {
+    avoidAnchorRadius: 230,
+    avoidBossArenaRadius: 260,
+    minSpacing: 92,
+    maxAttempts: 240,
+    // 2026-12-29 方案 A：仅无尽模式增加全图随机机关数量，仍只出本环境机关。
+    // 基础额外 +4，每深入一层 +2，上限 +12；不修改任何单个机关的规则 / 数值。
+    randomTrapScaling: {
+      enabled: true,
+      baseExtra: 4,
+      extraPerLayer: 2,
+      maxExtra: 12
+    }
+  },
     traps: {
       // ---- 未来科技 ----
       electromagneticField: {
@@ -339,13 +446,13 @@
       },
       highVoltageCapacitor: {
         id: "highVoltageCapacitor", label: "高压电容箱", environmentId: "futureTech",
-        destructible: true, health: 120, hitRadius: 24, effectRadius: 150,
+        destructible: true, health: 120, hitRadius: 40, effectRadius: 150,
         enemyDamage: 60, playerDamage: 20, enemyStun: 3, playerStun: 1.5,
         shortCircuit: 5, electromagnetic: true
       },
       proximityMine: {
         id: "proximityMine", label: "感应地雷", environmentId: "futureTech",
-        destructible: true, health: 40, hitRadius: 16, triggerRadius: 70,
+        destructible: true, health: 40, hitRadius: 30, triggerRadius: 70,
         warning: 0.8, explosionRadius: 100, damage: 30
       },
       magneticConveyor: {
@@ -355,7 +462,7 @@
       },
       droneStation: {
         id: "droneStation", label: "无人机站点", environmentId: "futureTech",
-        destructible: true, health: 120, hitRadius: 28, spawnInterval: 10,
+        destructible: true, health: 120, hitRadius: 40, spawnInterval: 10,
         maxDrones: 3, droneHealth: 1, droneRadius: 14, droneSpeed: 100,
         droneFireInterval: 2, droneRange: 420, droneBulletDamage: 5, droneBulletSpeed: 400,
         droneOrbitRadius: 90, scoreReward: 4, energyReward: 12
@@ -369,13 +476,13 @@
       },
       poisonArrowWall: {
         id: "poisonArrowWall", label: "毒箭墙", environmentId: "ancientRuins",
-        destructible: true, health: 120, hitRadius: 22, laneHalfWidth: 45, range: 650,
+        destructible: true, health: 120, hitRadius: 30, laneHalfWidth: 45, range: 650,
         cooldown: 2.5, arrowSpeed: 520, initialDamagePercent: 0.08,
         poisonDuration: 3, poisonTickPercent: 0.02
       },
       stonePendulum: {
         id: "stonePendulum", label: "石摆锤", environmentId: "ancientRuins",
-        destructible: true, health: 160, hitRadius: 22, armLength: 90, period: 2.4,
+        destructible: true, health: 160, hitRadius: 24, armLength: 90, period: 2.4,
         amplitude: 1.0, centerAngle: Math.PI / 2, headRadius: 24,
         damagePercent: 0.18, knockback: 90, hitCooldown: 0.8
       },
@@ -387,7 +494,7 @@
       },
       sacredBrazier: {
         id: "sacredBrazier", label: "圣火盆", environmentId: "ancientRuins",
-        destructible: true, health: 80, hitRadius: 22, radius: 90,
+        destructible: true, health: 80, hitRadius: 30, radius: 90,
         tickInterval: 0.5, damagePercent: 0.04, dot: true
       },
       sacrificeAltar: {
@@ -397,12 +504,12 @@
       },
       resurrectionAltar: {
         id: "resurrectionAltar", label: "复活祭坛", environmentId: "ancientRuins",
-        destructible: true, health: 160, hitRadius: 26, radius: 180,
+        destructible: true, health: 160, hitRadius: 34, radius: 180,
         interval: 10, healPercent: 0.04
       },
       sarcophagus: {
         id: "sarcophagus", label: "石棺", environmentId: "ancientRuins",
-        destructible: true, health: 120, hitRadius: 26, radius: 180,
+        destructible: true, health: 120, hitRadius: 32, radius: 180,
         delay: 1, reviveHealthPercent: 0.5, shieldGain: 1
       },
       quicksand: {
@@ -418,7 +525,7 @@
       },
       gasBarrel: {
         id: "gasBarrel", label: "瓦斯桶", environmentId: "darkTunnel",
-        destructible: true, health: 60, hitRadius: 22, explosionRadius: 120,
+        destructible: true, health: 60, hitRadius: 26, explosionRadius: 120,
         playerDamagePercent: 0.25, enemyDamage: 60
       },
 
@@ -439,7 +546,7 @@
       },
       explosiveBarrel: {
         id: "explosiveBarrel", label: "化学爆炸桶", environmentId: "forbiddenLab",
-        destructible: true, health: 60, hitRadius: 22, explosionRadius: 130,
+        destructible: true, health: 60, hitRadius: 26, explosionRadius: 130,
         playerDamagePercent: 0.25, enemyDamage: 80
       },
 
@@ -471,7 +578,7 @@
       },
       heater: {
         id: "heater", label: "取暖器", environmentId: "frostOutpost",
-        destructible: true, health: 100, hitRadius: 22, radius: 140
+        destructible: true, health: 100, hitRadius: 28, radius: 140
       }
     },
     environmentTrapPools: {

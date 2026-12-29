@@ -111,6 +111,9 @@ window.__steel2dBoot = function () {
   var muteButton = document.getElementById("muteButton");
   var fullscreenButton = document.getElementById("fullscreenButton");
   var viewButton = document.getElementById("viewButton");
+  var viewMenuButton = document.getElementById("viewMenuButton");
+  var viewMenu = document.getElementById("viewMenu");
+  var viewMenuOptions = viewMenu ? Array.prototype.slice.call(viewMenu.querySelectorAll("[data-pitch]")) : [];
   var modeOptions = singleModeSelector.querySelectorAll(".mode-option");
   var pauseButton = document.getElementById("pauseButton");
   var pauseGiftButton = document.getElementById("pauseGiftButton");
@@ -1316,12 +1319,25 @@ window.__steel2dBoot = function () {
 
   function syncViewButton() {
     if (!viewButton || !TankGame.View) { return; }
-    var pitched = TankGame.View.isPitched();
+    var view = TankGame.View;
+    var pitched = view.isPitched();
+    var preset = view.presetLabel();
     viewButton.textContent = pitched ? "◈" : "◇";
-    var label = pitched ? "2.5D 视角：开（点击切回 2D）" : "2.5D 视角：关（点击开启）";
+    var label = pitched
+      ? ("视角：" + preset + "（" + Math.round(view.pitchDeg) + "°），点击切回 2D")
+      : "视角：2D 平铺，点击开启 2.5D";
     viewButton.title = label;
     viewButton.setAttribute("aria-label", label);
     viewButton.setAttribute("aria-pressed", pitched ? "true" : "false");
+    if (viewMenuButton) {
+      viewMenuButton.title = "选择视角，当前 " + preset;
+      viewMenuButton.setAttribute("aria-label", "选择视角，当前 " + preset);
+    }
+    viewMenuOptions.forEach(function (option) {
+      var active = Math.abs(Number(option.dataset.pitch) - view.pitchDeg) < 0.6;
+      option.classList.toggle("is-active", active);
+      option.setAttribute("aria-checked", active ? "true" : "false");
+    });
     var stage = document.getElementById("gameStage");
     if (stage) { stage.classList.toggle("is-25d", pitched); }
   }
@@ -1329,6 +1345,13 @@ window.__steel2dBoot = function () {
   function toggleView() {
     if (!TankGame.View) { return; }
     TankGame.View.toggle();
+    if (game.updateCamera) { game.updateCamera(0, true); }
+    syncViewButton();
+  }
+
+  function setViewPitch(degrees) {
+    if (!TankGame.View) { return; }
+    TankGame.View.setPitch(degrees);
     if (game.updateCamera) { game.updateCamera(0, true); }
     syncViewButton();
   }
@@ -1726,6 +1749,30 @@ window.__steel2dBoot = function () {
     viewButton.addEventListener("click", function () {
       toggleView();
       canvas.focus();
+    });
+  }
+
+  if (viewMenuButton && viewMenu) {
+    viewMenuButton.addEventListener("click", function (event) {
+      event.stopPropagation();
+      var open = viewMenu.hidden;
+      viewMenu.hidden = !open;
+      viewMenuButton.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    viewMenuOptions.forEach(function (option) {
+      option.addEventListener("click", function (event) {
+        event.stopPropagation();
+        setViewPitch(Number(option.dataset.pitch));
+        viewMenu.hidden = true;
+        viewMenuButton.setAttribute("aria-expanded", "false");
+        canvas.focus();
+      });
+    });
+    document.addEventListener("click", function () {
+      if (!viewMenu.hidden) {
+        viewMenu.hidden = true;
+        viewMenuButton.setAttribute("aria-expanded", "false");
+      }
     });
   }
 

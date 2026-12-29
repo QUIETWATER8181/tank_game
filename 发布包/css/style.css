@@ -126,6 +126,85 @@ button:focus-visible {
   line-height: 1;
 }
 
+.view-control {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+
+.view-button {
+  border-radius: 4px 0 0 4px;
+}
+
+.view-menu-button {
+  width: 20px;
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  font-size: 10px;
+  line-height: 1;
+  color: #aab8b1;
+}
+
+.view-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 31;
+  display: grid;
+  gap: 4px;
+  width: 210px;
+  padding: 6px;
+  border: 1px solid rgba(140, 246, 195, 0.42);
+  border-radius: 6px;
+  background: rgba(8, 18, 14, 0.97);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+}
+
+.view-menu[hidden] {
+  display: none;
+}
+
+.view-menu-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #d9eee4;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.view-menu-option strong {
+  font-size: 13px;
+}
+
+.view-menu-option span {
+  color: #8aa39a;
+  font-size: 11px;
+}
+
+.view-menu-option:hover,
+.view-menu-option:focus-visible {
+  border-color: rgba(140, 246, 195, 0.5);
+  background: rgba(140, 246, 195, 0.08);
+}
+
+.view-menu-option.is-active {
+  border-color: #8cf6c3;
+  background: rgba(140, 246, 195, 0.12);
+}
+
+.view-menu-option.is-active strong {
+  color: #8cf6c3;
+}
+
 .view-button[aria-pressed="true"] {
   color: #8cf6c3;
   border-color: rgba(140, 246, 195, 0.62);
@@ -2071,6 +2150,14 @@ kbd {
   .icon-button {
     width: 32px;
     height: 32px;
+  }
+
+  .view-menu-button {
+    width: 16px;
+  }
+
+  .view-menu {
+    width: min(210px, calc(100vw - 24px));
   }
 
   .help-button {

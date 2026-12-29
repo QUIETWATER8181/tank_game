@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build:3d": "node tools/build-3d.js",
+    "prerender:tanks": "node tools/prerender-tank/build.js",
     "stamp:versions": "node tools/stamp-versions.js",
     "serve": "node tools/pseudo3d/serve.js",
     "sync:release": "node tools/sync-release.js",

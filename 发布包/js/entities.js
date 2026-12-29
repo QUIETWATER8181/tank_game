@@ -10,6 +10,17 @@
     elite: { scale: 0.18, muzzleDistance: 49, pixelated: true },
     boss: { scale: 0.27, muzzleDistance: 56, pixelated: false }
   };
+  // 贴图内容（alpha 包围盒）在 visualScale = 1 时的地面足迹（世界像素）。
+  // 2.5D 斜俯视下车体顶面随地面一起压扁，所以可见足迹的宽 / 深比整张 512 画布小得多；
+  // 命中与深度排序都按这里的真实足迹走，不再拿画布尺寸或旧的小圆硬套。
+  var tankFootprints = {
+    player: { halfWidth: 31.6, halfDepth: 16.1, hitRadius: 32 },
+    enemy: { halfWidth: 33.7, halfDepth: 22.4, hitRadius: 30 },
+    elite: { halfWidth: 40.2, halfDepth: 27.6, hitRadius: 36 },
+    boss: { halfWidth: 43.1, halfDepth: 23.8, hitRadius: 39 }
+  };
+  var TURRET_HIT_RADIUS = 40;
+  var TURRET_HALF_DEPTH = 40;
   var tankSprites = {};
   var futureTechSprites = {};
   var silverTankSprites = {};
@@ -112,7 +123,6 @@
       context.save();
       context.globalAlpha = ghost;
       context.translate(tank.x, drawY + extrude * (1 - step / SIDE_STEPS));
-      billboard(context);
       context.rotate(angle);
       context.scale(scale, scale);
       context.drawImage(silhouette, -256, -256, 512, 512);
@@ -132,7 +142,6 @@
     context.save();
     context.globalAlpha = shadow ? 0.48 : (tank.stealthed ? 0.18 : (tank.ghost ? 0.28 : 1));
     context.translate(tank.x, drawY);
-    billboard(context);
     context.rotate(angle);
     context.scale((tank.visualScale || 1) * definition.scale, (tank.visualScale || 1) * definition.scale);
     context.imageSmoothingEnabled = !definition.pixelated;
@@ -529,7 +538,6 @@
     var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
     context.save();
     context.translate(tank.x, drawY);
-    billboard(context);
     context.rotate(tank.bodyAngle);
     context.scale(scale, scale);
     context.shadowColor = "rgba(0, 0, 0, 0.65)";
@@ -570,7 +578,6 @@
     var time = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) / 1000;
     context.save();
     context.translate(tank.x, drawY);
-    billboard(context);
     context.rotate(tank.bodyAngle);
     context.scale(scale, scale);
     context.shadowColor = "rgba(0, 0, 0, 0.65)";
@@ -612,7 +619,8 @@
       (tank.team === "player" && tank.skin === "silverTank" ? getSilverTankSprites() :
         (tank.team === "player" && tank.skin === "lavaCore" ? getLavaCoreSprites() : tankSprites[key]));
     if (!sprites || !spriteReady(sprites.hull) || !spriteReady(sprites.turret)) { return false; }
-    drawSpriteLayer(context, sprites.hull, tank, tank.bodyAngle, drawY, definition, shadow, 14);
+    var sideExtrude = TankGame.View && TankGame.View.isPitched() ? TankGame.View.lift : 14;
+    drawSpriteLayer(context, sprites.hull, tank, tank.bodyAngle, drawY, definition, shadow, sideExtrude);
     drawSpriteLayer(context, sprites.turret, tank, tank.turretAngle, drawY, definition, shadow, 10);
     return true;
   }
@@ -879,12 +887,14 @@
         return;
       }
       if (turret) {
-        drawFixedTurret(context, tank, drawY);
+        var prerenderedTurret = Boolean(TankGame.TankPrerender && TankGame.TankPrerender.drawTurret(context, tank));
+        if (!prerenderedTurret) { drawFixedTurret(context, tank, drawY); }
         context.save();
         context.translate(tank.x, drawY);
         billboard(context);
-        // 新炮台贴图比原版矢量炮台高一截，血条要跟着抬；2D 保持原版的 -51
-        var barTop = (TankGame.View && TankGame.View.isPitched()) ? 66 : 51;
+        // 新炮台贴图比原版矢量炮台高一截，血条要跟着抬；2D 保持原版的 -51。
+        // 预渲染 3/4 炮台以地面为锚点，精灵顶只到地面上方约 36px，血条不用再抬到 66。
+        var barTop = prerenderedTurret ? 44 : ((TankGame.View && TankGame.View.isPitched()) ? 66 : 51);
         context.fillStyle = "rgba(20, 18, 14, 0.86)";
         context.fillRect(-33 * scale, -barTop * scale, 66 * scale, 6);
         context.fillStyle = "#d3a448";
@@ -895,11 +905,11 @@
       }
       if (tank.team === "player" && tank.skin === "futureTech") { drawFutureTechEffects(context, tank, drawY, false); }
       if (tank.team === "player" && tank.skin === "lavaCore") { drawLavaCoreEffects(context, tank, drawY, false); }
-      if (!drawTankSprites(context, tank, drawY, shadow)) {
+      var prerenderedTank = Boolean(TankGame.TankPrerender && TankGame.TankPrerender.drawTank(context, tank));
+      if (!prerenderedTank && !drawTankSprites(context, tank, drawY, shadow)) {
         context.save();
         context.globalAlpha = shadow ? 0.48 : (tank.ghost ? 0.28 : 1);
         context.translate(tank.x, drawY);
-        billboard(context);
         context.rotate(tank.bodyAngle);
         context.scale(scale, scale);
         context.shadowColor = "rgba(0, 0, 0, 0.55)";
@@ -929,7 +939,6 @@
         context.save();
         context.globalAlpha = shadow ? 0.48 : (tank.ghost ? 0.28 : 1);
         context.translate(tank.x, drawY);
-        billboard(context);
         context.rotate(tank.turretAngle);
         context.scale(scale, scale);
         context.fillStyle = boss ? "#ffd700" : (elite ? "#e3b957" : "#d9eee4");
@@ -1099,6 +1108,10 @@
     },
 
     getMuzzleDistance: function (tank) {
+      if (TankGame.TankPrerender && TankGame.TankPrerender.muzzleDistance) {
+        var prerenderedMuzzle = TankGame.TankPrerender.muzzleDistance(tank);
+        if (prerenderedMuzzle > 0) { return prerenderedMuzzle; }
+      }
       // 炮台的炮管长度按模式不同：2.5D 是新贴图的炮管口（182/512），
       // 2D 仍是原版那套短炮管。用错的话炮弹会从炮管中段冒出来。
       if (tank.isTurret) {
@@ -1107,6 +1120,34 @@
       }
       var definition = tankSpriteDefinitions[getTankSpriteKey(tank)];
       return (definition ? definition.muzzleDistance : 49) * (tank.visualScale || 1);
+    },
+
+    // 受击半径（地面投影平面）：与可见车体 / 炮台基座同宽，而不是旧的 23px 小圆。
+    // 玩家自己的受击圈保持原 radius（不借这次修复顺手提高难度）。
+    getHitRadius: function (tank) {
+      if (!tank) { return 0; }
+      var scale = tank.visualScale || 1;
+      if (tank.isTurret) { return TURRET_HIT_RADIUS * scale; }
+      if (tank.isSuicideCar || tank.isEngineer || tank.isDrone) { return tank.radius || 0; }
+      if (tank.team === "player") { return tank.hitRadius || tank.radius || 0; }
+      if (tank.hitRadius) { return tank.hitRadius * scale; }
+      var key = getTankSpriteKey(tank);
+      var footprint = tankFootprints[key];
+      return footprint ? footprint.hitRadius * scale : (tank.radius || 0);
+    },
+
+    // 深度排序用「地面足迹最南端」，和墙体 / 城堡结构的底边同一口径。
+    getDepthY: function (tank) {
+      if (!tank) { return 0; }
+      if (TankGame.TankPrerender && TankGame.TankPrerender.depthY) {
+        var prerenderedDepth = TankGame.TankPrerender.depthY(tank);
+        if (prerenderedDepth !== null) { return prerenderedDepth; }
+      }
+      var scale = tank.visualScale || 1;
+      if (tank.isTurret) { return tank.y + TURRET_HALF_DEPTH * scale; }
+      if (tank.isSuicideCar || tank.isEngineer || tank.isDrone) { return tank.y + (tank.radius || 0) * 0.6; }
+      var footprint = tankFootprints[getTankSpriteKey(tank)];
+      return tank.y + (footprint ? footprint.halfDepth * scale : (tank.radius || 0) * 0.6);
     },
 
     drawWreck: function (context, wreck) {

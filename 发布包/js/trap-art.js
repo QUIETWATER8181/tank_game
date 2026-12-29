@@ -131,47 +131,83 @@
 
   // ---------------------------------------------------------------- 未来科技
 
+  // 2026-12-27 M2 重画：电磁场 = 六线圈柱阵列 + 中心桅杆浮环 + 激活时的场 dome。
+  // 只改绘制；周期 / 伤害 / 供电判定仍在 rework-traps.js。
   function drawElectromagneticField(ctx, trap, def, state, time, env, p, game) {
     var active = state === "active";
     var warning = state === "warning";
+    var broken = state === "broken";
     var radius = def.radius || 110;
-    groundGlow(ctx, trap.x, trap.y, radius, active ? CYAN : (warning ? AMBER : [80, 126, 144]), active ? 0.20 : (warning ? 0.10 : 0.06));
+    groundGlow(ctx, trap.x, trap.y, radius, active ? CYAN : (warning ? AMBER : [80, 126, 144]), active ? 0.20 : (warning ? 0.10 : 0.05));
     stateRing(ctx, trap.x, trap.y, radius, state, CYAN, time);
     ctx.save();
-    ctx.strokeStyle = active ? rgba(CYAN, 0.8) : (warning ? rgba(AMBER, 0.66) : "rgba(130,189,204,0.38)");
+    ctx.strokeStyle = active ? rgba(CYAN, 0.75) : (warning ? rgba(AMBER, 0.6) : "rgba(130,189,204,0.34)");
     ctx.lineWidth = active ? 3 : 2;
     ctx.beginPath(); ctx.ellipse(trap.x, trap.y, radius * 0.68, radius * 0.68, 0, 0, Math.PI * 2); ctx.stroke();
-    // 六向场节点
+    ctx.restore();
+    // 六向线圈柱：接地阴影 + 短柱 + 三层线圈 + 顶端灯
     for (var node = 0; node < 6; node += 1) {
-      var angle = node * Math.PI / 3 + (active ? time * 0.6 : 0);
+      var angle = node * Math.PI / 3 + (active ? time * 0.5 : 0);
       var nx = trap.x + Math.cos(angle) * radius * 0.68;
       var ny = trap.y + Math.sin(angle) * radius * 0.68;
-      ctx.fillStyle = active ? "#d9fbff" : (warning ? "#ffe6ad" : "rgba(145,203,217,0.56)");
-      ctx.beginPath(); ctx.arc(nx, ny, active ? 3.6 : 2.6, 0, Math.PI * 2); ctx.fill();
+      groundShadow(ctx, nx, ny, 7, 3, 0.42);
+      ctx.save();
+      ctx.translate(nx, ny);
+      ctx.fillStyle = broken ? "#3a4244" : (active ? "#7fc4d4" : (warning ? "#c9a86a" : "#5b7a84"));
+      ctx.strokeStyle = "rgba(8,16,19,0.8)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(-3.5, 0); ctx.lineTo(-2.5, -14); ctx.lineTo(2.5, -14); ctx.lineTo(3.5, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      for (var coil = 0; coil < 3; coil += 1) {
+        ctx.strokeStyle = broken ? "rgba(120,120,120,0.5)" : rgba(active ? CYAN : (warning ? AMBER : [120, 170, 185]), 0.75);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(0, -5 - coil * 4, 4.5, 1.6, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      var lampOn = !broken && (active || warning || Math.sin(time * 2 + node) > 0.4);
+      ctx.fillStyle = broken ? "#5a5f5e" : (active ? "#d9fbff" : (warning ? "#ffe6ad" : "rgba(145,203,217,0.7)"));
+      if (lampOn) { ctx.shadowColor = active ? "#69dcff" : "#ffd166"; ctx.shadowBlur = 8; }
+      ctx.beginPath(); ctx.arc(0, -16, active ? 3 : 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.restore();
+      if (active) {
+        electricArc(ctx, nx, ny - 14, trap.x, trap.y - 10, Math.floor(time * 16) + node * 5, "rgba(212,251,255,0.8)", 1.8);
+      }
     }
+    // 激活时的贴地场 dome
     if (active) {
-      // 内圈电弧：随机跳向三个方向，画在贴地层里
-      for (var arc = 0; arc < 4; arc += 1) {
-        var a = time * 1.4 + arc * Math.PI / 2;
-        electricArc(ctx, trap.x, trap.y, trap.x + Math.cos(a) * radius * 0.82, trap.y + Math.sin(a) * radius * 0.82, Math.floor(time * 18) + arc * 7, "rgba(212,251,255,0.84)", 2);
-      }
-      ctx.strokeStyle = "rgba(225,253,255,0.55)"; ctx.lineWidth = 2;
-      for (var ring = 0; ring < 2; ring += 1) {
-        ctx.beginPath(); ctx.arc(trap.x, trap.y, radius * (0.32 + ring * 0.2), time * 2 + ring * 2.2, time * 2 + ring * 2.2 + 1.25); ctx.stroke();
-      }
-    } else if (warning) {
-      ctx.strokeStyle = "rgba(255,213,127,0.5)"; ctx.lineWidth = 2;
-      ctx.setLineDash([5, 6]); ctx.lineDashOffset = time * 20;
-      ctx.beginPath(); ctx.arc(trap.x, trap.y, radius * 0.45, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.save();
+      var dome = ctx.createRadialGradient(trap.x, trap.y - 18, 8, trap.x, trap.y - 18, radius * 0.9);
+      dome.addColorStop(0, "rgba(150,240,255,0.16)");
+      dome.addColorStop(0.7, "rgba(90,210,240,0.08)");
+      dome.addColorStop(1, "rgba(90,210,240,0)");
+      ctx.fillStyle = dome;
+      ctx.beginPath(); ctx.ellipse(trap.x, trap.y - 12, radius * 0.86, radius * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
-    ctx.restore();
-    // 中心发射器：低矮 2.5D 地钉
+    // 中心桅杆 + 浮空聚焦环
     billboardAt(ctx, trap.x, trap.y, function (g) {
-      g.fillStyle = "rgba(2,8,11,0.82)"; g.beginPath(); g.ellipse(0, 2, 15, 6, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = p.dark; g.strokeStyle = rgba(active ? CYAN : (warning ? AMBER : p.hi), 0.62); g.lineWidth = 1.6;
-      roundedRectPath(g, -11, -8, 22, 10, 3); g.fill(); g.stroke();
-      g.fillStyle = active ? "#d8fbff" : (warning ? "#ffdf99" : "#4c7f8d");
-      g.beginPath(); g.arc(0, -8, 4 + (active ? Math.sin(time * 8) * 0.8 : 0), 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(2,8,11,0.82)";
+      g.beginPath(); g.ellipse(0, 2, 16, 6, 0, 0, Math.PI * 2); g.fill();
+      var mast = g.createLinearGradient(-5, 0, 6, 0);
+      mast.addColorStop(0, broken ? "#4a5252" : "#6f8d94");
+      mast.addColorStop(1, broken ? "#2c3333" : "#22424b");
+      g.fillStyle = mast;
+      g.strokeStyle = rgba(broken ? [120, 120, 120] : CYAN, 0.5);
+      g.lineWidth = 1.3;
+      g.beginPath(); g.moveTo(-5, 0); g.lineTo(-3, -20); g.lineTo(3, -20); g.lineTo(5, 0); g.closePath(); g.fill(); g.stroke();
+      var ringY = -26 + (broken ? 4 : Math.sin(time * 2.2) * 2);
+      g.strokeStyle = broken ? "rgba(110,110,110,0.5)" : (active ? "rgba(216,251,255,0.95)" : (warning ? "rgba(255,223,153,0.8)" : "rgba(140,190,205,0.55)"));
+      g.lineWidth = active ? 3 : 2;
+      if (active) { g.shadowColor = "#69dcff"; g.shadowBlur = 10; }
+      g.beginPath(); g.ellipse(0, ringY, 10, 4, 0, 0, Math.PI * 2); g.stroke();
+      g.shadowBlur = 0;
+      if (warning) {
+        g.strokeStyle = "rgba(255,213,127,0.6)";
+        g.lineWidth = 1.6;
+        g.setLineDash([5, 5]);
+        g.lineDashOffset = time * 18;
+        g.beginPath(); g.ellipse(0, ringY, 14, 5.5, 0, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
+      }
     });
   }
 
@@ -232,120 +268,230 @@
     stateRing(ctx, trap.x, trap.y, 52, alive ? "active" : "broken", CYAN, time, 0.6);
   }
 
+  // 2026-12-27 M2 重画：高压电容箱 = 钢橇底座 + 三只瓷绝缘电容罐 + 顶部铜母线。
+  // 电荷观察窗按待机 / 预警 / 激活换色；破坏态中罐裂开、母线下垂、冒烟。
   function drawHighVoltageCapacitor(ctx, trap, def, state, time, env, p, game) {
     var broken = state === "broken";
-    var color = broken ? [120, 112, 102] : (state === "warning" ? AMBER : (state === "active" ? CYAN : [116, 198, 214]));
-    groundShadow(ctx, trap.x, trap.y, 40, 16, 0.44);
-    groundGlow(ctx, trap.x, trap.y, state === "active" ? 78 : 48, color, broken ? 0.02 : (state === "active" ? 0.24 : (state === "warning" ? 0.12 : 0.05)));
-    stateRing(ctx, trap.x, trap.y, 35, state, color, time);
+    var warning = state === "warning";
+    var active = state === "active";
+    var color = broken ? [120, 112, 102] : (warning ? AMBER : (active ? CYAN : [116, 198, 214]));
+    groundShadow(ctx, trap.x, trap.y, 42, 16, 0.46);
+    groundGlow(ctx, trap.x, trap.y, active ? 84 : 50, color, broken ? 0.02 : (active ? 0.26 : (warning ? 0.13 : 0.06)));
+    stateRing(ctx, trap.x, trap.y, 36, state, color, time);
     billboardAt(ctx, trap.x, trap.y, function (g) {
       if (broken) {
-        // 焦黑底座 + 歪倒的线圈残段 + 烟
-        g.save(); g.rotate(-0.08);
-        g.fillStyle = "#242727"; g.strokeStyle = "#595450"; g.lineWidth = 1.6;
-        g.beginPath(); g.moveTo(-28, 2); g.lineTo(-22, -14); g.lineTo(-10, -18); g.lineTo(17, -17); g.lineTo(28, -7); g.lineTo(23, 4); g.lineTo(-10, 7); g.closePath(); g.fill(); g.stroke();
-        g.fillStyle = "#3e3d36"; g.fillRect(-15, -34, 10, 18); g.strokeRect(-15, -34, 10, 18);
-        g.fillStyle = "#4b4136"; g.beginPath(); g.ellipse(7, -14, 13, 7, 0.4, 0, Math.PI * 2); g.fill(); g.stroke();
-        g.strokeStyle = "#8a6b43"; g.lineWidth = 1.8;
-        for (var c = 0; c < 3; c += 1) { g.beginPath(); g.ellipse(-10, -29 + c * 5, 7, 2.4, 0.3, 0, Math.PI * 2); g.stroke(); }
-        g.fillStyle = "rgba(13,12,11,0.52)"; g.beginPath(); g.ellipse(11, -5, 16, 5, 0, 0, Math.PI * 2); g.fill();
+        // 焦黑橇座 + 裂开的中罐 + 歪斜母线 + 烟
+        g.save();
+        g.rotate(-0.06);
+        g.fillStyle = "#202424"; g.strokeStyle = "#57534e"; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(-32, 3); g.lineTo(-27, -8); g.lineTo(27, -8); g.lineTo(32, 3); g.lineTo(22, 7); g.lineTo(-22, 7); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = "rgba(10,9,8,0.6)"; g.beginPath(); g.ellipse(2, 2, 24, 6, 0, 0, Math.PI * 2); g.fill();
+        // 左 / 右罐歪倒
+        g.save(); g.translate(-19, -6); g.rotate(0.5);
+        g.fillStyle = "#3c4a4a"; g.strokeStyle = "#6b675f"; g.lineWidth = 1.3;
+        roundedRectPath(g, -7, -26, 14, 26, 3); g.fill(); g.stroke();
+        g.restore();
+        g.save(); g.translate(19, -4); g.rotate(-0.7);
+        g.fillStyle = "#384444"; g.strokeStyle = "#6b675f"; g.lineWidth = 1.3;
+        roundedRectPath(g, -7, -24, 14, 24, 3); g.fill(); g.stroke();
+        g.restore();
+        // 中罐裂成两半
+        g.save(); g.translate(-4, -8); g.rotate(0.22);
+        g.fillStyle = "#2b3333"; g.strokeStyle = "#66625a"; g.lineWidth = 1.3;
+        g.beginPath(); g.moveTo(-7, 0); g.lineTo(-6, -22); g.lineTo(0, -26); g.lineTo(1, 0); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+        g.save(); g.translate(6, -6); g.rotate(-0.3);
+        g.beginPath(); g.moveTo(-1, 0); g.lineTo(0, -24); g.lineTo(6, -21); g.lineTo(7, 0); g.closePath(); g.fill(); g.stroke();
+        g.restore();
+        // 下垂母线
+        g.strokeStyle = "#7a5c36"; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(-19, -30); g.quadraticCurveTo(0, -14, 19, -26); g.stroke();
         for (var smoke = 0; smoke < 3; smoke += 1) {
           var ph = (time * 0.3 + smoke * 0.28) % 1;
           g.globalAlpha = (1 - ph) * 0.28; g.fillStyle = "#6e6a62";
-          g.beginPath(); g.arc(-8 + Math.sin(time + smoke) * 5, -38 - ph * 34, 5 + ph * 8, 0, Math.PI * 2); g.fill();
+          g.beginPath(); g.arc(-6 + Math.sin(time + smoke) * 5, -34 - ph * 32, 5 + ph * 8, 0, Math.PI * 2); g.fill();
         }
-        g.restore(); return;
+        g.globalAlpha = 1;
+        g.restore();
+        return;
       }
-      // 金属基座（梯形 + 侧面）
-      var base = g.createLinearGradient(-30, -16, 30, 8);
-      base.addColorStop(0, rgba(mix(p.mid, p.light, 0.44), 1)); base.addColorStop(0.5, rgba(p.mid, 1)); base.addColorStop(1, rgba(p.dark, 1));
-      g.fillStyle = base; g.strokeStyle = rgba(p.hi, 0.46); g.lineWidth = 1.8;
-      g.beginPath(); g.moveTo(-30, 1); g.lineTo(-23, -14); g.lineTo(-15, -20); g.lineTo(16, -20); g.lineTo(25, -13); g.lineTo(31, 1); g.lineTo(17, 8); g.lineTo(-17, 7); g.closePath(); g.fill(); g.stroke();
-      // 基座上的警示条 / 散热槽
-      hazardStrip(g, -21, -7, 34, 8, AMBER, 0.46, 9);
-      g.fillStyle = "rgba(3,10,13,0.7)"; g.fillRect(17, -10, 9, 10);
-      for (var vent = 0; vent < 3; vent += 1) { g.fillStyle = rgba(color, 0.42); g.fillRect(19, -8 + vent * 3, 5, 1.4); }
-      drawBolt(g, -19, -13, 2.2, "rgba(2,8,11,0.82)", "rgba(204,234,231,0.44)");
-      drawBolt(g, 20, -13, 2.2, "rgba(2,8,11,0.82)", "rgba(204,234,231,0.44)");
-      drawBolt(g, -19, 1, 2.2, "rgba(2,8,11,0.82)", "rgba(204,234,231,0.34)");
-      // 两侧陶瓷绝缘柱
-      [-20, 20].forEach(function (side) {
-        g.fillStyle = "#3d4e50"; g.strokeStyle = rgba(p.hi, 0.32); g.lineWidth = 1.2;
-        roundedRectPath(g, side - 4, -39, 8, 24, 2); g.fill(); g.stroke();
-        for (var rib = 0; rib < 4; rib += 1) { g.fillStyle = "rgba(166,204,198,0.3)"; g.fillRect(side - 5, -36 + rib * 5, 10, 1.4); }
+      // 钢橇底座（顶面 + 前侧面厚度）
+      g.fillStyle = "#0c1619";
+      g.beginPath(); g.moveTo(-34, 5); g.lineTo(-30, -7); g.lineTo(30, -7); g.lineTo(34, 5); g.lineTo(24, 9); g.lineTo(-24, 9); g.closePath(); g.fill();
+      var skid = g.createLinearGradient(0, -9, 0, 9);
+      skid.addColorStop(0, rgba(mix(p.mid, p.light, 0.5), 1));
+      skid.addColorStop(1, rgba(p.dark, 1));
+      g.fillStyle = skid;
+      g.strokeStyle = rgba(p.hi, 0.5);
+      g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(-31, 3); g.lineTo(-27, -8); g.lineTo(27, -8); g.lineTo(31, 3); g.lineTo(22, 6); g.lineTo(-22, 6); g.closePath(); g.fill(); g.stroke();
+      hazardStrip(g, -22, -3, 44, 6, AMBER, 0.5, 8);
+      drawBolt(g, -27, 1, 2, "rgba(2,8,11,0.82)", "rgba(204,234,231,0.4)");
+      drawBolt(g, 27, 1, 2, "rgba(2,8,11,0.82)", "rgba(204,234,231,0.4)");
+      // 三只电容罐
+      [-19, 0, 19].forEach(function (cx, idx) {
+        var canTop = -44 - (idx === 1 ? 5 : 0);
+        var canH = -8 - canTop;
+        var can = g.createLinearGradient(cx - 8, 0, cx + 8, 0);
+        can.addColorStop(0, "#93a8a5");
+        can.addColorStop(0.45, "#54676a");
+        can.addColorStop(1, "#1f3339");
+        g.fillStyle = can;
+        g.strokeStyle = "rgba(190,220,215,0.4)";
+        g.lineWidth = 1.2;
+        roundedRectPath(g, cx - 8, canTop, 16, canH, 3);
+        g.fill(); g.stroke();
+        for (var rib = 0; rib < 3; rib += 1) {
+          g.fillStyle = "rgba(214,236,230,0.2)";
+          g.fillRect(cx - 8, canTop + 9 + rib * 9, 16, 2.2);
+        }
+        // 电荷观察窗
+        g.fillStyle = "rgba(4,12,15,0.85)";
+        g.fillRect(cx - 4.5, canTop + 6, 9, canH - 12);
+        var charge = active ? 0.95 : (warning ? 0.4 + Math.sin(time * 7 + idx * 2.1) * 0.22 : 0.26);
+        var winH = canH - 14;
+        g.fillStyle = rgba(color, 0.35 + charge * 0.6);
+        g.fillRect(cx - 3, canTop + 7 + winH * (1 - charge), 6, winH * charge);
+        // 罐顶金属帽
+        g.fillStyle = "#31464a";
+        g.strokeStyle = rgba(color, 0.6);
+        g.lineWidth = 1.2;
+        g.beginPath(); g.ellipse(cx, canTop, 8, 3, 0, 0, Math.PI * 2); g.fill(); g.stroke();
       });
-      // 主线圈
-      var coil = g.createLinearGradient(-15, 0, 16, 0);
-      coil.addColorStop(0, "#799597"); coil.addColorStop(0.38, "#4a6165"); coil.addColorStop(1, "#17282d");
-      g.fillStyle = coil; g.strokeStyle = "rgba(182,220,217,0.4)"; g.lineWidth = 1.3;
-      roundedRectPath(g, -15, -51, 30, 34, 5); g.fill(); g.stroke();
-      // 铜线圈叠层
-      for (var ring = 0; ring < 6; ring += 1) {
-        var ry = -17 - ring * 5.5;
-        var ringGrad = g.createLinearGradient(-15, ry, 15, ry);
-        ringGrad.addColorStop(0, "rgba(227,174,95,0.92)"); ringGrad.addColorStop(0.4, "rgba(147,104,55,0.95)"); ringGrad.addColorStop(1, "rgba(63,45,28,0.95)");
-        g.strokeStyle = ringGrad; g.lineWidth = 2.8;
-        g.beginPath(); g.ellipse(0, ry, 15, 3.6, 0, 0, Math.PI * 2); g.stroke();
-        if (state === "active" || state === "warning") {
-          g.strokeStyle = rgba(color, state === "active" ? 0.55 : 0.34); g.lineWidth = 1.1;
-          g.beginPath(); g.ellipse(0, ry - 0.8, 14, 3.2, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
-        }
-      }
-      // 顶部电极环
-      g.fillStyle = "#263a3e"; g.strokeStyle = rgba(color, 0.72); g.lineWidth = 2;
-      g.beginPath(); g.ellipse(0, -53, 17, 6, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = rgba(color, 0.9); g.shadowColor = rgba(color, 1); g.shadowBlur = state === "active" ? 16 : 6;
-      g.beginPath(); g.ellipse(0, -55, 7.4 + Math.sin(time * 6) * 0.8, 3.4, 0, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
-      // 警示灯
-      g.fillStyle = state === "warning" ? "rgba(255,209,102,0.95)" : rgba(color, 0.76);
-      g.beginPath(); g.arc(0, -24, 2.4, 0, Math.PI * 2); g.fill();
-      // 电弧
-      if (state === "warning" || state === "active") {
-        var arcs = state === "active" ? 5 : 2;
+      // 顶部铜母线 + 三个弧形端子球
+      g.strokeStyle = "#a97e46";
+      g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(-19, -49); g.lineTo(0, -54); g.lineTo(19, -49); g.stroke();
+      [-19, 0, 19].forEach(function (cx, idx) {
+        var ty = idx === 1 ? -54 : -49;
+        g.fillStyle = "#c98f4e";
+        g.beginPath(); g.arc(cx, ty, 2.6, 0, Math.PI * 2); g.fill();
+      });
+      // 状态灯 + 侧电缆
+      g.fillStyle = warning ? "rgba(255,209,102,0.95)" : rgba(color, 0.8);
+      g.beginPath(); g.arc(0, -14, 2.4, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "rgba(5,14,17,0.9)";
+      g.lineWidth = 2.2;
+      g.beginPath(); g.moveTo(27, -4); g.bezierCurveTo(38, -6, 36, 4, 38, 8); g.moveTo(-27, -4); g.bezierCurveTo(-38, -6, -36, 4, -38, 8); g.stroke();
+      // 预警 / 激活：端子球之间跳弧
+      if (warning || active) {
+        var arcs = active ? 4 : 2;
         for (var a = 0; a < arcs; a += 1) {
-          var side = a % 2 ? 1 : -1;
-          electricArc(g, side * 4, -54, side * (20 + a * 2), -40 + (a % 3) * 8, Math.floor(time * 18) + a * 9, state === "active" ? "rgba(218,253,255,0.9)" : "rgba(255,223,142,0.78)", state === "active" ? 2 : 1.4);
+          var from = (a % 3) - 1;
+          var to = ((a + 1) % 3) - 1;
+          if (from === to) { to = from + 1; }
+          electricArc(g, from * 19, (from === 0 ? -54 : -49), to * 19, (to === 0 ? -54 : -49), Math.floor(time * 18) + a * 9,
+            active ? "rgba(218,253,255,0.9)" : "rgba(255,223,142,0.78)", active ? 2 : 1.4);
         }
-        if (state === "active") {
-          g.strokeStyle = "rgba(214,252,255,0.76)"; g.lineWidth = 2.2;
-          g.beginPath(); g.ellipse(0, -55, 23 + Math.sin(time * 5) * 2, 8, 0, 0, Math.PI * 2); g.stroke();
+        if (active) {
+          g.strokeStyle = "rgba(214,252,255,0.7)";
+          g.lineWidth = 2.2;
+          g.beginPath(); g.ellipse(0, -52, 26 + Math.sin(time * 5) * 2, 9, 0, 0, Math.PI * 2); g.stroke();
         }
       }
-      // 侧电缆
-      g.strokeStyle = "rgba(5,14,17,0.9)"; g.lineWidth = 2.2;
-      g.beginPath(); g.moveTo(15, -20); g.bezierCurveTo(29, -21, 27, -8, 29, -2); g.moveTo(-15, -20); g.bezierCurveTo(-27, -19, -25, -8, -27, -1); g.stroke();
     });
   }
 
+  // 2026-12-27 M2 重画：感应地雷 = 三脚支架 + 鼓形金属壳 + 压力盘 + 引信指示灯。
+  // 待机给弱触发环；预警红闪 + 爆心扩散环；破坏态为焦黑坑 + 弹片 + 歪盖 + 余烟。
   function drawProximityMine(ctx, trap, def, state, time, env, p, game) {
     var warning = state === "warning";
-    var color = warning ? RED : AMBER;
-    groundGlow(ctx, trap.x, trap.y, warning ? def.explosionRadius : def.triggerRadius * 0.7, color, warning ? 0.12 : 0.04);
-    if (warning) {
-      stateRing(ctx, trap.x, trap.y, def.explosionRadius, "warning", RED, time);
-      stateRing(ctx, trap.x, trap.y, def.explosionRadius * (0.34 + ((time * 1.2) % 1) * 0.66), "active", RED, time, 0.5);
+    var broken = state === "broken";
+    var active = state === "active";
+    var trigger = def.triggerRadius || 70;
+    var blast = def.explosionRadius || 100;
+    if (broken) {
+      groundShadow(ctx, trap.x, trap.y, 26, 11, 0.4);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      var scorch = ctx.createRadialGradient(0, 0, 2, 0, 0, 30);
+      scorch.addColorStop(0, "rgba(8,6,4,0.85)");
+      scorch.addColorStop(0.7, "rgba(24,16,10,0.5)");
+      scorch.addColorStop(1, "rgba(24,16,10,0)");
+      ctx.fillStyle = scorch;
+      ctx.beginPath(); ctx.ellipse(0, 0, 30, 15, 0, 0, Math.PI * 2); ctx.fill();
+      for (var chunk = 0; chunk < 6; chunk += 1) {
+        var ca = chunk * 1.05 + 0.4;
+        var cr = 14 + hash(chunk, trap.column || 0, 4101) * 12;
+        ctx.save();
+        ctx.translate(Math.cos(ca) * cr, Math.sin(ca) * cr * 0.5);
+        ctx.rotate(ca * 1.7);
+        ctx.fillStyle = chunk % 2 ? "#3a4240" : "#242c2b";
+        ctx.strokeStyle = "rgba(150,160,150,0.35)";
+        ctx.lineWidth = 1;
+        ctx.fillRect(-4, -2.5, 8, 5);
+        ctx.strokeRect(-4, -2.5, 8, 5);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(-7, -4);
+      ctx.rotate(-0.5);
+      ctx.fillStyle = "#2c3634";
+      ctx.strokeStyle = "rgba(190,200,190,0.4)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      for (var smoke = 0; smoke < 3; smoke += 1) {
+        var ph = (time * 0.3 + smoke * 0.31) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.22;
+        ctx.fillStyle = "#6e6a62";
+        ctx.beginPath(); ctx.arc(4 + Math.sin(time + smoke) * 4, -10 - ph * 26, 4 + ph * 7, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
     }
-    groundShadow(ctx, trap.x, trap.y, 21, 9, 0.46);
-    // 地雷：多层同心金属壳
+    groundGlow(ctx, trap.x, trap.y, warning ? blast : trigger * 0.8, warning ? RED : AMBER, warning ? 0.14 : 0.05);
+    if (warning) {
+      stateRing(ctx, trap.x, trap.y, blast, "warning", RED, time);
+      stateRing(ctx, trap.x, trap.y, blast * (0.34 + ((time * 1.2) % 1) * 0.66), "active", RED, time, 0.5);
+    } else {
+      stateRing(ctx, trap.x, trap.y, trigger, "idle", AMBER, time, 0.8);
+    }
+    if (active) {
+      groundGlow(ctx, trap.x, trap.y, blast, WHITE, 0.3);
+    }
+    groundShadow(ctx, trap.x, trap.y, 22, 9, 0.5);
     ctx.save();
     ctx.translate(trap.x, trap.y);
-    var outer = ctx.createLinearGradient(-18, -15, 18, 12);
-    outer.addColorStop(0, "#6e7977"); outer.addColorStop(0.46, "#394747"); outer.addColorStop(1, "#101b1e");
-    ctx.fillStyle = outer; ctx.strokeStyle = warning ? "rgba(255,138,116,0.9)" : "rgba(197,196,158,0.56)"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(0, 0, 19, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#1d2b2e"; ctx.beginPath(); ctx.ellipse(0, -2, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = "rgba(146,170,162,0.45)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(0, -2, 12, 7, 0, 0, Math.PI * 2); ctx.stroke();
-    // 引信脚
-    for (var prong = 0; prong < 5; prong += 1) {
-      var a = prong * Math.PI * 2 / 5 + 0.3;
-      var px = Math.cos(a) * 16; var py = Math.sin(a) * 9 - 1;
-      ctx.fillStyle = "#7b8d88"; ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI * 2); ctx.fill();
+    if (warning) { ctx.translate(Math.sin(time * 42) * 0.8, 0); }
+    // 三脚支架
+    ctx.strokeStyle = "#39443f";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    [[-15, 7], [15, 7], [0, 10]].forEach(function (leg) {
+      ctx.beginPath(); ctx.moveTo(leg[0] * 0.35, -2); ctx.lineTo(leg[0], leg[1]); ctx.stroke();
+    });
+    // 鼓形金属壳
+    var shell = ctx.createLinearGradient(-18, -14, 16, 10);
+    shell.addColorStop(0, "#77837f");
+    shell.addColorStop(0.45, "#414f4d");
+    shell.addColorStop(1, "#141f22");
+    ctx.fillStyle = shell;
+    ctx.strokeStyle = warning ? "rgba(255,138,116,0.95)" : "rgba(205,205,165,0.6)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 压力盘 + 防滑纹
+    ctx.fillStyle = "#22302f";
+    ctx.beginPath(); ctx.ellipse(0, -3, 11, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(150,175,165,0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(0, -3, 11, 6.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(120,140,132,0.4)";
+    ctx.lineWidth = 1;
+    for (var groove = 0; groove < 3; groove += 1) {
+      ctx.beginPath(); ctx.moveTo(-8 + groove * 6, -6); ctx.lineTo(-5 + groove * 6, 0); ctx.stroke();
     }
+    // 引信指示灯
     var blink = warning ? (Math.floor(time * 9) % 2 === 0) : (Math.sin(time * 3.1) > 0.2);
     ctx.fillStyle = warning && blink ? "#ffb4a2" : (blink ? "#ffd166" : "#8e5b2c");
-    ctx.shadowColor = warning ? "#ff5b4f" : "#ffb347"; ctx.shadowBlur = warning && blink ? 16 : 6;
-    ctx.beginPath(); ctx.ellipse(0, -3, 4.4, 2.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(255,241,197,0.56)"; ctx.beginPath(); ctx.ellipse(-5, -8, 4, 1.4, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = warning ? "#ff5b4f" : "#ffb347";
+    ctx.shadowBlur = warning && blink ? 16 : 6;
+    ctx.beginPath(); ctx.ellipse(0, -4, 4.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    // 边缘磨损高光
+    ctx.fillStyle = "rgba(255,241,197,0.5)";
+    ctx.beginPath(); ctx.ellipse(-6, -8, 4.5, 1.5, -0.2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -401,51 +547,117 @@
     }
   }
 
+  // 2026-12-27 M2 重画：无人机站点 = 八角起降坪（厚度 + 六边标记 + 四角灯）+
+  // 充电桅杆 / 对接臂 + 停靠无人机；激活态机库空、发射环亮；破坏态坪裂、桅杆歪、冒烟。
   function drawDroneStation(ctx, trap, def, state, time, env, p, game) {
-    var disabled = state === "broken";
-    var color = disabled ? [120, 120, 120] : (env === "futureTech" ? CYAN : p.accent);
-    groundGlow(ctx, trap.x, trap.y, def.hitRadius * 2.2, color, disabled ? 0.02 : 0.12);
-    stateRing(ctx, trap.x, trap.y, def.hitRadius + 9, disabled ? "broken" : "active", color, time, 0.62);
-    groundShadow(ctx, trap.x, trap.y, 39, 16, 0.42);
+    var broken = state === "broken";
+    var warning = state === "warning";
+    var active = state === "active";
+    var color = broken ? [120, 120, 120] : (env === "futureTech" ? CYAN : p.accent);
+    groundGlow(ctx, trap.x, trap.y, def.hitRadius * 2.4, color, broken ? 0.02 : (active ? 0.2 : 0.1));
+    stateRing(ctx, trap.x, trap.y, def.hitRadius + 10, broken ? "broken" : (active ? "active" : "idle"), color, time, 0.62);
+    groundShadow(ctx, trap.x, trap.y, 40, 16, 0.44);
+    var padPts = [];
+    for (var pi = 0; pi < 8; pi += 1) {
+      var pa = pi * Math.PI / 4 + Math.PI / 8;
+      padPts.push([Math.cos(pa) * 32, Math.sin(pa) * 11]);
+    }
     billboardAt(ctx, trap.x, trap.y, function (g) {
-      // 起降平台
-      g.fillStyle = "rgba(3,10,13,0.9)"; g.beginPath(); g.ellipse(0, 2, 35, 12, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = disabled ? "#323b3c" : "#23434a"; g.strokeStyle = rgba(color, disabled ? 0.3 : 0.62); g.lineWidth = 1.6;
-      g.beginPath(); g.ellipse(0, 0, 31, 10, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.beginPath(); g.ellipse(0, 0, 21, 6.5, 0, 0, Math.PI * 2); g.strokeStyle = rgba(color, disabled ? 0.22 : 0.36); g.lineWidth = 1.2; g.stroke();
-      // 中心充电塔
-      var tower = g.createLinearGradient(-10, 0, 12, 0);
-      tower.addColorStop(0, disabled ? "#4b5352" : "#567a7e"); tower.addColorStop(0.55, disabled ? "#313838" : "#2a4a51"); tower.addColorStop(1, "#14272d");
-      g.fillStyle = tower; g.strokeStyle = rgba(color, disabled ? 0.3 : 0.55); g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(-13, -2); g.lineTo(-9, -37); g.lineTo(-4, -45); g.lineTo(5, -45); g.lineTo(10, -37); g.lineTo(14, -2); g.closePath(); g.fill(); g.stroke();
-      // 侧充电臂
-      [-1, 1].forEach(function (side) {
-        g.strokeStyle = disabled ? "#555" : "#6e9294"; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(side * 8, -27); g.lineTo(side * 22, -33); g.lineTo(side * 26, -27); g.stroke();
-        g.fillStyle = disabled ? "#666" : rgba(color, 0.82); g.shadowColor = rgba(color, 1); g.shadowBlur = disabled ? 0 : 8;
-        g.beginPath(); g.arc(side * 26, -26, 3.4, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+      // 坪侧厚度 + 顶面
+      g.fillStyle = "#0a1417";
+      g.beginPath();
+      padPts.forEach(function (pt, idx) { if (idx === 0) { g.moveTo(pt[0], pt[1] + 5); } else { g.lineTo(pt[0], pt[1] + 5); } });
+      g.closePath(); g.fill();
+      var pad = g.createLinearGradient(0, -12, 0, 12);
+      pad.addColorStop(0, broken ? "#3a4243" : (active ? "#2c565e" : "#23434a"));
+      pad.addColorStop(1, broken ? "#20282a" : "#132b31");
+      g.fillStyle = pad;
+      g.strokeStyle = rgba(color, broken ? 0.3 : 0.6);
+      g.lineWidth = 1.6;
+      g.beginPath();
+      padPts.forEach(function (pt, idx) { if (idx === 0) { g.moveTo(pt[0], pt[1]); } else { g.lineTo(pt[0], pt[1]); } });
+      g.closePath(); g.fill(); g.stroke();
+      // 六边起降标记
+      g.strokeStyle = rgba(color, broken ? 0.25 : 0.5);
+      g.lineWidth = 1.4;
+      g.beginPath();
+      for (var h = 0; h < 6; h += 1) {
+        var ha = h * Math.PI / 3;
+        var hx = Math.cos(ha) * 14, hy = Math.sin(ha) * 5.5;
+        if (h === 0) { g.moveTo(hx, hy); } else { g.lineTo(hx, hy); }
+      }
+      g.closePath(); g.stroke();
+      // 四角起降灯
+      [[-24, -6], [24, -6], [-24, 6], [24, 6]].forEach(function (lp, li) {
+        var on = !broken && (active || (warning && Math.floor(time * 6 + li) % 2 === 0) || (!warning && !active && Math.sin(time * 3 + li * 1.7) > 0.3));
+        g.fillStyle = broken ? "#565b5a" : (warning ? "#ffd166" : (active ? "#8ff2ff" : "rgba(110,160,170,0.6)"));
+        if (on) { g.shadowColor = warning ? "#ffd166" : "#69dcff"; g.shadowBlur = 7; }
+        g.beginPath(); g.arc(lp[0], lp[1], 2.2, 0, Math.PI * 2); g.fill();
+        g.shadowBlur = 0;
       });
-      // 顶部旋翼与机库罩
-      g.fillStyle = "#2c4448"; g.strokeStyle = rgba(color, disabled ? 0.28 : 0.54); g.lineWidth = 1.4;
-      g.beginPath(); g.ellipse(0, -46, 26, 8, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.strokeStyle = disabled ? "#5b5b5b" : "rgba(179,233,236,0.62)"; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(-30, -49); g.lineTo(30, -49); g.stroke();
-      // 停靠的无人机剪影
-      g.fillStyle = "#192a2d"; g.beginPath(); g.ellipse(0, -25, 8, 4.4, 0, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = disabled ? "#555" : "#8ac6c9"; g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(-8, -25); g.lineTo(-17, -29); g.moveTo(8, -25); g.lineTo(17, -29); g.stroke();
-      g.fillStyle = disabled ? "#777" : rgba(color, 0.88); g.shadowColor = rgba(color, 1); g.shadowBlur = disabled ? 0 : 9;
-      g.beginPath(); g.arc(0, -26, 2.7 + Math.sin(time * 4.6) * 0.6, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
-      // 小天线与电缆
-      g.strokeStyle = disabled ? "#555" : "#91b6b8"; g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(5, -44); g.lineTo(7, -59); g.stroke();
-      g.fillStyle = disabled ? "#666" : rgba(color, 0.9); g.beginPath(); g.arc(7, -60, 2.1, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "rgba(4,12,15,0.9)"; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(-11, -5); g.bezierCurveTo(-27, -2, -20, 4, -33, 4); g.stroke();
-      // 旧化
-      for (var s = 0; s < 5; s += 1) {
-        g.fillStyle = "rgba(4,14,18," + (0.12 + s * 0.02).toFixed(3) + ")";
-        g.fillRect(-8 + s * 4, -36 + s * 5, 1.4, 6 + s * 2);
+      // 充电桅杆 + 对接臂 + 天线（破坏态整体歪斜）
+      g.save();
+      if (broken) { g.rotate(-0.16); g.translate(0, 3); }
+      var mastGrad = g.createLinearGradient(-7, 0, 8, 0);
+      mastGrad.addColorStop(0, broken ? "#4b5352" : "#5d8286");
+      mastGrad.addColorStop(1, broken ? "#2b3232" : "#16303a");
+      g.fillStyle = mastGrad;
+      g.strokeStyle = rgba(color, broken ? 0.3 : 0.55);
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(-7, -2); g.lineTo(-4, -38); g.lineTo(4, -38); g.lineTo(7, -2); g.closePath(); g.fill(); g.stroke();
+      g.strokeStyle = broken ? "#555" : "#6e9294";
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(5, -28); g.lineTo(20, -33); g.lineTo(24, -27); g.stroke();
+      g.fillStyle = broken ? "#666" : rgba(color, 0.85);
+      if (!broken) { g.shadowColor = rgba(color, 1); g.shadowBlur = 8; }
+      g.beginPath(); g.arc(24, -26, 3.2, 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = broken ? "#555" : "#91b6b8";
+      g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(-4, -38); g.lineTo(-6, -52); g.stroke();
+      g.fillStyle = broken ? "#666" : (warning ? "#ffd166" : rgba(color, 0.95));
+      if (!broken) { g.shadowColor = rgba(color, 1); g.shadowBlur = 8; }
+      g.beginPath(); g.arc(-6, -53, 2.2 + (warning ? Math.sin(time * 8) * 0.6 : 0), 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0;
+      // 停靠的无人机（激活态 = 已起飞，对接臂空）
+      if (!broken && !active) {
+        g.save();
+        g.translate(24, -30);
+        if (warning) { g.translate(Math.sin(time * 40) * 0.7, Math.cos(time * 37) * 0.5); }
+        g.fillStyle = "#192a2d";
+        g.strokeStyle = "#8ac6c9";
+        g.lineWidth = 1.3;
+        g.beginPath(); g.ellipse(0, 0, 7, 3.6, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.strokeStyle = warning ? "rgba(214,252,255,0.85)" : "rgba(138,198,201,0.7)";
+        g.lineWidth = warning ? 1.6 : 1.2;
+        [-1, 1].forEach(function (side) {
+          g.beginPath();
+          if (warning) { g.ellipse(side * 8, -2, 6, 1.6, 0, 0, Math.PI * 2); }
+          else { g.moveTo(side * 5, -1); g.lineTo(side * 11, -4); }
+          g.stroke();
+        });
+        g.fillStyle = rgba(color, 0.9);
+        g.beginPath(); g.arc(0, -1, 1.8, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+      if (active) {
+        g.strokeStyle = "rgba(150,240,255,0.7)";
+        g.lineWidth = 2;
+        g.beginPath(); g.ellipse(24, -26, 8 + Math.sin(time * 6) * 2, 4, 0, 0, Math.PI * 2); g.stroke();
+      }
+      g.restore();
+      // 破坏态：坪面裂纹 + 余烟
+      if (broken) {
+        g.strokeStyle = "rgba(10,10,10,0.8)";
+        g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(-16, -3); g.lineTo(-5, 2); g.lineTo(6, -2); g.lineTo(15, 4); g.stroke();
+        for (var smoke = 0; smoke < 3; smoke += 1) {
+          var ph = (time * 0.3 + smoke * 0.3) % 1;
+          g.globalAlpha = (1 - ph) * 0.26;
+          g.fillStyle = "#6e6a62";
+          g.beginPath(); g.arc(18 + Math.sin(time + smoke) * 4, -30 - ph * 26, 4 + ph * 7, 0, Math.PI * 2); g.fill();
+        }
+        g.globalAlpha = 1;
       }
     });
   }
@@ -1491,14 +1703,1596 @@
   }
 
 
+  // ================================================================
+  // 2026-12-28 M2.5 未来科技机关精修
+  // 用户反馈「机关好廉价」。旧机关是 40~70px 的细线矢量图标，和场景精度不在一个层级；
+  // 本段只改绘制：放大体量、补 2.5D 厚度 / 金属渐变 / 陶瓷绝缘子 / 铜母线 / 散热片 /
+  // 警示条 / 磨损，并保持待机 / 预警 / 激活 / 破坏四态可读。
+  // 触发、伤害、冷却、供电判定全部不动（仍在 rework-traps.js）。
+  // ================================================================
+
+  function ftHex(hex, alpha) {
+    var value = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((value >> 16) & 255) + "," + ((value >> 8) & 255) + "," + (value & 255) + "," + alpha + ")";
+  }
+
+  function ftRadial(g, x, y, r, hex, alpha) {
+    var gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, ftHex(hex, alpha));
+    gr.addColorStop(0.5, ftHex(hex, alpha * 0.42));
+    gr.addColorStop(1, ftHex(hex, 0));
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  function ftBolt(g, x, y, r) {
+    g.fillStyle = "rgba(2,8,10,0.9)";
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(215,240,245,0.38)";
+    g.beginPath();
+    g.arc(x - r * 0.3, y - r * 0.34, Math.max(0.6, r * 0.42), 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // 通用特斯拉线圈塔：电磁场六柱 / 电磁栏杆两柱共用。
+  // 基座（前立面 + 顶板）→ 立柱 → 玻璃能量芯 → 铜线圈 → 顶端等离子球。
+  function ftCoilTower(g, height, width, baseWidth, color, alive, time, phase) {
+    var hex = color === CYAN ? "#74e8ff" : (color === AMBER ? "#ffd166" : "#8c8c84");
+    if (!alive) {
+      g.fillStyle = "rgba(2,6,8,0.55)";
+      g.beginPath();
+      g.ellipse(0, 3, baseWidth * 0.6, 5, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#1b2324";
+      roundedRectPath(g, -baseWidth / 2, -6, baseWidth, 14, 3);
+      g.fill();
+      g.strokeStyle = "#4a5250";
+      g.lineWidth = 1.3;
+      g.stroke();
+      g.save();
+      g.translate(0, -6);
+      g.rotate(-0.32);
+      g.fillStyle = "#2a3435";
+      g.beginPath();
+      g.moveTo(-width * 0.55, 0);
+      g.lineTo(-width * 0.4, -height * 0.42);
+      g.lineTo(-width * 0.05, -height * 0.52);
+      g.lineTo(width * 0.2, -height * 0.3);
+      g.lineTo(width * 0.55, 0);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "#4c5654";
+      g.lineWidth = 1.2;
+      g.stroke();
+      g.strokeStyle = "rgba(160,120,70,0.55)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(0, -height * 0.3, width * 0.8, width * 0.26, 0, 0, Math.PI);
+      g.stroke();
+      g.restore();
+      g.fillStyle = "rgba(255,120,50,0.6)";
+      g.beginPath();
+      g.arc(-3, -8, 1.4, 0, Math.PI * 2);
+      g.fill();
+      return;
+    }
+    // 接地阴影
+    g.fillStyle = "rgba(2,6,8,0.55)";
+    g.beginPath();
+    g.ellipse(0, 4, baseWidth * 0.64, 5.5, 0, 0, Math.PI * 2);
+    g.fill();
+    // 基座前立面
+    var baseFront = g.createLinearGradient(0, -2, 0, 10);
+    baseFront.addColorStop(0, "#3a555e");
+    baseFront.addColorStop(0.5, "#1c3138");
+    baseFront.addColorStop(1, "#071317");
+    g.fillStyle = baseFront;
+    roundedRectPath(g, -baseWidth / 2, -3, baseWidth, 13, 3);
+    g.fill();
+    g.strokeStyle = "rgba(2,8,10,0.9)";
+    g.lineWidth = 1.4;
+    g.stroke();
+    hazardStrip(g, -baseWidth / 2 + 3, 5, baseWidth - 6, 3.4, AMBER, 0.5, 5);
+    ftBolt(g, -baseWidth / 2 + 4, 1, 1.5);
+    ftBolt(g, baseWidth / 2 - 4, 1, 1.5);
+    // 基座顶板
+    var baseTop = g.createLinearGradient(-baseWidth / 2, -14, baseWidth / 2, -2);
+    baseTop.addColorStop(0, "#88a4ac");
+    baseTop.addColorStop(0.45, "#48646d");
+    baseTop.addColorStop(1, "#172b32");
+    g.fillStyle = baseTop;
+    roundedRectPath(g, -baseWidth / 2 + 1.5, -12, baseWidth - 3, 10, 3);
+    g.fill();
+    g.strokeStyle = "rgba(2,8,10,0.85)";
+    g.lineWidth = 1.3;
+    g.stroke();
+    g.fillStyle = "rgba(220,246,250,0.28)";
+    g.fillRect(-baseWidth / 2 + 4, -11.2, baseWidth - 8, 1.2);
+    // 立柱
+    var colTop = -height;
+    var col = g.createLinearGradient(-width / 2, 0, width / 2, 0);
+    col.addColorStop(0, "#b3cbd0");
+    col.addColorStop(0.3, "#7a979f");
+    col.addColorStop(0.62, "#3c5861");
+    col.addColorStop(1, "#12252c");
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(-width * 0.58, -9);
+    g.lineTo(-width * 0.38, colTop);
+    g.lineTo(width * 0.38, colTop);
+    g.lineTo(width * 0.58, -9);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = "rgba(2,8,10,0.9)";
+    g.lineWidth = 1.5;
+    g.stroke();
+    // 玻璃能量芯
+    g.save();
+    g.shadowColor = hex;
+    g.shadowBlur = 9;
+    var tube = g.createLinearGradient(-width * 0.2, 0, width * 0.2, 0);
+    tube.addColorStop(0, "#eefdff");
+    tube.addColorStop(0.45, hex);
+    tube.addColorStop(1, "#1a6377");
+    g.fillStyle = tube;
+    g.fillRect(-width * 0.16, colTop + 4, width * 0.32, Math.max(4, height - 16));
+    g.restore();
+    // 铜线圈
+    for (var coil = 0; coil < 4; coil += 1) {
+      var cy = -height + 9 + coil * ((height - 18) / 3);
+      g.strokeStyle = "rgba(36,22,8,0.9)";
+      g.lineWidth = 3.6;
+      g.beginPath();
+      g.ellipse(0, cy, width * 0.86, width * 0.3, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "#d6a35c";
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.ellipse(0, cy, width * 0.86, width * 0.3, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "rgba(255,238,196,0.6)";
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.ellipse(0, cy, width * 0.86, width * 0.3, 0, 0, Math.PI);
+      g.stroke();
+    }
+    // 顶端等离子球
+    var oy = -height - 6;
+    ftRadial(g, 0, oy, 18, hex, 0.5);
+    var orb = g.createRadialGradient(-2, oy - 2, 0.5, 0, oy, 6);
+    orb.addColorStop(0, "#ffffff");
+    orb.addColorStop(0.45, hex);
+    orb.addColorStop(1, "#155468");
+    g.fillStyle = orb;
+    g.beginPath();
+    g.arc(0, oy, 5.2, 0, Math.PI * 2);
+    g.fill();
+    if (Math.sin(time * 5 + phase) > -0.4) {
+      g.strokeStyle = ftHex(hex, 0.75);
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.ellipse(0, oy, 11 + Math.sin(time * 7 + phase) * 1.5, 3.4, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.save();
+    g.shadowColor = hex;
+    g.shadowBlur = 6;
+    g.fillStyle = "#e9fdff";
+    g.beginPath();
+    g.arc(0, -height * 0.5, 1.6, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  // ---------------------------------------------------------------- 感应地雷（M2.5）
+  function drawProximityMineM25(ctx, trap, def, state, time, env, p, game) {
+    var warning = state === "warning";
+    var broken = state === "broken";
+    var active = state === "active";
+    var trigger = def.triggerRadius || 70;
+    var blast = def.explosionRadius || 100;
+    if (broken) {
+      groundShadow(ctx, trap.x, trap.y, 34, 13, 0.44);
+      ctx.save();
+      ctx.translate(trap.x, trap.y);
+      var scorch = ctx.createRadialGradient(0, 0, 2, 0, 0, 38);
+      scorch.addColorStop(0, "rgba(8,6,4,0.88)");
+      scorch.addColorStop(0.62, "rgba(24,16,10,0.56)");
+      scorch.addColorStop(1, "rgba(24,16,10,0)");
+      ctx.fillStyle = scorch;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 38, 19, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // 坑沿
+      ctx.strokeStyle = "rgba(120,92,62,0.5)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 23, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // 弹片 / 碎壳
+      for (var chunk = 0; chunk < 9; chunk += 1) {
+        var ca = chunk * 0.72 + 0.4;
+        var cr = 16 + hash(chunk, trap.column || 0, 4101) * 18;
+        ctx.save();
+        ctx.translate(Math.cos(ca) * cr, Math.sin(ca) * cr * 0.5);
+        ctx.rotate(ca * 1.7);
+        ctx.fillStyle = chunk % 2 ? "#3a4240" : "#242c2b";
+        ctx.strokeStyle = "rgba(150,160,150,0.4)";
+        ctx.lineWidth = 1;
+        ctx.fillRect(-5, -3, 10, 6);
+        ctx.strokeRect(-5, -3, 10, 6);
+        ctx.restore();
+      }
+      // 掀翻的盖板
+      ctx.save();
+      ctx.translate(-9, -5);
+      ctx.rotate(-0.5);
+      ctx.fillStyle = "#2c3634";
+      ctx.strokeStyle = "rgba(190,200,190,0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(10,14,14,0.8)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8, 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      // 余烬
+      ctx.fillStyle = "rgba(255,130,60,0.7)";
+      for (var ember = 0; ember < 3; ember += 1) {
+        ctx.beginPath();
+        ctx.arc(-4 + ember * 6, 2 + (ember % 2) * 3, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (var smoke = 0; smoke < 3; smoke += 1) {
+        var ph = (time * 0.3 + smoke * 0.31) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.22;
+        ctx.fillStyle = "#6e6a62";
+        ctx.beginPath();
+        ctx.arc(4 + Math.sin(time + smoke) * 4, -10 - ph * 26, 4 + ph * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+    groundGlow(ctx, trap.x, trap.y, warning ? blast : trigger * 0.8, warning ? RED : AMBER, warning ? 0.14 : 0.05);
+    if (warning) {
+      stateRing(ctx, trap.x, trap.y, blast, "warning", RED, time);
+      stateRing(ctx, trap.x, trap.y, blast * (0.34 + ((time * 1.2) % 1) * 0.66), "active", RED, time, 0.5);
+    } else {
+      stateRing(ctx, trap.x, trap.y, trigger, "idle", AMBER, time, 0.8);
+    }
+    if (active) { groundGlow(ctx, trap.x, trap.y, blast, WHITE, 0.3); }
+    groundShadow(ctx, trap.x, trap.y, 36, 14, 0.56);
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    if (warning) { ctx.translate(Math.sin(time * 42) * 0.8, 0); }
+    // 四条稳定支腿
+    for (var leg = 0; leg < 4; leg += 1) {
+      var la = Math.PI / 4 + leg * Math.PI / 2;
+      var x0 = Math.cos(la) * 20;
+      var y0 = Math.sin(la) * 10;
+      var x1 = Math.cos(la) * 37;
+      var y1 = Math.sin(la) * 20;
+      ctx.strokeStyle = "#0a1518";
+      ctx.lineWidth = 5.4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(150,192,200,0.34)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 - 1.6);
+      ctx.lineTo(x1, y1 - 1.6);
+      ctx.stroke();
+      ctx.fillStyle = "#1d2c31";
+      ctx.beginPath();
+      ctx.ellipse(x1, y1, 5.6, 3, la, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(180,220,228,0.36)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    // 裙边
+    ctx.fillStyle = "#0a1417";
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 35, 17.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.85)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // 裙边警示环
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,196,102,0.6)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 7]);
+    ctx.lineDashOffset = time * 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 31.5, 15.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // 主壳体（下沿厚度 + 顶面）
+    var side = ctx.createLinearGradient(0, -8, 0, 22);
+    side.addColorStop(0, "#3d5660");
+    side.addColorStop(0.5, "#1b2c32");
+    side.addColorStop(1, "#081216");
+    ctx.fillStyle = side;
+    ctx.beginPath();
+    ctx.ellipse(0, 4.5, 29.5, 15.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(2,8,10,0.9)";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    var top = ctx.createLinearGradient(0, -16, 0, 15);
+    top.addColorStop(0, "#c2d5d9");
+    top.addColorStop(0.3, "#88a3aa");
+    top.addColorStop(0.62, "#48626a");
+    top.addColorStop(1, "#182a31");
+    ctx.fillStyle = top;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 29.5, 15.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(2,8,10,0.92)";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    // 内圈加强环
+    ctx.strokeStyle = "rgba(225,248,252,0.3)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 25, 12.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0.8, 24, 11.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // 顶面高光弧
+    ctx.strokeStyle = "rgba(255,255,255,0.42)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 23, 11, 0, Math.PI * 1.05, Math.PI * 1.55);
+    ctx.stroke();
+    // 外圈铆钉
+    for (var bolt = 0; bolt < 10; bolt += 1) {
+      var ba = bolt * Math.PI / 5 + 0.2;
+      ftBolt(ctx, Math.cos(ba) * 25.5, Math.sin(ba) * 13, 1.8);
+    }
+    // 压力盘
+    var plate = ctx.createRadialGradient(-5, -5, 1, 0, -2, 17);
+    plate.addColorStop(0, "#7b969d");
+    plate.addColorStop(0.55, "#3a545c");
+    plate.addColorStop(1, "#12242a");
+    ctx.fillStyle = plate;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, 16, 8.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(2,8,10,0.9)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // 压力盘防滑纹
+    for (var groove = 0; groove < 8; groove += 1) {
+      var ga = groove * Math.PI / 4 + 0.2;
+      ctx.strokeStyle = "rgba(3,10,13,0.7)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ga) * 7, Math.sin(ga) * 3.6 - 2);
+      ctx.lineTo(Math.cos(ga) * 14, Math.sin(ga) * 7.4 - 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(210,240,245,0.22)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ga) * 7, Math.sin(ga) * 3.6 - 2.8);
+      ctx.lineTo(Math.cos(ga) * 14, Math.sin(ga) * 7.4 - 2.8);
+      ctx.stroke();
+    }
+    // 中心引信座
+    ctx.fillStyle = "#1a2a30";
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 7.5, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#c9a05c";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = "#0a1417";
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 4.6, 2.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 引信指示灯
+    var blink = warning ? (Math.floor(time * 9) % 2 === 0) : (Math.sin(time * 3.1) > 0.2);
+    ctx.save();
+    ctx.shadowColor = warning ? "#ff5b4f" : "#ffb347";
+    ctx.shadowBlur = warning && blink ? 18 : 7;
+    ctx.fillStyle = warning && blink ? "#ffc0ae" : (blink ? "#ffe09a" : "#8e5b2c");
+    ctx.beginPath();
+    ctx.ellipse(0, -3.6, 4.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // 侧边信号线
+    ctx.strokeStyle = "rgba(6,12,14,0.85)";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(28, 3);
+    ctx.bezierCurveTo(36, 4, 32, 12, 38, 14);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,196,102,0.6)";
+    ctx.beginPath();
+    ctx.ellipse(27, 2, 3.4, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- 高压电容箱（M2.5）
+  function ftBrokenCan(g, cx, cy, w, h, rot) {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(rot);
+    var grad = g.createLinearGradient(-w / 2, 0, w / 2, 0);
+    grad.addColorStop(0, "#6a7775");
+    grad.addColorStop(0.5, "#3b4949");
+    grad.addColorStop(1, "#182222");
+    g.fillStyle = grad;
+    roundedRectPath(g, -w / 2, -h, w, h, 4);
+    g.fill();
+    g.strokeStyle = "rgba(120,124,116,0.7)";
+    g.lineWidth = 1.4;
+    g.stroke();
+    for (var rib = 0; rib < 3; rib += 1) {
+      g.fillStyle = "rgba(190,200,194,0.5)";
+      g.fillRect(-w / 2 - 1, -h + 6 + rib * 6, w + 2, 2.4);
+    }
+    g.fillStyle = "rgba(4,10,12,0.9)";
+    g.fillRect(-w * 0.16, -h + 24, w * 0.32, Math.max(4, h - 36));
+    g.restore();
+  }
+
+  function drawHighVoltageCapacitorM25(ctx, trap, def, state, time, env, p, game) {
+    var broken = state === "broken";
+    var warning = state === "warning";
+    var active = state === "active";
+    var color = broken ? [120, 112, 102] : (warning ? AMBER : (active ? CYAN : [116, 198, 214]));
+    var hex = broken ? "#8a8378" : (warning ? "#ffd166" : (active ? "#74e8ff" : "#8fd4e2"));
+    groundShadow(ctx, trap.x, trap.y, 48, 18, 0.5);
+    groundGlow(ctx, trap.x, trap.y, active ? 96 : 58, color, broken ? 0.02 : (active ? 0.28 : (warning ? 0.14 : 0.06)));
+    stateRing(ctx, trap.x, trap.y, 40, state, color, time);
+    billboardAt(ctx, trap.x, trap.y, function (g) {
+      if (broken) {
+        g.fillStyle = "rgba(2,6,8,0.5)";
+        g.beginPath();
+        g.ellipse(0, 8, 46, 11, 0, 0, Math.PI * 2);
+        g.fill();
+        // 焦黑撬座
+        g.save();
+        g.rotate(-0.05);
+        g.fillStyle = "#161c1c";
+        g.beginPath();
+        g.moveTo(-44, 4);
+        g.lineTo(-38, -10);
+        g.lineTo(38, -10);
+        g.lineTo(44, 4);
+        g.lineTo(34, 14);
+        g.lineTo(-34, 14);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "#4e4c46";
+        g.lineWidth = 1.6;
+        g.stroke();
+        g.fillStyle = "rgba(10,9,8,0.6)";
+        g.beginPath();
+        g.ellipse(0, 3, 30, 8, 0, 0, Math.PI * 2);
+        g.fill();
+        hazardStrip(g, -30, 8, 60, 4, AMBER, 0.22, 6);
+        g.restore();
+        // 歪倒的左右罐
+        ftBrokenCan(g, -30, -4, 20, 40, 0.62);
+        ftBrokenCan(g, 31, -2, 20, 36, -0.72);
+        // 中间罐裂成两半
+        g.save();
+        g.translate(-5, -6);
+        g.rotate(0.24);
+        g.fillStyle = "#2b3333";
+        g.strokeStyle = "#66625a";
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.moveTo(-10, 0);
+        g.lineTo(-9, -32);
+        g.lineTo(-2, -42);
+        g.lineTo(1, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        g.save();
+        g.translate(8, -4);
+        g.rotate(-0.32);
+        g.fillStyle = "#2f3a3a";
+        g.strokeStyle = "#66625a";
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.moveTo(-1, 0);
+        g.lineTo(0, -36);
+        g.lineTo(9, -30);
+        g.lineTo(10, 0);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        // 下垂的铜母线
+        g.strokeStyle = "rgba(30,20,8,0.9)";
+        g.lineWidth = 4.2;
+        g.beginPath();
+        g.moveTo(-28, -34);
+        g.quadraticCurveTo(-4, -10, 28, -28);
+        g.stroke();
+        g.strokeStyle = "#8a6a3c";
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.moveTo(-28, -34);
+        g.quadraticCurveTo(-4, -10, 28, -28);
+        g.stroke();
+        // 瓷片
+        [[-14, 6, 0.3], [12, 9, -0.4], [24, 4, 0.8]].forEach(function (shard) {
+          g.save();
+          g.translate(shard[0], shard[1]);
+          g.rotate(shard[2]);
+          g.fillStyle = "#aab3ad";
+          g.fillRect(-3, -1.6, 6, 3.2);
+          g.restore();
+        });
+        // 余烟 / 火花
+        for (var smoke = 0; smoke < 3; smoke += 1) {
+          var ph = (time * 0.3 + smoke * 0.28) % 1;
+          g.globalAlpha = (1 - ph) * 0.28;
+          g.fillStyle = "#6e6a62";
+          g.beginPath();
+          g.arc(-4 + Math.sin(time + smoke) * 5, -40 - ph * 32, 5 + ph * 8, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+        return;
+      }
+      // 接地阴影
+      g.fillStyle = "rgba(2,6,8,0.5)";
+      g.beginPath();
+      g.ellipse(0, 8, 48, 11, 0, 0, Math.PI * 2);
+      g.fill();
+      // 钢撬底座（下沿 + 前立面 + 顶板）
+      g.fillStyle = "#0a1417";
+      g.beginPath();
+      g.moveTo(-46, 4);
+      g.lineTo(-40, -10);
+      g.lineTo(40, -10);
+      g.lineTo(46, 4);
+      g.lineTo(36, 14);
+      g.lineTo(-36, 14);
+      g.closePath();
+      g.fill();
+      var frontFace = g.createLinearGradient(0, 4, 0, 15);
+      frontFace.addColorStop(0, "#3b5760");
+      frontFace.addColorStop(0.5, "#1e343b");
+      frontFace.addColorStop(1, "#0a171b");
+      g.fillStyle = frontFace;
+      g.beginPath();
+      g.moveTo(-40, 4);
+      g.lineTo(40, 4);
+      g.lineTo(36, 14);
+      g.lineTo(-36, 14);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.9)";
+      g.lineWidth = 1.6;
+      g.stroke();
+      hazardStrip(g, -34, 8, 68, 4, AMBER, 0.55, 6);
+      // 顶板
+      var top = g.createLinearGradient(-40, -10, 40, 8);
+      top.addColorStop(0, "#a4bdc4");
+      top.addColorStop(0.4, "#5a7780");
+      top.addColorStop(1, "#1b3138");
+      g.fillStyle = top;
+      g.beginPath();
+      g.moveTo(-40, -10);
+      g.lineTo(40, -10);
+      g.lineTo(44, 4);
+      g.lineTo(34, 8);
+      g.lineTo(-34, 8);
+      g.lineTo(-44, 4);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.85)";
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.fillStyle = "rgba(225,248,252,0.3)";
+      g.fillRect(-38, -9, 76, 1.4);
+      ftBolt(g, -37, 2, 2);
+      ftBolt(g, 37, 2, 2);
+      ftBolt(g, -29, -6, 1.8);
+      ftBolt(g, 29, -6, 1.8);
+      // 侧电缆
+      g.strokeStyle = "rgba(4,10,12,0.9)";
+      g.lineWidth = 3.6;
+      g.beginPath();
+      g.moveTo(-43, 2);
+      g.bezierCurveTo(-54, 0, -50, 10, -54, 15);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(43, 2);
+      g.bezierCurveTo(54, 0, 50, 10, 54, 15);
+      g.stroke();
+      g.strokeStyle = "rgba(150,200,210,0.24)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(-43, 1);
+      g.bezierCurveTo(-54, -1, -50, 9, -54, 14);
+      g.stroke();
+      // 三只电容罐
+      [-25, 0, 25].forEach(function (cx, idx) {
+        var h = idx === 1 ? 66 : 58;
+        var w = idx === 1 ? 24 : 22;
+        var topY = -8 - h;
+        g.fillStyle = "#16272d";
+        roundedRectPath(g, cx - w / 2 - 1, -14, w + 2, 8, 3);
+        g.fill();
+        g.strokeStyle = "rgba(2,8,10,0.85)";
+        g.lineWidth = 1.2;
+        g.stroke();
+        var can = g.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
+        can.addColorStop(0, "#dbe7e5");
+        can.addColorStop(0.22, "#93a9a8");
+        can.addColorStop(0.55, "#4a6268");
+        can.addColorStop(0.85, "#20353c");
+        can.addColorStop(1, "#0f1e23");
+        g.fillStyle = can;
+        roundedRectPath(g, cx - w / 2, topY, w, h - 4, 5);
+        g.fill();
+        g.strokeStyle = "rgba(2,8,10,0.9)";
+        g.lineWidth = 1.6;
+        g.stroke();
+        g.fillStyle = "rgba(255,255,255,0.28)";
+        g.fillRect(cx - w / 2 + 3, topY + 6, 2.2, h - 16);
+        // 瓷绝缘裙
+        for (var rib = 0; rib < 4; rib += 1) {
+          var ry = topY + 8 + rib * 5;
+          g.fillStyle = "rgba(226,236,232,0.92)";
+          roundedRectPath(g, cx - w / 2 - 2, ry, w + 4, 3, 1.5);
+          g.fill();
+          g.fillStyle = "rgba(0,0,0,0.38)";
+          g.fillRect(cx - w / 2 - 2, ry + 3, w + 4, 1);
+          g.fillStyle = "rgba(255,255,255,0.4)";
+          g.fillRect(cx - w / 2 - 1, ry + 0.4, w + 2, 0.8);
+        }
+        // 电荷观察窗
+        var winTop = topY + 32;
+        var winH = h - 46;
+        g.fillStyle = "rgba(3,10,13,0.92)";
+        roundedRectPath(g, cx - 4.5, winTop, 9, winH, 3);
+        g.fill();
+        g.strokeStyle = "rgba(200,235,240,0.22)";
+        g.lineWidth = 1;
+        g.stroke();
+        var charge = active ? 0.96 : (warning ? 0.38 + Math.sin(time * 7 + idx * 2.1) * 0.22 : 0.28);
+        var fillH = winH * charge;
+        var wg = g.createLinearGradient(0, winTop + winH - fillH, 0, winTop + winH);
+        wg.addColorStop(0, ftHex(hex, 0.95));
+        wg.addColorStop(1, ftHex(hex, 0.35));
+        g.save();
+        g.shadowColor = hex;
+        g.shadowBlur = active ? 9 : 4;
+        g.fillStyle = wg;
+        roundedRectPath(g, cx - 3, winTop + winH - fillH, 6, fillH, 2);
+        g.fill();
+        g.restore();
+        // 顶帽 + 接线柱
+        g.fillStyle = "#b99252";
+        roundedRectPath(g, cx - w / 2 + 2, topY - 4, w - 4, 6, 2);
+        g.fill();
+        g.strokeStyle = "rgba(2,8,10,0.85)";
+        g.lineWidth = 1.2;
+        g.stroke();
+        g.fillStyle = "#d7b06a";
+        g.fillRect(cx - 2.5, topY - 9, 5, 6);
+        g.fillStyle = "rgba(255,240,200,0.5)";
+        g.fillRect(cx - 2.5, topY - 9, 1.2, 6);
+        g.fillStyle = "#e9d9b6";
+        g.beginPath();
+        g.ellipse(cx, topY - 10, 4.4, 2, 0, 0, Math.PI * 2);
+        g.fill();
+      });
+      // 铜母线
+      var bar = function (g) {
+        g.beginPath();
+        g.moveTo(-25, -76);
+        g.quadraticCurveTo(-12, -92, 0, -84);
+        g.quadraticCurveTo(12, -78, 25, -76);
+      };
+      g.strokeStyle = "rgba(30,20,8,0.9)";
+      g.lineWidth = 4.6;
+      bar(g);
+      g.stroke();
+      g.strokeStyle = "#d09a52";
+      g.lineWidth = 2.6;
+      bar(g);
+      g.stroke();
+      g.strokeStyle = "rgba(255,235,190,0.6)";
+      g.lineWidth = 0.9;
+      bar(g);
+      g.stroke();
+      [[-25, -76], [0, -84], [25, -76]].forEach(function (tp) {
+        g.fillStyle = "#d7a65c";
+        g.beginPath();
+        g.arc(tp[0], tp[1], 3.2, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "rgba(255,245,210,0.62)";
+        g.beginPath();
+        g.arc(tp[0] - 1, tp[1] - 1, 1.1, 0, Math.PI * 2);
+        g.fill();
+      });
+      // 基座状态灯
+      g.save();
+      g.shadowColor = hex;
+      g.shadowBlur = 6;
+      g.fillStyle = "#e8fdff";
+      g.beginPath();
+      g.arc(0, 8, 2.2, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      // 预警 / 激活电弧
+      if (warning || active) {
+        var arcs = active ? 4 : 2;
+        for (var a = 0; a < arcs; a += 1) {
+          var from = (a % 3) - 1;
+          var to = ((a + 1) % 3) - 1;
+          if (from === to) { to = from + 1; }
+          var fy = from === 0 ? -84 : -76;
+          var ty = to === 0 ? -84 : -76;
+          electricArc(g, from * 25, fy, to * 25, ty, Math.floor(time * 18) + a * 9,
+            active ? "rgba(218,253,255,0.92)" : "rgba(255,223,142,0.8)", active ? 2 : 1.4);
+        }
+        if (active) {
+          g.strokeStyle = "rgba(214,252,255,0.7)";
+          g.lineWidth = 2.2;
+          g.beginPath();
+          g.ellipse(0, -86, 34 + Math.sin(time * 5) * 2, 12, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+    });
+  }
+
+  // 2026-12-28：电磁场 M25 的线圈柱比旧版高，且可能正好落在己方炮塔 / 建筑脚下。
+  // 这里只做视觉避让：柱位与己方炮塔 / 结构占地重叠时，不画这根柱（导管 / 插座一并跳过）；
+  // 规则、触发半径与伤害判定完全不动（电磁场只伤害玩家，不伤害己方炮塔 / 建筑）。
+  function ftFieldBlockers(game) {
+    var list = [];
+    var siege = game && game.siege;
+    if (!siege) { return list; }
+    (siege.turrets || []).forEach(function (turret) {
+      var entity = turret && turret.entity ? turret.entity : turret;
+      if (!entity || entity.alive === false) { return; }
+      list.push({ x: entity.x, y: entity.y, radius: 46 });
+    });
+    [siege.core, siege.pylon, siege.repairBeacon, siege.winch, siege.gate, siege.breach].forEach(function (structure) {
+      if (!structure) { return; }
+      list.push({ x: structure.x, y: structure.y, halfW: structure.width / 2, halfH: structure.height / 2 });
+    });
+    (siege.walls || []).forEach(function (wall) {
+      if (!wall) { return; }
+      list.push({ x: wall.x, y: wall.y, halfW: wall.width / 2, halfH: wall.height / 2 });
+    });
+    return list;
+  }
+
+  function ftFieldBlocked(blockers, x, y, radius) {
+    for (var i = 0; i < blockers.length; i += 1) {
+      var b = blockers[i];
+      if (b.radius) {
+        if (Math.hypot(x - b.x, y - b.y) < b.radius + radius) { return true; }
+      } else if (Math.abs(x - b.x) < b.halfW + radius && Math.abs(y - b.y) < b.halfH + radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- 电磁场（M2.5）
+  function drawElectromagneticFieldM25(ctx, trap, def, state, time, env, p, game) {
+    var active = state === "active";
+    var warning = state === "warning";
+    var broken = state === "broken";
+    var radius = def.radius || 110;
+    var hex = broken ? "#7c7c74" : (warning ? "#ffd166" : (active ? "#74e8ff" : "#6aa6b8"));
+    var blockers = ftFieldBlockers(game);
+    var blockedNodes = [];
+    for (var bn = 0; bn < 6; bn += 1) {
+      var ba = bn * Math.PI / 3 + Math.PI / 6;
+      blockedNodes.push(ftFieldBlocked(blockers, trap.x + Math.cos(ba) * radius * 0.7,
+        trap.y + Math.sin(ba) * radius * 0.7, 14));
+    }
+    groundGlow(ctx, trap.x, trap.y, radius, active ? CYAN : (warning ? AMBER : [80, 126, 144]), active ? 0.20 : (warning ? 0.10 : 0.05));
+    stateRing(ctx, trap.x, trap.y, radius, state, CYAN, time);
+    // 地面发射平台
+    ctx.save();
+    ctx.translate(trap.x, trap.y);
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 72, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    var plat = ctx.createRadialGradient(-14, -6, 6, 0, 0, 70);
+    plat.addColorStop(0, "#2b4a54");
+    plat.addColorStop(0.55, "#17323b");
+    plat.addColorStop(1, "#0a1c22");
+    ctx.fillStyle = plat;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 68, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(2,8,10,0.9)";
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(150,210,222,0.3)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 63, 23, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // 八块扇形装甲板
+    for (var plate = 0; plate < 8; plate += 1) {
+      var pa0 = plate * Math.PI / 4 + 0.06;
+      var pa1 = (plate + 1) * Math.PI / 4 - 0.06;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 63, 23, 0, pa0, pa1);
+      ctx.ellipse(0, 0, 30, 11, 0, pa1, pa0, true);
+      ctx.closePath();
+      ctx.fillStyle = plate % 2 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.10)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(2,8,10,0.7)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    // 六向导管 + 插座
+    for (var k = 0; k < 6; k += 1) {
+      if (blockedNodes[k]) { continue; }
+      var ang = k * Math.PI / 3 + Math.PI / 6;
+      var x1 = Math.cos(ang) * 30;
+      var y1 = Math.sin(ang) * 11;
+      var x2 = Math.cos(ang) * 66;
+      var y2 = Math.sin(ang) * 24;
+      ctx.strokeStyle = "rgba(2,8,10,0.85)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.save();
+      ctx.shadowColor = hex;
+      ctx.shadowBlur = active ? 8 : 3;
+      ctx.strokeStyle = ftHex(hex, broken ? 0.25 : (active ? 0.9 : 0.55));
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#0b1a1f";
+      ctx.beginPath();
+      ctx.ellipse(x2, y2 + 2, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(150,210,222,0.28)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = ftHex(hex, active ? 0.8 : 0.35);
+    ctx.lineWidth = active ? 2.6 : 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 30, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(200,240,248,0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 18, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // 六根线圈柱
+    for (var node = 0; node < 6; node += 1) {
+      if (blockedNodes[node]) { continue; }
+      var na = node * Math.PI / 3 + Math.PI / 6;
+      var nx = trap.x + Math.cos(na) * radius * 0.7;
+      var ny = trap.y + Math.sin(na) * radius * 0.7;
+      (function (nx, ny, node) {
+        billboardAt(ctx, nx, ny, function (g) {
+          ftCoilTower(g, 42, 12, 24, broken ? [110, 110, 104] : (warning ? AMBER : CYAN), !broken, time, node * 1.7);
+        });
+        if (active && !broken) {
+          electricArc(ctx, nx, ny - 48, trap.x, trap.y - 64, Math.floor(time * 16) + node * 5, "rgba(212,251,255,0.82)", 1.8);
+        }
+      }(nx, ny, node));
+    }
+    // 激活时的场 dome
+    if (active) {
+      ctx.save();
+      var dome = ctx.createRadialGradient(trap.x, trap.y - 18, 8, trap.x, trap.y - 18, radius * 0.9);
+      dome.addColorStop(0, "rgba(150,240,255,0.18)");
+      dome.addColorStop(0.7, "rgba(90,210,240,0.09)");
+      dome.addColorStop(1, "rgba(90,210,240,0)");
+      ctx.fillStyle = dome;
+      ctx.beginPath();
+      ctx.ellipse(trap.x, trap.y - 12, radius * 0.86, radius * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // 中央主桅
+    billboardAt(ctx, trap.x, trap.y, function (g) {
+      g.fillStyle = "rgba(2,6,8,0.5)";
+      g.beginPath();
+      g.ellipse(0, 4, 30, 9, 0, 0, Math.PI * 2);
+      g.fill();
+      if (broken) {
+        g.fillStyle = "#1b2324";
+        roundedRectPath(g, -26, -8, 52, 22, 5);
+        g.fill();
+        g.strokeStyle = "#4e5250";
+        g.lineWidth = 1.5;
+        g.stroke();
+        g.save();
+        g.translate(0, -8);
+        g.rotate(-0.36);
+        g.fillStyle = "#2a3334";
+        g.beginPath();
+        g.moveTo(-10, 0);
+        g.lineTo(-6, -40);
+        g.lineTo(2, -46);
+        g.lineTo(8, -30);
+        g.lineTo(10, 0);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "#4c5654";
+        g.lineWidth = 1.4;
+        g.stroke();
+        g.strokeStyle = "rgba(160,120,70,0.5)";
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.ellipse(0, -22, 12, 3.6, 0, 0, Math.PI);
+        g.stroke();
+        g.restore();
+        g.strokeStyle = "rgba(110,110,110,0.5)";
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.ellipse(20, 10, 14, 4.5, 0.3, 0, Math.PI * 1.6);
+        g.stroke();
+        return;
+      }
+      // 底座
+      var baseFront = g.createLinearGradient(0, -6, 0, 14);
+      baseFront.addColorStop(0, "#3f5c66");
+      baseFront.addColorStop(0.5, "#1d343c");
+      baseFront.addColorStop(1, "#081418");
+      g.fillStyle = baseFront;
+      roundedRectPath(g, -28, -8, 56, 22, 6);
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.9)";
+      g.lineWidth = 1.6;
+      g.stroke();
+      hazardStrip(g, -24, 6, 48, 4, AMBER, 0.5, 6);
+      var baseTop = g.createLinearGradient(-28, -16, 28, -2);
+      baseTop.addColorStop(0, "#93aeb5");
+      baseTop.addColorStop(0.45, "#4f6d76");
+      baseTop.addColorStop(1, "#172b32");
+      g.fillStyle = baseTop;
+      roundedRectPath(g, -26, -16, 52, 12, 5);
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.85)";
+      g.lineWidth = 1.4;
+      g.stroke();
+      ftBolt(g, -21, -10, 1.8);
+      ftBolt(g, 21, -10, 1.8);
+      // 主桅立柱
+      var mast = g.createLinearGradient(-9, 0, 9, 0);
+      mast.addColorStop(0, "#c0d5da");
+      mast.addColorStop(0.3, "#809ca4");
+      mast.addColorStop(0.65, "#3c5861");
+      mast.addColorStop(1, "#10242b");
+      g.fillStyle = mast;
+      g.beginPath();
+      g.moveTo(-10, -12);
+      g.lineTo(-6, -62);
+      g.lineTo(6, -62);
+      g.lineTo(10, -12);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.9)";
+      g.lineWidth = 1.6;
+      g.stroke();
+      // 玻璃能量芯
+      g.save();
+      g.shadowColor = hex;
+      g.shadowBlur = 10;
+      var tube = g.createLinearGradient(-4, 0, 4, 0);
+      tube.addColorStop(0, "#eefdff");
+      tube.addColorStop(0.5, hex);
+      tube.addColorStop(1, "#155468");
+      g.fillStyle = tube;
+      g.fillRect(-3.2, -60, 6.4, 48);
+      g.restore();
+      // 五层线圈
+      for (var coil = 0; coil < 5; coil += 1) {
+        var cy = -20 - coil * 9;
+        g.strokeStyle = "rgba(36,22,8,0.9)";
+        g.lineWidth = 4.4;
+        g.beginPath();
+        g.ellipse(0, cy, 14 - coil * 0.8, 4.2, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = "#d6a35c";
+        g.lineWidth = 2.6;
+        g.beginPath();
+        g.ellipse(0, cy, 14 - coil * 0.8, 4.2, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // 顶端等离子球
+      var orbY = -66;
+      ftRadial(g, 0, orbY, 22, hex, 0.55);
+      var orb = g.createRadialGradient(-2, orbY - 2, 1, 0, orbY, 9);
+      orb.addColorStop(0, "#ffffff");
+      orb.addColorStop(0.45, hex);
+      orb.addColorStop(1, "#155468");
+      g.fillStyle = orb;
+      g.beginPath();
+      g.arc(0, orbY, 7.4, 0, Math.PI * 2);
+      g.fill();
+      // 浮空聚焦环
+      var ringY = -82 + Math.sin(time * 2.2) * 2.5;
+      g.save();
+      g.shadowColor = hex;
+      g.shadowBlur = active ? 14 : 6;
+      g.strokeStyle = ftHex(hex, active ? 0.98 : (warning ? 0.85 : 0.62));
+      g.lineWidth = active ? 3.4 : 2.4;
+      g.beginPath();
+      g.ellipse(0, ringY, 19, 6.8, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+      g.strokeStyle = ftHex(hex, 0.45);
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.ellipse(0, ringY + 6, 12, 4, 0, time * 1.4, time * 1.4 + Math.PI * 1.4);
+      g.stroke();
+      if (warning) {
+        g.strokeStyle = "rgba(255,213,127,0.65)";
+        g.lineWidth = 1.6;
+        g.setLineDash([5, 5]);
+        g.lineDashOffset = time * 18;
+        g.beginPath();
+        g.ellipse(0, ringY, 25, 9, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- 无人机站点（M2.5）
+  function drawDroneStationM25(ctx, trap, def, state, time, env, p, game) {
+    var broken = state === "broken";
+    var warning = state === "warning";
+    var active = state === "active";
+    var color = broken ? [120, 120, 120] : CYAN;
+    var hex = broken ? "#8a8a84" : (warning ? "#ffd166" : "#74e8ff");
+    // 视觉光晕仍按重绘时的尺寸（≈73px），不随命中圈放大而膨胀。
+    groundGlow(ctx, trap.x, trap.y, Math.max(72, def.hitRadius * 1.8), color, broken ? 0.02 : (active ? 0.22 : 0.10));
+    stateRing(ctx, trap.x, trap.y, 52, broken ? "broken" : (active ? "active" : "idle"), color, time, 0.6);
+    groundShadow(ctx, trap.x, trap.y, 52, 20, 0.5);
+    billboardAt(ctx, trap.x, trap.y, function (g) {
+      function pad(rx, ry, oy) {
+        g.beginPath();
+        for (var i = 0; i < 8; i += 1) {
+          var a = i * Math.PI / 4 + Math.PI / 8;
+          var px = Math.cos(a) * rx;
+          var py = Math.sin(a) * ry + oy;
+          if (i === 0) { g.moveTo(px, py); } else { g.lineTo(px, py); }
+        }
+        g.closePath();
+      }
+      // 坪侧厚度
+      pad(46, 19, 8);
+      g.fillStyle = "#061013";
+      g.fill();
+      g.strokeStyle = "rgba(0,0,0,0.85)";
+      g.lineWidth = 1.5;
+      g.stroke();
+      // 坪顶面
+      pad(46, 19, 0);
+      var top = g.createLinearGradient(0, -20, 0, 20);
+      top.addColorStop(0, broken ? "#3a4243" : "#3a5f68");
+      top.addColorStop(0.5, broken ? "#262e30" : "#203f47");
+      top.addColorStop(1, broken ? "#141b1d" : "#0f2329");
+      g.fillStyle = top;
+      g.fill();
+      g.strokeStyle = ftHex(hex, broken ? 0.35 : 0.65);
+      g.lineWidth = 2;
+      g.stroke();
+      // 内沿倒角
+      pad(40, 15.5, 0);
+      g.strokeStyle = "rgba(200,240,248,0.24)";
+      g.lineWidth = 1.2;
+      g.stroke();
+      // 径向分缝
+      for (var seam = 0; seam < 8; seam += 1) {
+        var sa = seam * Math.PI / 4 + Math.PI / 8;
+        g.strokeStyle = "rgba(2,8,10,0.55)";
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(Math.cos(sa) * 16, Math.sin(sa) * 6.5);
+        g.lineTo(Math.cos(sa) * 44, Math.sin(sa) * 18);
+        g.stroke();
+      }
+      // 警示环
+      g.save();
+      pad(44, 17.5, 0);
+      g.clip();
+      g.strokeStyle = "rgba(255,196,102,0.52)";
+      g.lineWidth = 4;
+      g.setLineDash([8, 8]);
+      g.lineDashOffset = time * 6;
+      g.beginPath();
+      g.ellipse(0, 0, 44, 17.5, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+      // 六边起降标记 + 内环
+      g.strokeStyle = ftHex(hex, broken ? 0.3 : 0.62);
+      g.lineWidth = 1.8;
+      g.beginPath();
+      for (var h = 0; h < 6; h += 1) {
+        var ha = h * Math.PI / 3;
+        var hx = Math.cos(ha) * 20;
+        var hy = Math.sin(ha) * 8;
+        if (h === 0) { g.moveTo(hx, hy); } else { g.lineTo(hx, hy); }
+      }
+      g.closePath();
+      g.stroke();
+      g.strokeStyle = ftHex(hex, 0.4);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(0, 0, 12, 5, 0, 0, Math.PI * 2);
+      g.stroke();
+      // 四角灯
+      [[-33, -9], [33, -9], [-33, 9], [33, 9]].forEach(function (lp, li) {
+        var on = !broken && (active || (warning && Math.floor(time * 6 + li) % 2 === 0) || Math.sin(time * 3 + li * 1.7) > 0.3);
+        g.save();
+        if (on) { g.shadowColor = hex; g.shadowBlur = 8; }
+        g.fillStyle = broken ? "#565b5a" : (on ? "#d9fbff" : ftHex(hex, 0.45));
+        g.beginPath();
+        g.arc(lp[0], lp[1], 2.6, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      });
+      // 坪面铆钉 + 编号
+      [[-42, 0], [42, 0], [0, -17], [0, 17]].forEach(function (bp) { ftBolt(g, bp[0], bp[1], 2); });
+      g.save();
+      g.fillStyle = ftHex(hex, 0.45);
+      g.font = "700 9px Consolas, monospace";
+      g.textAlign = "center";
+      g.fillText("D-01", 0, 17);
+      g.restore();
+      if (broken) {
+        g.strokeStyle = "rgba(8,10,10,0.85)";
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.moveTo(-26, -4);
+        g.lineTo(-10, 2);
+        g.lineTo(4, -3);
+        g.lineTo(22, 6);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(-4, -12);
+        g.lineTo(2, -2);
+        g.lineTo(-6, 8);
+        g.stroke();
+      }
+      // 充电桅杆
+      g.save();
+      if (broken) { g.translate(26, 2); g.rotate(0.35); g.translate(-26, -2); }
+      g.fillStyle = "#1a2c32";
+      roundedRectPath(g, 22, -8, 14, 16, 3);
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.85)";
+      g.lineWidth = 1.4;
+      g.stroke();
+      var mg = g.createLinearGradient(24, 0, 34, 0);
+      mg.addColorStop(0, "#a9c2c7");
+      mg.addColorStop(0.5, "#54727b");
+      mg.addColorStop(1, "#172b32");
+      g.fillStyle = mg;
+      g.beginPath();
+      g.moveTo(25, -8);
+      g.lineTo(26, -58);
+      g.lineTo(32, -58);
+      g.lineTo(34, -8);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = "rgba(2,8,10,0.85)";
+      g.lineWidth = 1.4;
+      g.stroke();
+      // 对接臂
+      g.strokeStyle = "#3b5861";
+      g.lineWidth = 4.2;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(29, -50);
+      g.lineTo(10, -44);
+      g.stroke();
+      g.strokeStyle = "rgba(200,240,248,0.3)";
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(29, -51);
+      g.lineTo(10, -45);
+      g.stroke();
+      // 桅顶灯 + 天线
+      g.save();
+      if (!broken) { g.shadowColor = hex; g.shadowBlur = 9; }
+      g.fillStyle = broken ? "#666" : "#e9fdff";
+      g.beginPath();
+      g.arc(29, -60, 3, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+      g.strokeStyle = "#7fa0a7";
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(30, -58);
+      g.lineTo(34, -78);
+      g.stroke();
+      g.fillStyle = broken ? "#666" : (warning ? "#ffd166" : ftHex(hex, 0.9));
+      g.beginPath();
+      g.arc(34, -79, 2, 0, Math.PI * 2);
+      g.fill();
+      // 充电线
+      g.strokeStyle = "rgba(6,12,14,0.85)";
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.moveTo(10, -44);
+      g.bezierCurveTo(4, -30, 14, -20, 8, -8);
+      g.stroke();
+      g.restore();
+      // 停靠的四旋翼无人机
+      if (!broken && !active) {
+        g.save();
+        g.translate(-2, -26 + Math.sin(time * 2.2) * 2);
+        if (warning) { g.translate(Math.sin(time * 40) * 0.7, Math.cos(time * 37) * 0.5); }
+        g.fillStyle = "#13262c";
+        g.beginPath();
+        g.ellipse(0, 0, 11, 6, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = "rgba(190,235,242,0.68)";
+        g.lineWidth = 1.5;
+        g.stroke();
+        g.fillStyle = "rgba(160,220,230,0.3)";
+        g.beginPath();
+        g.ellipse(-2, -2, 7, 3, 0, 0, Math.PI * 2);
+        g.fill();
+        [[-14, -7], [14, -7], [-14, 7], [14, 7]].forEach(function (rp, ri) {
+          g.strokeStyle = "#55767e";
+          g.lineWidth = 2.4;
+          g.beginPath();
+          g.moveTo(rp[0] * 0.5, rp[1] * 0.4);
+          g.lineTo(rp[0], rp[1]);
+          g.stroke();
+          var spin = warning ? time * 40 + ri : time * 8 + ri * 1.6;
+          g.strokeStyle = warning ? "rgba(220,252,255,0.9)" : "rgba(150,205,215,0.62)";
+          g.lineWidth = warning ? 1.8 : 1.3;
+          g.beginPath();
+          g.ellipse(rp[0], rp[1], 7, 2.2, spin, 0, Math.PI * 2);
+          g.stroke();
+          g.fillStyle = "#0a171b";
+          g.beginPath();
+          g.arc(rp[0], rp[1], 1.6, 0, Math.PI * 2);
+          g.fill();
+        });
+        g.fillStyle = "#081216";
+        g.beginPath();
+        g.arc(0, 4, 3, 0, Math.PI * 2);
+        g.fill();
+        g.save();
+        g.shadowColor = hex;
+        g.shadowBlur = 6;
+        g.fillStyle = "#d8fbff";
+        g.beginPath();
+        g.arc(0, 4, 1.5, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        g.fillStyle = warning ? "#ffd166" : "#8ff2ff";
+        g.beginPath();
+        g.arc(-11, 0, 1.5, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.arc(11, 0, 1.5, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      }
+      if (active && !broken) {
+        g.strokeStyle = "rgba(150,240,255,0.72)";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(0, -6, 26 + Math.sin(time * 6) * 3, 10 + Math.sin(time * 6) * 1.2, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = "rgba(150,240,255,0.35)";
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.ellipse(0, -6, 36 + Math.sin(time * 6 + 1) * 3, 14, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+      if (broken) {
+        // 坠毁无人机
+        g.save();
+        g.translate(-6, -12);
+        g.rotate(0.4);
+        g.fillStyle = "#1a2a2e";
+        g.beginPath();
+        g.ellipse(0, 0, 11, 5.5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = "rgba(120,140,140,0.55)";
+        g.lineWidth = 1.4;
+        g.stroke();
+        g.strokeStyle = "#4c5a5c";
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(-6, 0);
+        g.lineTo(-16, -4);
+        g.moveTo(6, 0);
+        g.lineTo(15, 5);
+        g.stroke();
+        g.restore();
+        for (var smoke = 0; smoke < 3; smoke += 1) {
+          var ph = (time * 0.3 + smoke * 0.3) % 1;
+          g.globalAlpha = (1 - ph) * 0.26;
+          g.fillStyle = "#6e6a62";
+          g.beginPath();
+          g.arc(20 + Math.sin(time + smoke) * 4, -30 - ph * 30, 4 + ph * 8, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.globalAlpha = 1;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- 电磁栏杆（M2.5）
+  function drawElectromagneticBarrierM25(ctx, trap, def, state, time, env, p, game) {
+    var pillars = trap.parts || [];
+    var alive = pillars.length >= 2 && pillars[0].alive && pillars[1].alive && !trap.broken && !(trap.disabledTimer > 0);
+    if (pillars.length >= 2) {
+      var a = pillars[0];
+      var b = pillars[1];
+      groundGlow(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2, 90, CYAN, alive ? 0.12 : 0.03);
+      ctx.save();
+      ctx.strokeStyle = alive ? "rgba(110,230,250,0.55)" : "rgba(107,123,125,0.28)";
+      ctx.lineWidth = 3.4;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -time * 16;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y + 2);
+      ctx.lineTo(b.x, b.y + 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      pillars.forEach(function (pillar, idx) {
+        billboardAt(ctx, pillar.x, pillar.y, function (g) {
+          ftCoilTower(g, 56, 14, 28, alive ? CYAN : [110, 110, 104],
+            pillar.alive && !trap.broken && !(trap.disabledTimer > 0), time, idx * 2.1);
+        });
+      });
+      if (alive) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        for (var layer = 0; layer < 3; layer += 1) {
+          ctx.strokeStyle = layer === 0 ? "rgba(92,236,255,0.32)" : (layer === 1 ? "rgba(160,245,255,0.55)" : "rgba(232,253,255,0.92)");
+          ctx.lineWidth = layer === 0 ? 9 : (layer === 1 ? 4 : 1.8);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y - 68);
+          for (var seg = 1; seg < 10; seg += 1) {
+            var t = seg / 10;
+            ctx.lineTo(a.x + (b.x - a.x) * t + (hash(seg, Math.floor(time * 14), 3001 + layer) - 0.5) * 12,
+              a.y + (b.y - a.y) * t - 68 + (hash(seg, Math.floor(time * 14), 3011 + layer) - 0.5) * 12);
+          }
+          ctx.lineTo(b.x, b.y - 68);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = "rgba(110,235,255,0.25)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y + 4);
+        ctx.lineTo(b.x, b.y + 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    stateRing(ctx, trap.x, trap.y, 58, alive ? "active" : "broken", CYAN, time, 0.55);
+  }
+
+  // ---------------------------------------------------------------- 磁力传送带（M2.5）
+  function drawMagneticConveyorM25(ctx, trap, def, state, time, env, p, game) {
+    var disabled = state === "broken";
+    var zone = trap.zone || { x: trap.x - 60, y: trap.y - 30, width: 120, height: 60 };
+    var cx = zone.x + zone.width / 2;
+    var cy = zone.y + zone.height / 2;
+    var angle = trap.angle || 0;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    var halfW = zone.width / 2;
+    var halfH = zone.height / 2;
+    // 投影
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    roundedRectPath(ctx, -halfW - 2, -halfH + 4, zone.width + 4, zone.height + 6, 12);
+    ctx.fill();
+    // 外框
+    var frame = ctx.createLinearGradient(0, -halfH, 0, halfH);
+    frame.addColorStop(0, disabled ? "#4a5050" : "#7d9aa2");
+    frame.addColorStop(0.26, disabled ? "#343a3a" : "#45626b");
+    frame.addColorStop(0.72, disabled ? "#202626" : "#223c44");
+    frame.addColorStop(1, disabled ? "#111616" : "#0c1d22");
+    ctx.fillStyle = frame;
+    roundedRectPath(ctx, -halfW, -halfH, zone.width, zone.height, 10);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(2,8,10,0.9)";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(200,240,248,0.24)";
+    ctx.lineWidth = 1.2;
+    roundedRectPath(ctx, -halfW + 4, -halfH + 4, zone.width - 8, zone.height - 8, 7);
+    ctx.stroke();
+    // 警示侧条
+    hazardStrip(ctx, -halfW + 10, -halfH + 2, zone.width - 20, 5, AMBER, disabled ? 0.22 : 0.5, 7);
+    hazardStrip(ctx, -halfW + 10, halfH - 7, zone.width - 20, 5, AMBER, disabled ? 0.22 : 0.5, 7);
+    // 两端滚轴
+    [-1, 1].forEach(function (end) {
+      var rx = end * (halfW - 9);
+      var roller = ctx.createLinearGradient(0, -halfH + 8, 0, halfH - 8);
+      roller.addColorStop(0, disabled ? "#6a7070" : "#c2d6da");
+      roller.addColorStop(0.4, disabled ? "#434949" : "#74919a");
+      roller.addColorStop(1, disabled ? "#1c2121" : "#1a3037");
+      ctx.fillStyle = roller;
+      roundedRectPath(ctx, rx - 7, -halfH + 9, 14, zone.height - 18, 5);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(2,8,10,0.85)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = "#c9a05c";
+      ctx.beginPath();
+      ctx.ellipse(rx, -halfH + 12, 5, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(rx, halfH - 12, 5, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      var spin = disabled ? 0 : (time * 30 * end) % 12;
+      ctx.strokeStyle = "rgba(200,240,248,0.35)";
+      ctx.lineWidth = 1.4;
+      for (var rb = 0; rb < 4; rb += 1) {
+        var ry = -halfH + 18 + rb * 12 + spin;
+        if (ry > halfH - 18) { continue; }
+        ctx.beginPath();
+        ctx.moveTo(rx - 5, ry);
+        ctx.lineTo(rx + 5, ry);
+        ctx.stroke();
+      }
+    });
+    // 履带
+    var beltTop = -halfH + 10;
+    var beltH = zone.height - 20;
+    ctx.save();
+    roundedRectPath(ctx, -halfW + 16, beltTop, zone.width - 32, beltH, 4);
+    ctx.clip();
+    var belt = ctx.createLinearGradient(0, beltTop, 0, beltTop + beltH);
+    belt.addColorStop(0, disabled ? "#2e3434" : "#223a42");
+    belt.addColorStop(0.5, disabled ? "#1c2222" : "#102227");
+    belt.addColorStop(1, disabled ? "#0e1313" : "#071316");
+    ctx.fillStyle = belt;
+    ctx.fillRect(-halfW + 16, beltTop, zone.width - 32, beltH);
+    var flow = disabled ? 0 : (time * 46) % 22;
+    for (var x = -halfW + 16 - 22; x < halfW - 16 + 22; x += 22) {
+      var px = x + flow;
+      ctx.fillStyle = disabled ? "rgba(120,120,120,0.16)" : "rgba(130,220,235,0.10)";
+      ctx.fillRect(px, beltTop, 12, beltH);
+      ctx.fillStyle = "rgba(2,8,10,0.55)";
+      ctx.fillRect(px + 12, beltTop, 3, beltH);
+      ctx.strokeStyle = disabled ? "rgba(130,130,130,0.22)" : "rgba(130,230,242,0.55)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(px + 14, beltTop + 4);
+      ctx.lineTo(px + 22, beltTop + beltH / 2);
+      ctx.lineTo(px + 14, beltTop + beltH - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 磁力导轨
+    if (!disabled) {
+      ctx.save();
+      ctx.shadowColor = "rgba(80,225,255,0.9)";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "rgba(110,232,246,0.6)";
+      ctx.fillRect(-halfW + 16, beltTop, zone.width - 32, 2);
+      ctx.fillRect(-halfW + 16, beltTop + beltH - 2, zone.width - 32, 2);
+      ctx.restore();
+    }
+    [[-halfW + 6, -halfH + 6], [halfW - 6, -halfH + 6], [-halfW + 6, halfH - 6], [halfW - 6, halfH - 6]].forEach(function (bp) {
+      ftBolt(ctx, bp[0], bp[1], 2);
+    });
+    ctx.restore();
+    // 控制箱
+    var control = trap.parts && trap.parts[0];
+    if (control) {
+      billboardAt(ctx, control.x, control.y, function (g) {
+        g.fillStyle = "rgba(2,6,8,0.55)";
+        g.beginPath();
+        g.ellipse(0, 3, 18, 6, 0, 0, Math.PI * 2);
+        g.fill();
+        var box = g.createLinearGradient(-14, 0, 14, 0);
+        box.addColorStop(0, control.alive && !disabled ? "#7c9ca4" : "#3a4242");
+        box.addColorStop(0.5, control.alive && !disabled ? "#45626b" : "#242c2c");
+        box.addColorStop(1, control.alive && !disabled ? "#1b3038" : "#151c1c");
+        g.fillStyle = box;
+        roundedRectPath(g, -14, -26, 28, 28, 4);
+        g.fill();
+        g.strokeStyle = "rgba(2,8,10,0.9)";
+        g.lineWidth = 1.6;
+        g.stroke();
+        g.fillStyle = "rgba(3,10,13,0.9)";
+        roundedRectPath(g, -9, -22, 18, 10, 2);
+        g.fill();
+        if (control.alive && !disabled) {
+          g.strokeStyle = "rgba(110,235,250,0.85)";
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(-7, -17);
+          g.lineTo(-4, -19);
+          g.lineTo(-1, -15);
+          g.lineTo(2, -18);
+          g.lineTo(5, -16);
+          g.lineTo(7, -18);
+          g.stroke();
+        }
+        var lampOn = control.alive && !disabled;
+        g.save();
+        if (lampOn) { g.shadowColor = "#ffd166"; g.shadowBlur = 6; }
+        g.fillStyle = lampOn ? (Math.sin(time * 4) > 0 ? "#ffd166" : "#8e6d2f") : "#555";
+        g.beginPath();
+        g.arc(-6, -7, 2, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+        g.fillStyle = lampOn ? "#8ff2ff" : "#555";
+        g.beginPath();
+        g.arc(0, -7, 2, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = lampOn ? "#9bf0b0" : "#555";
+        g.beginPath();
+        g.arc(6, -7, 2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = "#7fa0a7";
+        g.lineWidth = 1.2;
+        g.beginPath();
+        g.moveTo(8, -26);
+        g.lineTo(10, -38);
+        g.stroke();
+        g.fillStyle = lampOn ? "#8ff2ff" : "#555";
+        g.beginPath();
+        g.arc(10, -39, 1.6, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = "rgba(6,12,14,0.85)";
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.moveTo(-10, -1);
+        g.quadraticCurveTo(-18, 2, -22, 8);
+        g.stroke();
+      });
+    }
+  }
 
   var TRAP_PAINTERS = {
-    electromagneticField: drawElectromagneticField,
-    electromagneticBarrier: drawElectromagneticBarrier,
-    highVoltageCapacitor: drawHighVoltageCapacitor,
-    proximityMine: drawProximityMine,
-    magneticConveyor: drawMagneticConveyor,
-    droneStation: drawDroneStation,
+    electromagneticField: drawElectromagneticFieldM25,
+    electromagneticBarrier: drawElectromagneticBarrierM25,
+    highVoltageCapacitor: drawHighVoltageCapacitorM25,
+    proximityMine: drawProximityMineM25,
+    magneticConveyor: drawMagneticConveyorM25,
+    droneStation: drawDroneStationM25,
     fallingTile: drawFallingTile,
     poisonArrowWall: drawPoisonArrowWall,
     stonePendulum: drawStonePendulum,
@@ -1523,33 +3317,81 @@
   };
   S.trapPainters = TRAP_PAINTERS;
 
+  function drawTrapInstance(game, context, trap, elapsed) {
+    if (!trap) { return; }
+    if (!trap.alive && !trap.broken) { return; }
+    var definition = TankGame.ReworkConfig && TankGame.ReworkConfig.traps && TankGame.ReworkConfig.traps[trap.type];
+    if (!definition && TankGame.ReworkRules && TankGame.ReworkRules.getTrapDefinition) {
+      definition = TankGame.ReworkRules.getTrapDefinition(trap.type);
+    }
+    if (!definition) { return; }
+    var painter = TRAP_PAINTERS[trap.type];
+    if (!painter) { return; }
+    var disabled = trap.disabledTimer > 0 || trap.broken;
+    var state = visualState(trap, disabled);
+    var env = definition.environmentId || (game.worldMap && game.worldMap.environmentId) || "futureTech";
+    context.save();
+    if (trap.hitFlash > 0) { context.globalAlpha = 0.86; }
+    try {
+      painter(context, trap, definition, state, elapsed, env, paletteFor(definition), game);
+    } catch (error) {
+      S.lastTrapError = { type: trap.type, message: String(error && error.message || error) };
+    }
+    context.restore();
+  }
+
   function drawAllTraps(game, context) {
     if (!game || !context) { return; }
     var traps = game.traps || [];
     var elapsed = game.elapsed || 0;
     for (var index = 0; index < traps.length; index += 1) {
-      var trap = traps[index];
-      if (!trap.alive && !trap.broken) { continue; }
-      var definition = TankGame.ReworkConfig && TankGame.ReworkConfig.traps && TankGame.ReworkConfig.traps[trap.type];
-      if (!definition && TankGame.ReworkRules && TankGame.ReworkRules.getTrapDefinition) {
-        definition = TankGame.ReworkRules.getTrapDefinition(trap.type);
-      }
-      if (!definition) { continue; }
-      var painter = TRAP_PAINTERS[trap.type];
-      if (!painter) { continue; }
-      var disabled = trap.disabledTimer > 0 || trap.broken;
-      var state = visualState(trap, disabled);
-      var env = definition.environmentId || (game.worldMap && game.worldMap.environmentId) || "futureTech";
-      context.save();
-      if (trap.hitFlash > 0) { context.globalAlpha = 0.86; }
-      try {
-        painter(context, trap, definition, state, elapsed, env, paletteFor(definition), game);
-      } catch (error) {
-        S.lastTrapError = { type: trap.type, message: String(error && error.message || error) };
-      }
-      context.restore();
+      drawTrapInstance(game, context, traps[index], elapsed);
     }
   }
+
+  // 2026-12-28：M2.5 重画后电容箱 / 电磁场 / 无人机站点 / 电磁栏杆明显长高，
+  // 继续整批画在坦克下面会出现「坦克压住线圈柱」。2.5D 下把这四类挂进深度队列，
+  // 与坦克 / 城墙按 baseY 混排；地雷、传送带等贴地机关仍在预绘制阶段画。
+  var DEPTH_TRAP_TYPES = {
+    highVoltageCapacitor: true,
+    electromagneticField: true,
+    droneStation: true,
+    electromagneticBarrier: true,
+    // 2026-12-28 夜班：其余五环境的立式 / 高机关也进入 2.5D 深度排序。
+    spikeTrap: true,
+    poisonArrowWall: true,
+    stonePendulum: true,
+    sacredBrazier: true,
+    sacrificeAltar: true,
+    resurrectionAltar: true,
+    sarcophagus: true,
+    gasBarrel: true,
+    acidDrip: true,
+    explosiveBarrel: true,
+    thunderCloud: true,
+    icicle: true,
+    heater: true
+  };
+  S.appendTrapDepthItems = function (game, context, depthItems) {
+    if (!game || !context || !depthItems || typeof depthItems.push !== "function") { return false; }
+    var traps = game.traps || [];
+    var elapsed = game.elapsed || 0;
+    for (var index = 0; index < traps.length; index += 1) {
+      var trap = traps[index];
+      if (!trap || (!trap.alive && !trap.broken)) { continue; }
+      if (DEPTH_TRAP_TYPES[trap.type]) {
+        (function (instance) {
+          depthItems.push({
+            depth: instance.y + 8,
+            draw: function () { drawTrapInstance(game, context, instance, elapsed); }
+          });
+        }(trap));
+      } else {
+        drawTrapInstance(game, context, trap, elapsed);
+      }
+    }
+    return true;
+  };
 
   // 接管绘制入口：保留 rework-traps.js 的原始 drawTraps 作为回退。
   if (TankGame.Game && TankGame.Game.prototype) {

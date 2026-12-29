@@ -1991,17 +1991,26 @@
     var scale = tank.visualScale || 1;
     var leap = tank.leapHeight || 0;
     var shadowAlpha = 0.46 * Math.max(0.18, 1 - leap / 180);
+    // 预渲染 3/4 坦克的地面足迹比旧俯视贴图深得多（约 50×82px）：软投影跟着放大，
+    // 否则 82×36 的旧影子只盖住车体中间一小条。
+    var prerendered = Boolean(TankGame.TankPrerender && TankGame.TankPrerender.isEnabled && TankGame.TankPrerender.isEnabled(tank));
     ctx.save();
     ctx.globalAlpha = shadowAlpha;
-    ctx.drawImage(B.sprites.tankShadow,
-      tank.x - 41 * scale, tank.y - 17 * scale,
-      82 * scale, 36 * scale);
-    // 接触阴影：在软投影上再压一层更小更深的接地暗部，让车体像压在履带 / 地面上，
-    // 而不是一张浮起来的贴纸（每辆坦克只多一次 drawImage）。
-    ctx.globalAlpha = shadowAlpha * 0.72;
-    ctx.drawImage(B.sprites.tankShadow,
-      tank.x - 27 * scale, tank.y - 11 * scale,
-      54 * scale, 23 * scale);
+    if (prerendered) {
+      ctx.drawImage(B.sprites.tankShadow, tank.x - 37 * scale, tank.y - 31 * scale, 74 * scale, 62 * scale);
+      ctx.globalAlpha = shadowAlpha * 0.72;
+      ctx.drawImage(B.sprites.tankShadow, tank.x - 26 * scale, tank.y - 22 * scale, 52 * scale, 44 * scale);
+    } else {
+      ctx.drawImage(B.sprites.tankShadow,
+        tank.x - 41 * scale, tank.y - 17 * scale,
+        82 * scale, 36 * scale);
+      // 接触阴影：在软投影上再压一层更小更深的接地暗部，让车体像压在履带 / 地面上，
+      // 而不是一张浮起来的贴纸（每辆坦克只多一次 drawImage）。
+      ctx.globalAlpha = shadowAlpha * 0.72;
+      ctx.drawImage(B.sprites.tankShadow,
+        tank.x - 27 * scale, tank.y - 11 * scale,
+        54 * scale, 23 * scale);
+    }
     ctx.globalAlpha = 1;
     ctx.restore();
 

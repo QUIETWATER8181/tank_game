@@ -122,6 +122,20 @@
     }
   }
 
+  function clearEndlessRectangle(cells, left, top, right, bottom) {
+    for (var row = Math.max(1, top); row <= Math.min(cells.length - 2, bottom); row += 1) {
+      for (var column = Math.max(1, left); column <= Math.min(cells[0].length - 2, right); column += 1) {
+        cells[row][column] = ".";
+      }
+    }
+  }
+
+  function distancePointToRect(x, y, rectangle) {
+    var closestX = Math.max(rectangle.x, Math.min(x, rectangle.x + rectangle.width));
+    var closestY = Math.max(rectangle.y, Math.min(y, rectangle.y + rectangle.height));
+    return Math.hypot(x - closestX, y - closestY);
+  }
+
   function expandEndlessRoute(points) {
     var cells = [];
     var seen = Object.create(null);
@@ -274,6 +288,8 @@
         environmentId = order[layer % order.length] || "futureTech";
       }
       var theme = ENDLESS_THEMES[environmentId] || ENDLESS_THEMES.futureTech;
+      var siege = rework && rework.siege;
+      var siegeEnabled = Boolean(siege && siege.enabledEnvironments && siege.enabledEnvironments.indexOf(environmentId) !== -1);
       var cells = makeGrid(rows, columns, ".");
       var layoutRandom = createRng(0x5EED2026);
       for (var borderRow = 0; borderRow < rows; borderRow += 1) {
@@ -331,6 +347,10 @@
         clearEndlessDisc(cells, [zone.left + 5, centerRow], 3.2);
         clearEndlessDisc(cells, [zone.right - 5, centerRow], 3.2);
       });
+      if (siegeEnabled) {
+        var reserveCells = siege.reserveCells;
+        clearEndlessRectangle(cells, reserveCells.left, reserveCells.top, reserveCells.right, reserveCells.bottom);
+      }
       for (var platformRow = arenaCells.top; platformRow <= arenaCells.bottom; platformRow += 1) {
         for (var platformColumn = arenaCells.left; platformColumn <= arenaCells.right; platformColumn += 1) {
           cells[platformRow][platformColumn] = "S";
@@ -357,6 +377,12 @@
         if (decorationRow >= arenaCells.top - 2 && decorationRow <= arenaCells.bottom + 2 &&
             decorationColumn >= arenaCells.left - 2 && decorationColumn <= arenaCells.right + 2) { continue; }
         if (clearAnchors.some(function (cell) { return Math.hypot((cell.column + 0.5) * tile - decorationX, (cell.row + 0.5) * tile - decorationY) < 120; })) { continue; }
+        if (siegeEnabled && siege.reserve && decorationX >= siege.reserve.x && decorationX <= siege.reserve.x + siege.reserve.width &&
+            decorationY >= siege.reserve.y && decorationY <= siege.reserve.y + siege.reserve.height) { continue; }
+        // 2026-12-25 用户反馈：装饰物之间也要留间距，避免木箱压在中继塔基座上叠成组合物。
+        if (!decorations.every(function (placed) {
+          return Math.hypot(placed.x - decorationX, placed.y - decorationY) >= 86;
+        })) { continue; }
         decorations.push({
           x: decorationX,
           y: decorationY,
@@ -379,6 +405,8 @@
         usedFallback: false,
         isLargeWorld: true,
         isEndlessLayout: true,
+        siegeEnabled: siegeEnabled,
+        siegeReserve: siegeEnabled ? Object.assign({}, siege.reserve) : null,
         layoutVersion: ENDLESS_LAYOUT_VERSION,
         environmentId: environmentId,
         endlessTheme: theme,
@@ -448,14 +476,22 @@
         worldMap.usedFallback = true;
       }
       worldMap.enemyBaseSpawnCells = [];
-      var baseSpawnOffsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
-      baseSpawnOffsets.forEach(function (offset) {
-        var column = baseCell.column + offset[0];
-        var row = baseCell.row + offset[1];
-        if (!worldMap.obstacleGrid[row] || worldMap.obstacleGrid[row][column] || cells[row][column] !== ".") { return; }
-        if (column === turretCell.column && row === turretCell.row) { return; }
-        worldMap.enemyBaseSpawnCells.push({ x: (column + 0.5) * tile, y: (row + 0.5) * tile, column: column, row: row });
-      });
+      if (siegeEnabled) {
+        siege.spawnPoints.forEach(function (point) {
+          var column = Math.floor(point.x / tile);
+          var row = Math.floor(point.y / tile);
+          worldMap.enemyBaseSpawnCells.push({ x: point.x, y: point.y, column: column, row: row });
+        });
+      } else {
+        var baseSpawnOffsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
+        baseSpawnOffsets.forEach(function (offset) {
+          var column = baseCell.column + offset[0];
+          var row = baseCell.row + offset[1];
+          if (!worldMap.obstacleGrid[row] || worldMap.obstacleGrid[row][column] || cells[row][column] !== ".") { return; }
+          if (column === turretCell.column && row === turretCell.row) { return; }
+          worldMap.enemyBaseSpawnCells.push({ x: (column + 0.5) * tile, y: (row + 0.5) * tile, column: column, row: row });
+        });
+      }
       worldMap.keyCandidates = this.getEndlessKeyCandidates(worldMap);
       return worldMap;
     },
@@ -468,12 +504,14 @@
       var base = worldMap.enemyBaseAnchor || { x: 0, y: 0, radius: 0 };
       var gate = worldMap.escapeGateAnchor;
       var arena = worldMap.bossArena;
+      var reserve = worldMap.siegeReserve;
       (worldMap.keyCandidateZones || []).forEach(function (zone) {
         for (var row = zone.top; row <= zone.bottom; row += 1) {
           for (var column = zone.left; column <= zone.right; column += 1) {
             if (worldMap.cells[row] && worldMap.cells[row][column] !== ".") { continue; }
             var x = (column + 0.5) * tile;
             var y = (row + 0.5) * tile;
+            if (reserve && x >= reserve.x && x <= reserve.x + reserve.width && y >= reserve.y && y <= reserve.y + reserve.height) { continue; }
             if (Math.hypot(x - worldMap.playerSpawn.x, y - worldMap.playerSpawn.y) < 1200) { continue; }
             if (Math.hypot(x - base.x, y - base.y) < Math.max(300, (base.radius || 0) + 80)) { continue; }
             if ((worldMap.enemySpawns || []).some(function (spawn) { return Math.hypot(x - spawn.x, y - spawn.y) < 110; })) { continue; }
@@ -802,16 +840,30 @@
         worldMap.bossArena.x + worldMap.bossArena.width - 1, worldMap.bossArena.y + worldMap.bossArena.height - 1).length === 0;
       var minimumReachable = Math.floor(this.columns * this.rows * 0.48);
       var routesClear = true;
+      var siegeRoutesClear = true;
       if (worldMap.isEndlessLayout) {
         routesClear = (worldMap.routes || []).length >= 4 && worldMap.routes.every(function (route) {
           return route.cells.length > 0 && route.cells.every(function (cell) { return !isBlockedCell(worldMap.cells, cell.column, cell.row); });
         });
+        if (worldMap.siegeEnabled && TankGame.ReworkConfig && TankGame.ReworkConfig.siege) {
+          var plannedWalls = TankGame.ReworkConfig.siege.walls || [];
+          siegeRoutesClear = worldMap.routes.every(function (route) {
+            return route.cells.every(function (cell) {
+              var x = (cell.column + 0.5) * this.tileSize;
+              var y = (cell.row + 0.5) * this.tileSize;
+              return plannedWalls.every(function (wall) {
+                return distancePointToRect(x, y, { x: wall.x - wall.width / 2, y: wall.y - wall.height / 2, width: wall.width, height: wall.height }) >= 59.9;
+              });
+            }, this);
+          }, this);
+        }
       }
       return {
-        valid: allReachable && arenaClear && routesClear && queue.length >= minimumReachable,
+        valid: allReachable && arenaClear && routesClear && siegeRoutesClear && queue.length >= minimumReachable,
         allReachable: allReachable,
         arenaClear: arenaClear,
         routesClear: routesClear,
+        siegeRoutesClear: siegeRoutesClear,
         routeCount: worldMap.routes ? worldMap.routes.length : 0,
         reachableCells: queue.length
       };
@@ -839,12 +891,15 @@
     },
 
     circleCollides: function (worldMap, circle) {
+      if (worldMap.siege && TankGame.SiegeCitadel && TankGame.SiegeCitadel.circleCollides(worldMap, circle)) {
+        return true;
+      }
       var gate = worldMap.escapeGate;
       if (gate && !gate.open && Math.hypot(circle.x - gate.x, circle.y - gate.y) < gate.radius + (circle.radius || 0)) {
         return true;
       }
       var base = worldMap.enemyBase;
-      if (base && base.alive !== false && Math.hypot(circle.x - base.x, circle.y - base.y) < (base.radius || 36) + (circle.radius || 0)) {
+      if (base && !worldMap.siege && base.alive !== false && Math.hypot(circle.x - base.x, circle.y - base.y) < (base.radius || 36) + (circle.radius || 0)) {
         return true;
       }
       return this.queryObstacles(worldMap, circle.x - circle.radius, circle.y - circle.radius,

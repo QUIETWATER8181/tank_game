@@ -5,7 +5,26 @@
   var Config = TankGame.Config;
   var Rework = TankGame.ReworkConfig || (typeof require === "function" ? require("./rework-config.js") : null);
   var Rules = TankGame.ReworkRules || (typeof require === "function" ? require("./rework-rules.js") : null);
+  var Siege = TankGame.SiegeCitadel || (typeof require === "function" ? require("./siege-citadel.js") : null);
   if (!Rework || !Rules) { throw new Error("《无尽重装》规则模块未加载"); }
+
+  function segmentCircleEntry(x1, y1, x2, y2, circle, padding) {
+    var dx = x2 - x1;
+    var dy = y2 - y1;
+    var fx = x1 - circle.x;
+    var fy = y1 - circle.y;
+    var radius = (circle.radius || 0) + (padding || 0);
+    var a = dx * dx + dy * dy;
+    if (a < 0.000001) { return fx * fx + fy * fy <= radius * radius ? 0 : null; }
+    var b = 2 * (fx * dx + fy * dy);
+    var c = fx * fx + fy * fy - radius * radius;
+    var discriminant = b * b - 4 * a * c;
+    if (discriminant < 0) { return null; }
+    var root = Math.sqrt(discriminant);
+    var t = (-b - root) / (2 * a);
+    if (t < 0) { t = (-b + root) / (2 * a); }
+    return t >= 0 && t <= 1 ? t : null;
+  }
 
   function Game(canvas, input) {
     this.canvas = canvas;
@@ -28,6 +47,7 @@
     this.mapRunSeed = this.onlineRoom && this.onlineRoom.seed ? this.onlineRoom.seed : (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     this.worldMap = null;
     this.enemyBase = null;
+    this.siege = null;
     this._baseMinionSequence = 0;
     this.player = null;
     this.enemies = [];
@@ -584,6 +604,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.cinematicBackdropMap = null;
     this.activeEnvironmentId = this.selectLevelEnvironment();
     this.enemyBase = null;
+    this.siege = null;
+    this._aiNavigationRevision = -1;
     this._baseMinionSequence = 0;
     var levelConfig = this.getActiveLevelConfig();
     var enemyMode = this.getEnemyMode(levelConfig);
@@ -594,10 +616,16 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       environmentId: this.activeEnvironmentId
     });
     if (this.selectedMode === "endless" && this.worldMap && this.worldMap.isEndlessLayout && this.worldMap.enemyBaseAnchor) {
-      this.enemyBase = this.createEnemyBase(this.worldMap.enemyBaseAnchor);
+      if (Siege && Siege.isEnabled(this.activeEnvironmentId)) {
+        this.enemyBase = this.createSiegeCitadel(this.worldMap, this.endlessLevel);
+      } else {
+        this.enemyBase = this.createEnemyBase(this.worldMap.enemyBaseAnchor);
+      }
       this.worldMap.enemyBase = this.enemyBase;
       // 基地复合模块在进关时一次性预渲染，避免第一次画到要塞时在战斗帧里临时生成贴图造成卡顿。
-      if (TankGame.SceneArt && TankGame.SceneArt.prewarmBaseCompound) {
+      if (this.siege) {
+        if (TankGame.SiegeArt && TankGame.SiegeArt.prewarm) { TankGame.SiegeArt.prewarm(this.activeEnvironmentId); }
+      } else if (TankGame.SceneArt && TankGame.SceneArt.prewarmBaseCompound) {
         TankGame.SceneArt.prewarmBaseCompound(this.activeEnvironmentId);
       }
     }
@@ -656,6 +684,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.player.baseRadius = this.player.radius || 23;
     this.player.character = this.shopData.equippedCharacter || "standard";
     this.player.skin = this.shopData.equippedSkin;
+    // 预渲染 3/4 精灵按环境启用（目前只试点未来科技）；玩家对象也带上环境 id。
+    this.player.environmentId = this.activeEnvironmentId;
     var skinBonus = (Rework.skinBonuses && Rework.skinBonuses[this.player.skin]) || { healthFlat: 0, attackFlat: 0, attackSpeedPct: 0, moveSpeedPct: 0, healthPct: 0, damagePct: 0, speedPct: 0 };
     if (skinBonus.healthFlat) {
       this.player.maxHealth = Math.max(1, this.player.maxHealth + skinBonus.healthFlat);
@@ -828,7 +858,9 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       for (var guardIndex = 0; guardIndex < initialGuards; guardIndex += 1) {
         this.spawnBaseMinion(this.enemyBase, { guard: true, role: "baseGuard" });
       }
-      if (this.worldMap.baseTurretAnchor) {
+      if (this.siege) {
+        this.spawnSiegeTurrets();
+      } else if (this.worldMap.baseTurretAnchor) {
         this.spawnEndlessBaseTurret(this.worldMap.baseTurretAnchor);
       }
       if (this.spawnBaseGarrison) {
@@ -920,6 +952,12 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     };
   };
 
+  Game.prototype.createSiegeCitadel = function (worldMap, level) {
+    var citadel = Siege && Siege.create ? Siege.create(worldMap, level) : null;
+    this.siege = citadel;
+    return citadel ? citadel.core : null;
+  };
+
   Game.prototype.getBaseOwnedNormalCount = function () {
     return (this.enemies || []).filter(function (enemy) {
       return enemy && enemy.alive && enemy.baseNormal === true;
@@ -929,15 +967,17 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
   Game.prototype.getBaseSpawnPoint = function (base) {
     var map = this.worldMap;
     var self = this;
-    if (!base || !map || !map.enemyBaseSpawnCells || !map.enemyBaseSpawnCells.length) { return null; }
-    var free = map.enemyBaseSpawnCells.filter(function (point) {
+    var candidates = this.siege ? this.siege.spawnPoints : (map && map.enemyBaseSpawnCells);
+    if (!base || !map || !candidates || !candidates.length) { return null; }
+    var free = candidates.filter(function (point) {
       var probe = { x: point.x, y: point.y, radius: 23 };
-      if (TankGame.Map.queryObstacles(map, point.x - 23, point.y - 23, point.x + 23, point.y + 23).some(function (obstacle) {
-        return TankGame.Collision.circleIntersectsRectangle(probe, obstacle);
-      })) { return false; }
+      if (TankGame.Map.circleCollides(map, probe)) { return false; }
       if (self.player && self.player.alive && Math.hypot(self.player.x - point.x, self.player.y - point.y) < 70) { return false; }
       if ((self.enemies || []).some(function (enemy) {
         return enemy && enemy.alive && Math.hypot(enemy.x - point.x, enemy.y - point.y) < (enemy.radius || 23) + 23 + 8;
+      })) { return false; }
+      if ((self.traps || []).some(function (trap) {
+        return trap && trap.alive && Math.hypot(trap.x - point.x, trap.y - point.y) < Math.max(40, (trap.radius || 16) + 20);
       })) { return false; }
       return true;
     });
@@ -945,6 +985,21 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     var point = free[base.nextSpawnIndex % free.length];
     base.nextSpawnIndex += 1;
     return point;
+  };
+
+  Game.prototype.getSiegeEngineerSpawnPoint = function () {
+    if (!this.siege || !this.siege.engineerSpawnPoints) { return null; }
+    var self = this;
+    var points = this.siege.engineerSpawnPoints;
+    for (var index = 0; index < points.length; index += 1) {
+      var point = points[index];
+      if (TankGame.Map.circleCollides(this.worldMap, { x: point.x, y: point.y, radius: 23 })) { continue; }
+      if ((self.enemies || []).some(function (enemy) {
+        return enemy && enemy.alive && Math.hypot(enemy.x - point.x, enemy.y - point.y) < (enemy.radius || 23) + 23 + 8;
+      })) { continue; }
+      return { x: point.x, y: point.y };
+    }
+    return null;
   };
 
   Game.prototype.spawnBaseMinion = function (base, options) {
@@ -981,7 +1036,8 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     return enemy;
   };
 
-  Game.prototype.spawnEndlessBaseTurret = function (anchor) {
+  Game.prototype.spawnEndlessBaseTurret = function (anchor, options) {
+    options = options || {};
     if (this.selectedMode !== "endless" || !anchor) { return null; }
     var levelConfig = this.getActiveLevelConfig() || {};
     var enemy = TankGame.Entities.createTank(anchor.x, anchor.y, "enemy");
@@ -990,6 +1046,12 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     enemy.isBaseDefense = true;
     enemy.baseOwned = true;
     enemy.baseNormal = false;
+    if (options.siegeTurret) {
+      enemy.siegeTurretId = options.siegeTurret.id;
+      enemy.siegeTurretLabel = options.siegeTurret.label;
+      enemy.isSiegeTurret = true;
+      enemy.siegeTurretSpec = options.siegeTurret;
+    }
     enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
     enemy.maxHealth = enemy.health;
     enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
@@ -997,14 +1059,77 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     this.makeFixedTurret(enemy);
     enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
     enemy.baseDamage = enemy.bulletDamage;
-    var weapons = Rework.enemyBase.turretWeaponCycle || ["bullet"];
-    enemy.turretWeapon = weapons[(Math.max(1, this.endlessLevel) - 1) % weapons.length];
+    var weapons = options.weaponCycle || Rework.enemyBase.turretWeaponCycle || ["bullet"];
+    enemy.turretWeapon = options.weapon || weapons[(Math.max(1, this.endlessLevel) - 1) % weapons.length];
     enemy.bodyAngle = Math.PI / 2;
     enemy.turretAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
     enemy.fireCooldown = 0.85;
     TankGame.AI.initialize(enemy, this.enemies.length, Object.assign({}, this.getEnemyMode(levelConfig)));
     this.enemies.push(enemy);
+    if (options.siegeTurret) { options.siegeTurret.entity = enemy; }
     return enemy;
+  };
+
+  Game.prototype.spawnSiegeTurrets = function () {
+    if (!this.siege || this.selectedMode !== "endless") { return []; }
+    var created = [];
+    this.siege.turrets.forEach(function (spec) {
+      var enemy = this.spawnEndlessBaseTurret({ x: spec.x, y: spec.y }, {
+        siegeTurret: spec,
+        weapon: spec.weapon || null,
+        weaponCycle: spec.weaponCycle || null
+      });
+      if (enemy) { created.push(enemy); }
+    }, this);
+    if (Siege && Siege.refreshNavigation) { Siege.refreshNavigation(this.siege, true); }
+    return created;
+  };
+
+  Game.prototype.spawnSiegeAlarmGuards = function (citadel) {
+    if (this.selectedMode !== "endless" || !citadel || !citadel.core || !citadel.core.alive) { return []; }
+    var definition = Rework.siege.alarm;
+    var levelConfig = this.getActiveLevelConfig() || {};
+    var created = [];
+    var self = this;
+    for (var index = 0; index < definition.count; index += 1) {
+      var basePoint = citadel.alarmSpawnPoints[index % citadel.alarmSpawnPoints.length];
+      var point = null;
+      for (var offsetIndex = 0; offsetIndex < citadel.alarmSpawnPoints.length && !point; offsetIndex += 1) {
+        var candidate = citadel.alarmSpawnPoints[(index + offsetIndex) % citadel.alarmSpawnPoints.length];
+        var blocked = TankGame.Map.circleCollides(this.worldMap, { x: candidate.x, y: candidate.y, radius: 23 }) ||
+          (this.enemies || []).some(function (enemy) {
+            return enemy && enemy.alive && Math.hypot(enemy.x - candidate.x, enemy.y - candidate.y) < (enemy.radius || 23) + 23 + 6;
+          });
+        if (!blocked) { point = candidate; }
+      }
+      if (!point) { point = basePoint; }
+      var enemy = TankGame.Entities.createTank(point.x, point.y, "enemy");
+      enemy.environmentId = this.activeEnvironmentId;
+      enemy.spawnRole = "alarmGuard";
+      enemy.isBaseDefense = true;
+      enemy.alarmGuard = true;
+      enemy.baseGarrison = false;
+      enemy.baseOwned = false;
+      enemy.baseNormal = false;
+      enemy.fromBase = true;
+      enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
+      enemy.maxHealth = enemy.health;
+      enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
+      enemy.baseHealth = enemy.health;
+      enemy.baseDamage = enemy.bulletDamage;
+      enemy.bodyAngle = Math.atan2(this.player.y - enemy.y, this.player.x - enemy.x);
+      enemy.turretAngle = enemy.bodyAngle;
+      enemy.fireCooldown = 0.9 + index * 0.28;
+      TankGame.AI.initialize(enemy, this.enemies.length + index, Object.assign({}, this.getEnemyMode(levelConfig)));
+      this.enemies.push(enemy);
+      created.push(enemy);
+      citadel.alarm.spawned += 1;
+      TankGame.Effects.ring(point.x, point.y, "#ff7a62", 14, 0.6);
+      TankGame.Effects.burst(point.x, point.y, "#ff9b7a", 16, 150);
+    }
+    if (created.length && this.fieldPopupMessage) { this.fieldPopupMessage("警报增援 · " + created.length + " 名守军出动"); }
+    if (created.length && TankGame.Audio && TankGame.Audio.play) { TankGame.Audio.play("boostPickup"); }
+    return created;
   };
 
   // 2026-12-25 晚：大要塞外围的常驻守军。它们不占基地自产普通敌坦上限（baseNormal=false），
@@ -1019,6 +1144,10 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       var offset = definition.garrisonOffsets[index];
       var x = base.x + offset.dx;
       var y = base.y + offset.dy;
+      if (this.siege && this.siege.garrisonPoints && this.siege.garrisonPoints[index]) {
+        x = this.siege.garrisonPoints[index].x;
+        y = this.siege.garrisonPoints[index].y;
+      }
       if (TankGame.Map.circleCollides(this.worldMap, { x: x, y: y, radius: 23 })) { continue; }
       var enemy = TankGame.Entities.createTank(x, y, "enemy");
       enemy.environmentId = this.activeEnvironmentId;
@@ -1029,6 +1158,7 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
       enemy.baseNormal = false;
       enemy.fromBase = true;
       enemy.garrisonIndex = index;
+      if (this.siege) { enemy.isSiegeDefender = true; }
       enemy.health = levelConfig.enemyHealth !== undefined ? levelConfig.enemyHealth : (this.mode.enemyHealth || 100);
       enemy.maxHealth = enemy.health;
       enemy.bulletDamage = levelConfig.enemyDamage !== undefined ? levelConfig.enemyDamage : (this.mode.enemyDamage || 20);
@@ -1047,6 +1177,7 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
   Game.prototype.updateEnemyBase = function (deltaTime) {
     var base = this.enemyBase;
     if (!base) { return; }
+    if (this.siege && Siege && Siege.update) { Siege.update(this.siege, this, deltaTime); }
     base.hitFlash = Math.max(0, (base.hitFlash || 0) - deltaTime);
     base.spawnFlash = Math.max(0, (base.spawnFlash || 0) - deltaTime);
     if (!base.alive) {
@@ -1273,7 +1404,13 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     var base = this.enemyBase;
     if (!base || !base.alive || this.selectedMode !== "endless") { return null; }
     if (this.enemies.some(function (enemy) { return enemy && enemy.alive && enemy.unitType === unitType; })) { return null; }
-    var point = this.getBaseSpawnPoint(base);
+    var point = null;
+    if (unitType === "engineer" && this.siege) {
+      point = this.getSiegeEngineerSpawnPoint();
+      if (!point) { return null; }
+    } else {
+      point = this.getBaseSpawnPoint(base);
+    }
     if (!point) { return null; }
     var levelConfig = this.getActiveLevelConfig() || {};
     var enemy = TankGame.Entities.createTank(point.x, point.y, "enemy");
@@ -1910,6 +2047,9 @@ Game.prototype.start = function () {
 
   Game.prototype.damageEnemy = function (enemy, damage, effectX, effectY, options) {
     if (!enemy || !enemy.alive) { return false; }
+    if (enemy.isSiegeCore && this.siege && Siege) {
+      return Siege.damageStructure(this, enemy, damage, options || {});
+    }
     options = options || {};
     var amount = Math.max(0, Number(damage) || 0);
     if (enemy.extraShieldCharges > 0 && !options.bypassShield) {
@@ -2388,6 +2528,9 @@ Game.prototype.fire = function (tank) {
   Game.prototype.makeFixedTurret = function (enemy) {
     enemy.isTurret = true;
     enemy.canMove = false;
+    // 2.5D 炮台基座外接圆半径 118 × 0.34 ≈ 40px；旧的 23px 命中圆比可见基座小一半。
+    // 2D 原版基座 76×72（外接半径约 52）同样不该用 23。这里统一到与基座同宽。
+    enemy.radius = 40 * (enemy.visualScale || 1);
     enemy.attackRangeMultiplier = Rework.fixedTurret.attackRangeMultiplier;
     enemy.health = Rework.fixedTurret.health;
     enemy.maxHealth = enemy.health;
@@ -2925,6 +3068,44 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
       }
       return;
     }
+    if (this.siege && Siege) {
+      var siegeHit = Siege.findProjectileHit(this.worldMap, bullet.previousX, bullet.previousY, bullet.x, bullet.y, bullet.radius, {
+        ignored: bullet.fieldPiercedObjects
+      });
+      if (siegeHit) {
+        var nearerTarget = false;
+        if (bullet.team === "player") {
+          for (var enemyIndex = 0; enemyIndex < this.enemies.length; enemyIndex += 1) {
+            var possibleEnemy = this.enemies[enemyIndex];
+            if (!possibleEnemy || !possibleEnemy.alive || (bullet.fieldPiercedObjects && bullet.fieldPiercedObjects.indexOf(possibleEnemy) !== -1)) { continue; }
+            var possibleHitRadius = TankGame.Entities && TankGame.Entities.getHitRadius
+              ? TankGame.Entities.getHitRadius(possibleEnemy) : (possibleEnemy.radius || 23);
+            var enemyEntry = segmentCircleEntry(bullet.previousX, bullet.previousY, bullet.x, bullet.y,
+              { x: possibleEnemy.x, y: possibleEnemy.y, radius: possibleHitRadius }, bullet.radius);
+            if (enemyEntry !== null && enemyEntry <= siegeHit.t + 0.0001) { nearerTarget = true; break; }
+          }
+        } else if (bullet.team === "enemy" && this.player && this.player.alive && !(this.player.invulnerable > 0)) {
+          var playerEntry = segmentCircleEntry(bullet.previousX, bullet.previousY, bullet.x, bullet.y, this.player, bullet.radius);
+          if (playerEntry !== null && playerEntry <= siegeHit.t + 0.0001) { nearerTarget = true; }
+        }
+        if (!nearerTarget) {
+          var siegeStructure = siegeHit.structure;
+          var canPierceSiege = this.canFieldPierceBullet(bullet);
+          if (!canPierceSiege) { bullet.alive = false; }
+          if (bullet.bossBomb) {
+            if (bullet.playerBomb || bullet.playerMortar) { this.detonatePlayerBomb(bullet); } else { this.detonateBossBomb(bullet); }
+            return;
+          }
+          if (bullet.team === "player" && siegeStructure.destructible) {
+            Siege.damageStructure(this, siegeStructure, bullet.damage, { triggerSkin: false, source: "bullet" });
+            this.stats.hits += 1;
+            TankGame.Audio.play("hit");
+          }
+          if (canPierceSiege) { this.consumeFieldPierce(bullet, siegeStructure); return; }
+          return;
+        }
+      }
+    }
     if (bullet.team === "enemy") {
       var guard = this.rearGuards.find(function (candidate) {
         var halfSize = candidate.size / 2;
@@ -2972,7 +3153,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
 
     // 无尽敌人基地：玩家子弹 / 炸弹 / 迫击炮都能直接命中；基地不参与瞬杀掷骰。
     var base = this.enemyBase;
-    if (bullet.team === "player" && base && base.alive &&
+    if (bullet.team === "player" && base && !this.siege && base.alive &&
         (!bullet.fieldPiercedObjects || bullet.fieldPiercedObjects.indexOf(base) === -1) &&
         TankGame.Collision.segmentIntersectsCircle(bullet.previousX, bullet.previousY, bullet.x, bullet.y, base, bullet.radius)) {
       var canPierceBase = bullet.fieldPierceRemaining > 0;
@@ -2993,7 +3174,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
     var target = targets.find(function (tank) {
       return tank.alive && (!bullet.fieldPiercedObjects || bullet.fieldPiercedObjects.indexOf(tank) === -1) &&
         !(tank.team === "player" && tank.invulnerable > 0) &&
-        TankGame.Collision.segmentIntersectsCircle(bullet.previousX, bullet.previousY, bullet.x, bullet.y, tank, bullet.radius);
+        TankGame.Collision.segmentIntersectsTank(bullet.previousX, bullet.previousY, bullet.x, bullet.y, tank, bullet.radius);
     });
     if (!target) { return; }
 
@@ -3172,10 +3353,14 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     bullet.bossBombDetonated = true;
     if (bullet.mortarFragment) {
       this.enemies.forEach(function (enemy) {
-        if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > enemy.radius + bullet.radius) { return; }
+        if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) >
+            (TankGame.Entities && TankGame.Entities.getHitRadius ? TankGame.Entities.getHitRadius(enemy) : enemy.radius) + bullet.radius) { return; }
+        if (self.siege && Siege && Siege.blastLineBlocked(self.siege, bullet.x, bullet.y, enemy)) { return; }
         self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: "mortarFragment" });
       });
-      if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= this.enemyBase.radius + bullet.radius) {
+      if (this.siege && Siege) {
+        Siege.damageBlast(this, bullet.x, bullet.y, bullet.radius, bullet.damage, { triggerSkin: false, source: "mortarFragment" });
+      } else if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= this.enemyBase.radius + bullet.radius) {
         this.damageEnemy(this.enemyBase, bullet.damage, bullet.x, bullet.y, { triggerSkin: false, source: "mortarFragment" });
       }
       this.destroyBreakableWallsInRadius(bullet.x, bullet.y, bullet.radius, true);
@@ -3184,10 +3369,17 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     }
     var radius = bullet.explosionRadius || 80;
     this.enemies.forEach(function (enemy) {
-      if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > radius + enemy.radius) { return; }
+      if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) >
+          radius + (TankGame.Entities && TankGame.Entities.getHitRadius ? TankGame.Entities.getHitRadius(enemy) : enemy.radius)) { return; }
+      if (self.siege && Siege && Siege.blastLineBlocked(self.siege, bullet.x, bullet.y, enemy)) { return; }
       self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion" });
     });
-    if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= radius + this.enemyBase.radius) {
+    if (this.siege && Siege) {
+      Siege.damageBlast(this, bullet.x, bullet.y, radius, bullet.damage, {
+        triggerSkin: false,
+        source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion"
+      });
+    } else if (this.enemyBase && this.enemyBase.alive && Math.hypot(this.enemyBase.x - bullet.x, this.enemyBase.y - bullet.y) <= radius + this.enemyBase.radius) {
       this.damageEnemy(this.enemyBase, bullet.damage, bullet.x, bullet.y, { triggerSkin: false, source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion" });
     }
     this.destroyBreakableWallsInRadius(bullet.x, bullet.y, radius, true);
@@ -4195,6 +4387,9 @@ Game.prototype.collectSupply = function (supply) {
     if (!pitchedView) { this.drawTracks(context); }
     this.drawWrecks(context);
     TankGame.Map.draw(context, this.worldMap, bounds, pitchedView);
+    if (this.siege && TankGame.SiegeArt && TankGame.SiegeArt.drawGround) {
+      TankGame.SiegeArt.drawGround(context, this);
+    }
     if (pitchedView) {
       // 2.5D 的装饰物单独一层：画在墙、遗骸和坦克之前（2D 的 Map.draw 也是先装饰后墙），
       // 否则一丛草/一块石头挨着坦克就会把它盖住半截。
@@ -4202,7 +4397,7 @@ Game.prototype.collectSupply = function (supply) {
       TankGame.Map.queryDecorations(this.worldMap, bounds).forEach(function (decoration) {
         TankGame.Map.drawDecoration(context, decoration, this.worldMap, true);
       }, this);
-      if (TankGame.SceneArt && TankGame.SceneArt.drawBaseCompoundGround) {
+      if (!this.siege && TankGame.SceneArt && TankGame.SceneArt.drawBaseCompoundGround) {
         TankGame.SceneArt.drawBaseCompoundGround(context, this);
       }
     }
@@ -4213,7 +4408,9 @@ Game.prototype.collectSupply = function (supply) {
     this.drawBossCloneTrails(context);
     this.drawSupportAircraft(context);
     this.drawSupplies(context);
-    if (this.drawTraps) { this.drawTraps(context); }
+    // 2.5D 下高机关（电容箱 / 电磁场 / 无人机站点 / 电磁栏杆）改由深度队列绘制，
+    // 与坦克 / 城墙按 baseY 混排；平铺视图仍在这里整批画。
+    if (this.drawTraps && !pitchedView) { this.drawTraps(context); }
     if (this.drawEnergyCans) { this.drawEnergyCans(context); }
     this.drawEnemyHazards(context);
     this.drawEndlessKey(context);
@@ -4241,28 +4438,40 @@ Game.prototype.collectSupply = function (supply) {
         TankGame.Entities.drawTank(context, tank);
       };
       if (this.enemyBase) {
-        if (!(TankGame.SceneArt && TankGame.SceneArt.appendBaseDepthItems &&
+        if (this.siege && TankGame.SiegeArt && TankGame.SiegeArt.appendDepthItems) {
+          TankGame.SiegeArt.appendDepthItems(this, context, depthItems);
+        } else if (!(TankGame.SceneArt && TankGame.SceneArt.appendBaseDepthItems &&
               TankGame.SceneArt.appendBaseDepthItems(this, context, depthItems))) {
           depthItems.push({ depth: this.enemyBase.y + 26, draw: function () { this.drawEnemyBase(context); }.bind(this) });
         }
       }
+      if (this.drawTraps) {
+        if (!(TankGame.SceneArt && TankGame.SceneArt.appendTrapDepthItems &&
+              TankGame.SceneArt.appendTrapDepthItems(this, context, depthItems))) {
+          this.drawTraps(context);
+        }
+      }
       this.enemies.forEach(function (enemy) {
         if (cinematicActive && enemy === this.cinematic.boss) { return; }
-        depthItems.push({ depth: enemy.y, draw: function () { drawDepthTank(enemy); } });
+        var enemyDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(enemy) : enemy.y;
+        depthItems.push({ depth: enemyDepth, draw: function () { drawDepthTank(enemy); } });
       }, this);
       (this.remotePlayers || []).forEach(function (remote) {
         if (remote && remote.alive !== false) {
-          depthItems.push({ depth: remote.y, draw: function () { drawDepthTank(remote); } });
+          var remoteDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(remote) : remote.y;
+          depthItems.push({ depth: remoteDepth, draw: function () { drawDepthTank(remote); } });
         }
       });
       if (this.player.alive && (this.player.ghost || this.player.paradiseMade || this.player.invulnerable <= 0 || Math.floor(this.elapsed * 10) % 2 === 0)) {
-        depthItems.push({ depth: this.player.y, draw: function () { drawDepthTank(this.player); }.bind(this) });
+        var playerDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(this.player) : this.player.y;
+        depthItems.push({ depth: playerDepth, draw: function () { drawDepthTank(this.player); }.bind(this) });
       }
       depthItems.sort(function (a, b) { return a.depth - b.depth; });
       depthItems.forEach(function (item) { item.draw(); });
     } else {
       // 平铺（原版风格）：保持老顺序，坦克永远压在墙上面
-      if (this.enemyBase) { this.drawEnemyBase(context); }
+      if (this.siege && TankGame.SiegeArt && TankGame.SiegeArt.drawFlat) { TankGame.SiegeArt.drawFlat(context, this); }
+      else if (this.enemyBase) { this.drawEnemyBase(context); }
       this.enemies.forEach(function (enemy) {
         if (!cinematicActive || enemy !== this.cinematic.boss) { TankGame.Entities.drawTank(context, enemy); }
       }, this);
@@ -4644,7 +4853,51 @@ Game.prototype.drawEliteChargePaths = function (context) {
     }
     // 敌人基地（地图实体存在时用其实时血量；摧毁后变暗）。
     var base = this.enemyBase || map.enemyBaseAnchor;
-    if (base) {
+    if (this.siege) {
+      var siege = this.siege;
+      var siegeTopLeft = project(siege.bounds.x, siege.bounds.y);
+      var siegeTopRight = project(siege.bounds.x + siege.bounds.width, siege.bounds.y);
+      var siegeBottomRight = project(siege.bounds.x + siege.bounds.width, siege.bounds.y + siege.bounds.height);
+      var siegeBottomLeft = project(siege.bounds.x, siege.bounds.y + siege.bounds.height);
+      context.save();
+      context.beginPath();
+      context.moveTo(siegeTopLeft.x, siegeTopLeft.y);
+      context.lineTo(siegeTopRight.x, siegeTopRight.y);
+      context.lineTo(siegeBottomRight.x, siegeBottomRight.y);
+      context.lineTo(siegeBottomLeft.x, siegeBottomLeft.y);
+      context.closePath();
+      context.fillStyle = siege.fallen ? "rgba(105,105,105,0.25)" : "rgba(92,206,235,0.2)";
+      context.fill();
+      context.strokeStyle = siege.fallen ? "rgba(170,164,150,0.7)" : theme.accent;
+      context.lineWidth = 1.15;
+      context.stroke();
+      if (siege.core.alive) {
+        var corePoint = project(siege.core.x, siege.core.y);
+        context.fillStyle = "#ffd166";
+        context.strokeStyle = "#fff2b8";
+        context.lineWidth = 0.9;
+        context.fillRect(corePoint.x - 2.6, corePoint.y - 2.6, 5.2, 5.2);
+        context.strokeRect(corePoint.x - 2.6, corePoint.y - 2.6, 5.2, 5.2);
+      }
+      if (siege.pylon.alive) {
+        var pylonPoint = project(siege.pylon.x, siege.pylon.y);
+        context.fillStyle = "#69dcff";
+        context.beginPath();
+        context.arc(pylonPoint.x, pylonPoint.y, 2.2, 0, Math.PI * 2);
+        context.fill();
+      }
+      if (siege.gate.state === "closed" || siege.gate.state === "opening") {
+        var gatePointA = project(siege.gate.x - siege.gate.width / 2, siege.gate.y);
+        var gatePointB = project(siege.gate.x + siege.gate.width / 2, siege.gate.y);
+        context.strokeStyle = "#ffc46b";
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.moveTo(gatePointA.x, gatePointA.y);
+        context.lineTo(gatePointB.x, gatePointB.y);
+        context.stroke();
+      }
+      context.restore();
+    } else if (base) {
       var basePoint = project(base.x, base.y);
       var baseAlive = !this.enemyBase || this.enemyBase.alive !== false;
       context.save();
@@ -4968,6 +5221,19 @@ Game.prototype.drawFieldSkillRadarMarker = function (context, radarX, radarY, sc
     this.supplies.forEach(function (supply) {
       var scale = 1 + Math.sin(supply.pulse) * 0.08;
       var drawY = supply.y - (supply.dropHeight || 0);
+      // 2026-12-25 用户反馈：补给空投加地面环 + 竖直光柱，明确读作「补给」，
+      // 不再被误认成贴图错误 / 鬼影木箱。只改表现，不改拾取与刷新规则。
+      context.save();
+      context.globalAlpha = 0.35;
+      context.strokeStyle = colors[supply.type];
+      context.lineWidth = 2;
+      context.beginPath();
+      context.ellipse(supply.x, supply.y + 6, 26, 10, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.globalAlpha = 0.16;
+      context.fillStyle = colors[supply.type];
+      context.fillRect(supply.x - 3, drawY, 6, Math.max(0, supply.y - drawY + 6));
+      context.restore();
       context.save();
       context.translate(supply.x, drawY);
       // 补给箱是竖直的箱子 + 文字，2.5D 下要抵消纵向压扁

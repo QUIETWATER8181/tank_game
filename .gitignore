@@ -3,3 +3,9 @@ tools/pseudo3d/shots/
 node_modules/
 # 试听副本（music/ 的拷贝 + 播放器.html），随时可删
 听歌/
+# 预渲染工具临时产物（图集在 assets/images/tanks-prerender/ 要提交；bundle 每次重建）
+tools/prerender-tank/prerender.bundle.js
+tools/prerender-tank/preview/
+# 本机 GitHub 推送辅助脚本（含本机网络绕行方式，不随仓库发布）
+tools/gh-push-retry.ps1
+tools/gh-api-push.js

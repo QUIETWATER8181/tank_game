@@ -7,8 +7,17 @@
   // 开关走 URL 参数 ?pitch=50，并记进 localStorage，刷新后保持。
   var STORAGE_KEY = "tankGameViewPitch";
   var MAX_PITCH = 65;
-  // 默认 2.5D 斜俯视；?pitch=off 或点右上角 ◈ 可切回原版平铺。
-  var DEFAULT_PITCH = 48;
+  // 2026-12-29 P0：默认俯仰从 48° 降到 30°（k≈0.866）。用户反馈 48° 压得太扁；
+  // 30° 仍保留 2.5D 厚度，但地面几乎不再有「被压扁」的观感。48° 仍可从视角菜单选。
+  // ?pitch=off 或点右上角 ◈ 可切回原版平铺。
+  var DEFAULT_PITCH = 30;
+  // 视角菜单的四个档位（0 = 原版 2D 平铺）。
+  var PRESETS = [
+    { value: 0, label: "2D 平铺", hint: "原版俯视，不压扁" },
+    { value: 24, label: "轻度 2.5D", hint: "24° · 压缩很轻" },
+    { value: 30, label: "标准 2.5D", hint: "30° · 推荐" },
+    { value: 48, label: "经典 2.5D", hint: "48° · 立体感强" }
+  ];
   // 坦克在斜视下的屏幕抬升量（像素）；地面接触点保持在原位置，抬起来的部分就是车身高度。
   var TANK_LIFT_PX = 16;
 
@@ -51,6 +60,8 @@
     k: 1,
     lift: 0,
     tankLiftPx: TANK_LIFT_PX,
+    // 记住最近一次非零俯仰：◈ / V 切到 2D 再切回来时回到用户上次选的档位。
+    lastPitched: DEFAULT_PITCH,
     // 过场动画自带镜头，渲染期间临时压制俯仰，避免两套投影叠加
     suppressPitch: false,
 
@@ -61,6 +72,7 @@
       this.pitchDeg = value;
       this.k = value > 0.5 ? Math.cos(value * Math.PI / 180) : 1;
       this.lift = value > 0.5 ? TANK_LIFT_PX / this.k : 0;
+      if (value > 0.5) { this.lastPitched = value; }
       if (persist !== false) { writeStored(value); }
       return this;
     },
@@ -79,11 +91,21 @@
 
     // 在 2.5D 与原版平铺之间切换；返回切换后是否处于 2.5D。
     toggle: function () {
-      this.setPitch(this.k < 0.999 ? 0 : DEFAULT_PITCH);
+      this.setPitch(this.k < 0.999 ? 0 : (this.lastPitched || DEFAULT_PITCH));
       return this.isPitched();
     },
 
     defaultPitch: DEFAULT_PITCH,
+    presets: PRESETS,
+
+    // 当前俯仰对应的档位标签（菜单 / 按钮提示用）。
+    presetLabel: function (degrees) {
+      var value = typeof degrees === "number" ? degrees : this.pitchDeg;
+      for (var i = 0; i < PRESETS.length; i += 1) {
+        if (Math.abs(PRESETS[i].value - value) < 0.6) { return PRESETS[i].label; }
+      }
+      return value > 0.5 ? ("自定义 " + Math.round(value) + "°") : "2D 平铺";
+    },
 
     // 世界 y 偏移 → 屏幕 y 偏移
     toScreenY: function (worldDelta) {

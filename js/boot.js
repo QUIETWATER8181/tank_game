@@ -23,6 +23,8 @@
     "js/rework-config.js",
     "js/rework-rules.js",
     "js/view.js",
+    "js/tank-prerender-atlas.js",
+    "js/tank-prerender.js",
     "js/quality.js",
     "js/audio.js",
     "js/input.js",
@@ -57,19 +59,21 @@
     "js/config.js": "de0f7421",
     "js/rework-config.js": "3325359a",
     "js/rework-rules.js": "ed7b8fc0",
-    "js/view.js": "832bba2d",
+    "js/view.js": "c180d8b1",
+    "js/tank-prerender-atlas.js": "267143a1",
+    "js/tank-prerender.js": "998a3d69",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",
     "js/collision.js": "f535e4cc",
-    "js/entities.js": "9f7ec4d6",
+    "js/entities.js": "165768af",
     "js/cinematic.js": "d1665e54",
     "js/map.js": "01adc15d",
     "js/siege-citadel.js": "395151c7",
-    "js/battlefield.js": "2e6b72fe",
+    "js/battlefield.js": "a680ca92",
     "js/ai.js": "7caa7df0",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "0428e663",
+    "js/game.js": "7bb125e3",
     "js/shop.js": "2951f184",
     "js/result.js": "060f9a10",
     "js/boss.js": "e49d1d58",
@@ -84,7 +88,7 @@
     "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "61447216",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "b345d272"
+    "js/main.js": "d6b7b3b0"
   };
   // @generated-end
 

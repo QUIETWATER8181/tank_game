@@ -887,12 +887,14 @@
         return;
       }
       if (turret) {
-        drawFixedTurret(context, tank, drawY);
+        var prerenderedTurret = Boolean(TankGame.TankPrerender && TankGame.TankPrerender.drawTurret(context, tank));
+        if (!prerenderedTurret) { drawFixedTurret(context, tank, drawY); }
         context.save();
         context.translate(tank.x, drawY);
         billboard(context);
-        // 新炮台贴图比原版矢量炮台高一截，血条要跟着抬；2D 保持原版的 -51
-        var barTop = (TankGame.View && TankGame.View.isPitched()) ? 66 : 51;
+        // 新炮台贴图比原版矢量炮台高一截，血条要跟着抬；2D 保持原版的 -51。
+        // 预渲染 3/4 炮台以地面为锚点，精灵顶只到地面上方约 36px，血条不用再抬到 66。
+        var barTop = prerenderedTurret ? 44 : ((TankGame.View && TankGame.View.isPitched()) ? 66 : 51);
         context.fillStyle = "rgba(20, 18, 14, 0.86)";
         context.fillRect(-33 * scale, -barTop * scale, 66 * scale, 6);
         context.fillStyle = "#d3a448";
@@ -903,7 +905,8 @@
       }
       if (tank.team === "player" && tank.skin === "futureTech") { drawFutureTechEffects(context, tank, drawY, false); }
       if (tank.team === "player" && tank.skin === "lavaCore") { drawLavaCoreEffects(context, tank, drawY, false); }
-      if (!drawTankSprites(context, tank, drawY, shadow)) {
+      var prerenderedTank = Boolean(TankGame.TankPrerender && TankGame.TankPrerender.drawTank(context, tank));
+      if (!prerenderedTank && !drawTankSprites(context, tank, drawY, shadow)) {
         context.save();
         context.globalAlpha = shadow ? 0.48 : (tank.ghost ? 0.28 : 1);
         context.translate(tank.x, drawY);
@@ -1105,6 +1108,10 @@
     },
 
     getMuzzleDistance: function (tank) {
+      if (TankGame.TankPrerender && TankGame.TankPrerender.muzzleDistance) {
+        var prerenderedMuzzle = TankGame.TankPrerender.muzzleDistance(tank);
+        if (prerenderedMuzzle > 0) { return prerenderedMuzzle; }
+      }
       // 炮台的炮管长度按模式不同：2.5D 是新贴图的炮管口（182/512），
       // 2D 仍是原版那套短炮管。用错的话炮弹会从炮管中段冒出来。
       if (tank.isTurret) {
@@ -1132,6 +1139,10 @@
     // 深度排序用「地面足迹最南端」，和墙体 / 城堡结构的底边同一口径。
     getDepthY: function (tank) {
       if (!tank) { return 0; }
+      if (TankGame.TankPrerender && TankGame.TankPrerender.depthY) {
+        var prerenderedDepth = TankGame.TankPrerender.depthY(tank);
+        if (prerenderedDepth !== null) { return prerenderedDepth; }
+      }
       var scale = tank.visualScale || 1;
       if (tank.isTurret) { return tank.y + TURRET_HALF_DEPTH * scale; }
       if (tank.isSuicideCar || tank.isEngineer || tank.isDrone) { return tank.y + (tank.radius || 0) * 0.6; }
