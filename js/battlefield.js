@@ -4672,8 +4672,7 @@
       for (var step = 3; step >= 0; step -= 1) {
         context.save();
         context.globalAlpha = alpha;
-        context.translate(wreck.x, anchorY + (step + 1) * 2.4 * sizeRatio);
-        context.scale(1, 1 / k);
+        context.translate(wreck.x, anchorY + lift * (1 - step / 3));
         context.rotate(angle);
         context.scale(scale, scale);
         context.drawImage(side, -256, -256);
@@ -4685,7 +4684,6 @@
     context.save();
     context.globalAlpha = alpha;
     context.translate(wreck.x, anchorY);
-    if (pitched) { context.scale(1, 1 / k); }
     context.rotate(angle);
     context.scale(scale, scale);
     if (wreck.environmentId) { context.filter = environmentHardwareFilter(wreck.environmentId); }
@@ -4729,7 +4727,7 @@
       for (var spotIndex = 0; spotIndex < spots.length; spotIndex += 1) {
         var spot = spots[spotIndex];
         var spotX = (spot.x * cosAngle - spot.y * sinAngle) * scale;
-        var spotY = (spot.x * sinAngle + spot.y * cosAngle) * scale / k;
+        var spotY = (spot.x * sinAngle + spot.y * cosAngle) * scale;
         B.drawFire(context, wreck.x + spotX, anchorY + spotY, {
           size: mainSize * spot.r,
           intensity: burn * (spotIndex === 0 ? 1 : 0.85),
@@ -4756,11 +4754,15 @@
     var scale = (tank.visualScale || 1) * HARDWARE_SCALE;
     var groundY = drawY + (pitched ? lift : 0);
     var half = TURRET_BASE_RADIUS * scale;
-    // 2026-12-28 重叠修复：旧实现把基座底沿顶到 groundY，等于把整个炮台向北抬了
-    // (half - 2) ≈ 38px——新美术基座外沿 43px，北侧压住墙沿约 40px，炮口也比子弹出生点
-    // 高约 44px。基座本质是贴地圆盘，应围绕逻辑坐标居中：基座中心落在 groundY + 6（略偏南，
-    // 让开北侧墙沿），炮塔中心仍落在 groundY（+6 后再 -6），炮口与逻辑炮口重新对齐。
-    var anchorY = pitched ? groundY + 6 : groundY;
+    // 统一斜俯视投影（与墙体同一套口径）：
+    //   地面圆盘（基座）随地面一起压扁，再沿屏幕 y 抬 baseLiftPx；
+    //   炮塔 / 炮管是水平面内的顶视贴图，同样随地面压扁，抬到与炮弹相同的 gunLiftPx；
+    //   侧壁是竖直面，用剪影在屏幕 y 方向向下挤出，而不是把整张顶视图反向拉成立牌。
+    var baseLiftPx = pitched ? 8 : 0;
+    var gunLiftPx = pitched ? 16 : 0;
+    var baseLiftWorld = baseLiftPx / k;
+    var gunLiftWorld = gunLiftPx / k;
+    var anchorY = groundY;
 
     // 接地投影（跟着地面压扁）
     context.save();
@@ -4771,6 +4773,53 @@
     context.fill();
     context.restore();
 
+    if (pitched) {
+      // 基座侧壁：从顶面（groundY - baseLiftWorld）挤出到地面。
+      var baseSide = hardwareSide(sprites.base, sprites.base.canvas);
+      if (baseSide) {
+        for (var bstep = 3; bstep >= 0; bstep -= 1) {
+          var bOffset = baseLiftWorld * (1 - bstep / 4);
+          context.save();
+          context.translate(tank.x, groundY - baseLiftWorld + bOffset);
+          context.scale(scale, scale);
+          context.drawImage(baseSide, -256, -256);
+          context.restore();
+        }
+      }
+      // 基座顶面：压扁后抬到 baseLiftPx。
+      context.save();
+      context.translate(tank.x, groundY - baseLiftWorld);
+      context.scale(scale, scale);
+      hardwareFilter(context, tank);
+      context.drawImage(sprites.base.canvas, -256, -256);
+      context.restore();
+
+      // 炮塔 / 炮管侧壁：从炮塔顶面挤出到基座顶面。
+      var gunExtrude = Math.max(0, gunLiftWorld - baseLiftWorld);
+      var gunSide = hardwareSide(sprites.gun, sprites.gun.canvas);
+      if (gunSide && gunExtrude > 0) {
+        for (var gstep = 3; gstep >= 0; gstep -= 1) {
+          var gOffset = gunExtrude * (1 - gstep / 4);
+          context.save();
+          context.translate(tank.x, groundY - gunLiftWorld + gOffset);
+          context.rotate(tank.turretAngle || 0);
+          context.scale(scale, scale);
+          context.drawImage(gunSide, -256, -256);
+          context.restore();
+        }
+      }
+      // 炮塔顶面：压扁后抬到 gunLiftPx，与子弹 / 炮口闪光同一高度。
+      context.save();
+      context.translate(tank.x, groundY - gunLiftWorld);
+      context.rotate(tank.turretAngle || 0);
+      context.scale(scale, scale);
+      hardwareFilter(context, tank);
+      context.drawImage(sprites.gun.canvas, -256, -256);
+      context.restore();
+      return true;
+    }
+
+    // 2D 平铺兜底（正常 2D 走 Entities.drawFixedTurret 的矢量路径，不会到这里）。
     var side = pitched ? hardwareSide(sprites.base, sprites.base.canvas) : null;
     if (side) {
       for (var step = 3; step >= 0; step -= 1) {

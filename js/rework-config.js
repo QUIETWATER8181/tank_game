@@ -446,13 +446,13 @@
       },
       highVoltageCapacitor: {
         id: "highVoltageCapacitor", label: "高压电容箱", environmentId: "futureTech",
-        destructible: true, health: 120, hitRadius: 24, effectRadius: 150,
+        destructible: true, health: 120, hitRadius: 40, effectRadius: 150,
         enemyDamage: 60, playerDamage: 20, enemyStun: 3, playerStun: 1.5,
         shortCircuit: 5, electromagnetic: true
       },
       proximityMine: {
         id: "proximityMine", label: "感应地雷", environmentId: "futureTech",
-        destructible: true, health: 40, hitRadius: 16, triggerRadius: 70,
+        destructible: true, health: 40, hitRadius: 30, triggerRadius: 70,
         warning: 0.8, explosionRadius: 100, damage: 30
       },
       magneticConveyor: {
@@ -462,7 +462,7 @@
       },
       droneStation: {
         id: "droneStation", label: "无人机站点", environmentId: "futureTech",
-        destructible: true, health: 120, hitRadius: 28, spawnInterval: 10,
+        destructible: true, health: 120, hitRadius: 40, spawnInterval: 10,
         maxDrones: 3, droneHealth: 1, droneRadius: 14, droneSpeed: 100,
         droneFireInterval: 2, droneRange: 420, droneBulletDamage: 5, droneBulletSpeed: 400,
         droneOrbitRadius: 90, scoreReward: 4, energyReward: 12
@@ -476,13 +476,13 @@
       },
       poisonArrowWall: {
         id: "poisonArrowWall", label: "毒箭墙", environmentId: "ancientRuins",
-        destructible: true, health: 120, hitRadius: 22, laneHalfWidth: 45, range: 650,
+        destructible: true, health: 120, hitRadius: 30, laneHalfWidth: 45, range: 650,
         cooldown: 2.5, arrowSpeed: 520, initialDamagePercent: 0.08,
         poisonDuration: 3, poisonTickPercent: 0.02
       },
       stonePendulum: {
         id: "stonePendulum", label: "石摆锤", environmentId: "ancientRuins",
-        destructible: true, health: 160, hitRadius: 22, armLength: 90, period: 2.4,
+        destructible: true, health: 160, hitRadius: 24, armLength: 90, period: 2.4,
         amplitude: 1.0, centerAngle: Math.PI / 2, headRadius: 24,
         damagePercent: 0.18, knockback: 90, hitCooldown: 0.8
       },
@@ -494,7 +494,7 @@
       },
       sacredBrazier: {
         id: "sacredBrazier", label: "圣火盆", environmentId: "ancientRuins",
-        destructible: true, health: 80, hitRadius: 22, radius: 90,
+        destructible: true, health: 80, hitRadius: 30, radius: 90,
         tickInterval: 0.5, damagePercent: 0.04, dot: true
       },
       sacrificeAltar: {
@@ -504,12 +504,12 @@
       },
       resurrectionAltar: {
         id: "resurrectionAltar", label: "复活祭坛", environmentId: "ancientRuins",
-        destructible: true, health: 160, hitRadius: 26, radius: 180,
+        destructible: true, health: 160, hitRadius: 34, radius: 180,
         interval: 10, healPercent: 0.04
       },
       sarcophagus: {
         id: "sarcophagus", label: "石棺", environmentId: "ancientRuins",
-        destructible: true, health: 120, hitRadius: 26, radius: 180,
+        destructible: true, health: 120, hitRadius: 32, radius: 180,
         delay: 1, reviveHealthPercent: 0.5, shieldGain: 1
       },
       quicksand: {
@@ -525,7 +525,7 @@
       },
       gasBarrel: {
         id: "gasBarrel", label: "瓦斯桶", environmentId: "darkTunnel",
-        destructible: true, health: 60, hitRadius: 22, explosionRadius: 120,
+        destructible: true, health: 60, hitRadius: 26, explosionRadius: 120,
         playerDamagePercent: 0.25, enemyDamage: 60
       },
 
@@ -546,7 +546,7 @@
       },
       explosiveBarrel: {
         id: "explosiveBarrel", label: "化学爆炸桶", environmentId: "forbiddenLab",
-        destructible: true, health: 60, hitRadius: 22, explosionRadius: 130,
+        destructible: true, health: 60, hitRadius: 26, explosionRadius: 130,
         playerDamagePercent: 0.25, enemyDamage: 80
       },
 
@@ -578,7 +578,7 @@
       },
       heater: {
         id: "heater", label: "取暖器", environmentId: "frostOutpost",
-        destructible: true, health: 100, hitRadius: 22, radius: 140
+        destructible: true, health: 100, hitRadius: 28, radius: 140
       }
     },
     environmentTrapPools: {

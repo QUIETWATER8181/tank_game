@@ -2526,6 +2526,9 @@ Game.prototype.fire = function (tank) {
   Game.prototype.makeFixedTurret = function (enemy) {
     enemy.isTurret = true;
     enemy.canMove = false;
+    // 2.5D 炮台基座外接圆半径 118 × 0.34 ≈ 40px；旧的 23px 命中圆比可见基座小一半。
+    // 2D 原版基座 76×72（外接半径约 52）同样不该用 23。这里统一到与基座同宽。
+    enemy.radius = 40 * (enemy.visualScale || 1);
     enemy.attackRangeMultiplier = Rework.fixedTurret.attackRangeMultiplier;
     enemy.health = Rework.fixedTurret.health;
     enemy.maxHealth = enemy.health;
@@ -3073,7 +3076,10 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
           for (var enemyIndex = 0; enemyIndex < this.enemies.length; enemyIndex += 1) {
             var possibleEnemy = this.enemies[enemyIndex];
             if (!possibleEnemy || !possibleEnemy.alive || (bullet.fieldPiercedObjects && bullet.fieldPiercedObjects.indexOf(possibleEnemy) !== -1)) { continue; }
-            var enemyEntry = segmentCircleEntry(bullet.previousX, bullet.previousY, bullet.x, bullet.y, possibleEnemy, bullet.radius);
+            var possibleHitRadius = TankGame.Entities && TankGame.Entities.getHitRadius
+              ? TankGame.Entities.getHitRadius(possibleEnemy) : (possibleEnemy.radius || 23);
+            var enemyEntry = segmentCircleEntry(bullet.previousX, bullet.previousY, bullet.x, bullet.y,
+              { x: possibleEnemy.x, y: possibleEnemy.y, radius: possibleHitRadius }, bullet.radius);
             if (enemyEntry !== null && enemyEntry <= siegeHit.t + 0.0001) { nearerTarget = true; break; }
           }
         } else if (bullet.team === "enemy" && this.player && this.player.alive && !(this.player.invulnerable > 0)) {
@@ -3166,7 +3172,7 @@ Game.prototype.spawnRearGuard = function (tank, muzzleDistance) {
     var target = targets.find(function (tank) {
       return tank.alive && (!bullet.fieldPiercedObjects || bullet.fieldPiercedObjects.indexOf(tank) === -1) &&
         !(tank.team === "player" && tank.invulnerable > 0) &&
-        TankGame.Collision.segmentIntersectsCircle(bullet.previousX, bullet.previousY, bullet.x, bullet.y, tank, bullet.radius);
+        TankGame.Collision.segmentIntersectsTank(bullet.previousX, bullet.previousY, bullet.x, bullet.y, tank, bullet.radius);
     });
     if (!target) { return; }
 
@@ -3345,7 +3351,8 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     bullet.bossBombDetonated = true;
     if (bullet.mortarFragment) {
       this.enemies.forEach(function (enemy) {
-        if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > enemy.radius + bullet.radius) { return; }
+        if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) >
+            (TankGame.Entities && TankGame.Entities.getHitRadius ? TankGame.Entities.getHitRadius(enemy) : enemy.radius) + bullet.radius) { return; }
         if (self.siege && Siege && Siege.blastLineBlocked(self.siege, bullet.x, bullet.y, enemy)) { return; }
         self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: "mortarFragment" });
       });
@@ -3360,7 +3367,8 @@ Game.prototype.detonatePlayerBomb = function (bullet) {
     }
     var radius = bullet.explosionRadius || 80;
     this.enemies.forEach(function (enemy) {
-      if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) > radius + enemy.radius) { return; }
+      if (!enemy.alive || Math.hypot(enemy.x - bullet.x, enemy.y - bullet.y) >
+          radius + (TankGame.Entities && TankGame.Entities.getHitRadius ? TankGame.Entities.getHitRadius(enemy) : enemy.radius)) { return; }
       if (self.siege && Siege && Siege.blastLineBlocked(self.siege, bullet.x, bullet.y, enemy)) { return; }
       self.damageEnemy(enemy, bullet.damage, bullet.x, bullet.y, { triggerSkin: true, source: bullet.playerMortar ? "mortarExplosion" : "bombExplosion" });
     });
@@ -4443,15 +4451,18 @@ Game.prototype.collectSupply = function (supply) {
       }
       this.enemies.forEach(function (enemy) {
         if (cinematicActive && enemy === this.cinematic.boss) { return; }
-        depthItems.push({ depth: enemy.y, draw: function () { drawDepthTank(enemy); } });
+        var enemyDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(enemy) : enemy.y;
+        depthItems.push({ depth: enemyDepth, draw: function () { drawDepthTank(enemy); } });
       }, this);
       (this.remotePlayers || []).forEach(function (remote) {
         if (remote && remote.alive !== false) {
-          depthItems.push({ depth: remote.y, draw: function () { drawDepthTank(remote); } });
+          var remoteDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(remote) : remote.y;
+          depthItems.push({ depth: remoteDepth, draw: function () { drawDepthTank(remote); } });
         }
       });
       if (this.player.alive && (this.player.ghost || this.player.paradiseMade || this.player.invulnerable <= 0 || Math.floor(this.elapsed * 10) % 2 === 0)) {
-        depthItems.push({ depth: this.player.y, draw: function () { drawDepthTank(this.player); }.bind(this) });
+        var playerDepth = TankGame.Entities && TankGame.Entities.getDepthY ? TankGame.Entities.getDepthY(this.player) : this.player.y;
+        depthItems.push({ depth: playerDepth, draw: function () { drawDepthTank(this.player); }.bind(this) });
       }
       depthItems.sort(function (a, b) { return a.depth - b.depth; });
       depthItems.forEach(function (item) { item.draw(); });

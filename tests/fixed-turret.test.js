@@ -181,3 +181,5 @@ assert.ok(turretFillRects.some(function (rect) { return rect[2] === 76 && rect[3
 assert.ok(turretStrokeRects >= 2, "fixed turret should draw reinforced armor outlines");
 
 console.log("Fixed turret tests: PASS");
+// 纯脚本测试跑完后显式退出，避免 Audio 的循环句柄偶发吊住进程（已 PASS 却被 runner 判超时）。
+process.exit(0);

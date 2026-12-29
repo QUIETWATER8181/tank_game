@@ -461,27 +461,76 @@
     return canvas;
   }
 
+  // 斜俯视下把结构拆成「顶面 + 南立面」两块画：
+  //   顶面是水平面，跟地面一起乘 k 压扁，并抬到 lift 屏幕像素；
+  //   南立面是竖直面，抵消全局压扁后按 lift 屏幕像素完整立起来。
+  // 两者在 (top + h) 处严丝合缝，结构不再整体被压扁，也不会变成直立纸片。
+  function drawPitchedStructureSprite(context, spr, lift, left, top, alpha) {
+    var k = TankGame.View.k;
+    var topHeight = spr.pad + spr.h;
+    context.save();
+    context.globalAlpha = alpha === undefined ? 1 : alpha;
+    // 顶面 + 顶部留白里向上伸出的塔尖 / 能量球：一起随地面压扁。
+    // 底边仍落在 top + h（顶面南沿），所以顶部留白只是向上多露出一截，不改变对齐。
+    context.drawImage(spr.canvas, 0, 0, spr.canvas.width, topHeight,
+      left - spr.pad, top - spr.pad, spr.canvas.width, topHeight);
+    // 南立面：锚在足迹南沿，billboard 抵消压扁，向上占 lift 屏幕像素。
+    context.save();
+    context.translate(left - spr.pad, top + spr.h + lift / k);
+    context.scale(1, 1 / k);
+    context.drawImage(spr.canvas, 0, spr.pad + spr.h, spr.canvas.width, lift, 0, -lift, spr.canvas.width, lift);
+    context.restore();
+    context.restore();
+  }
+
+  // 竖直高度在斜俯视下按「屏幕像素」计：世界坐标要上移 lift / k，屏幕才会稳定上移 lift。
+  function pitchedLift(lift) {
+    return (TankGame.View && TankGame.View.isPitched && TankGame.View.isPitched()) ? lift / TankGame.View.k : lift;
+  }
+
+  // 竖直光效 / 浮空球：锚在世界点，抵消压扁；地面范围环不要用它。
+  function billboardAt(context, x, y, draw) {
+    context.save();
+    context.translate(x, y);
+    if (TankGame.View && TankGame.View.billboard) { TankGame.View.billboard(context); }
+    draw(context);
+    context.restore();
+  }
+
   // 画一张带 lift 的结构贴图：left/top 为「顶面」左上角。
   function renderArt(context, key, w, h, lift, pad, paint, left, top, structure) {
     var themeId = currentThemeId;
     var spr = makeSprite(themedKey(key, themeId), w, h + lift, pad, function (g) { paint(g, w, h); },
       function (g, tw, th) { applyThemeFinish(g, tw, th, key, themeId); });
     if (spr) {
-      context.drawImage(spr.canvas, left - spr.pad, top - spr.pad);
+      var pitched = Boolean(TankGame.View && TankGame.View.isPitched && TankGame.View.isPitched());
+      if (pitched) {
+        drawPitchedStructureSprite(context, spr, lift, left, top, 1);
+      } else {
+        context.drawImage(spr.canvas, left - spr.pad, top - spr.pad);
+      }
       if (structure) {
         if (structure.hitFlash > 0) {
           var flash = tintedCanvas(spr, "#e9fbff");
-          context.save();
-          context.globalAlpha = 0.5;
-          context.drawImage(flash, left - spr.pad, top - spr.pad);
-          context.restore();
+          if (pitched) {
+            drawPitchedStructureSprite(context, { canvas: flash, pad: spr.pad, w: spr.w, h: spr.h }, lift, left, top, 0.5);
+          } else {
+            context.save();
+            context.globalAlpha = 0.5;
+            context.drawImage(flash, left - spr.pad, top - spr.pad);
+            context.restore();
+          }
         }
         if (structure.repairedFlash > 0) {
           var heal = tintedCanvas(spr, "#8ee8b9");
-          context.save();
-          context.globalAlpha = 0.26;
-          context.drawImage(heal, left - spr.pad, top - spr.pad);
-          context.restore();
+          if (pitched) {
+            drawPitchedStructureSprite(context, { canvas: heal, pad: spr.pad, w: spr.w, h: spr.h }, lift, left, top, 0.26);
+          } else {
+            context.save();
+            context.globalAlpha = 0.26;
+            context.drawImage(heal, left - spr.pad, top - spr.pad);
+            context.restore();
+          }
         }
       }
       return spr;
@@ -2952,13 +3001,19 @@
   }
 
   // ---------------------------------------------------------------- 血条
-  function drawBar(context, structure, color, label, extraLift) {
+  function drawBar(context, structure, color, label, liftScreen, liftFlat) {
     if (!structure || !structure.alive || !isFinite(structure.maxHealth) || structure.maxHealth <= 0) { return; }
     var width = Math.max(56, Math.min(118, structure.width + 14));
-    var x = structure.x - width / 2;
-    var y = structure.y - structure.height / 2 - LIFT - 17 - (extraLift || 0);
+    var pitched = Boolean(TankGame.View && TankGame.View.isPitched && TankGame.View.isPitched());
+    var lift = liftScreen === undefined ? LIFT : liftScreen;
+    if (!pitched && liftFlat !== undefined) { lift = liftFlat; }
     var ratio = Math.max(0, Math.min(1, structure.health / structure.maxHealth));
     context.save();
+    // 血条与文字是竖直 UI：锚在顶面北沿，抵消 2.5D 压扁；2D 下 billboard 是空操作。
+    context.translate(structure.x, structure.y - structure.height / 2);
+    if (TankGame.View && TankGame.View.billboard) { TankGame.View.billboard(context); }
+    var x = -width / 2;
+    var y = -lift - 17;
     context.fillStyle = "rgba(3, 12, 17, 0.86)";
     context.fillRect(x - 1, y - 1, width + 2, 8);
     context.fillStyle = color || "#69dcff";
@@ -2971,7 +3026,7 @@
       context.font = "700 11px 'Microsoft YaHei', 'PingFang SC', sans-serif";
       context.textAlign = "center";
       context.textBaseline = "bottom";
-      context.fillText(label, structure.x, y - 4);
+      context.fillText(label, 0, y - 4);
     }
     context.restore();
   }
@@ -3062,7 +3117,7 @@
       context.restore();
     }
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - 44;
+    var top = structure.y - structure.height / 2 - pitchedLift(44);
     renderArt(context, "core:" + (structure.alive ? "alive" : "dead"), structure.width, structure.height, 44, 70,
       structure.alive ? paintCore : paintCoreDead, left, top, structure);
     if (structure.alive) {
@@ -3091,29 +3146,35 @@
       smoke(context, structure.x, top + structure.height * 0.4, time, 3, 1.2);
     }
     drawBar(context, structure, structure.alive ? (shielded ? "#69dcff" : "#ffd166") : "#777777",
-      shielded ? "核心 · 护盾在线" : (structure.alive ? "核心" : "核心已毁"));
+      shielded ? "核心 · 护盾在线" : (structure.alive ? "核心" : "核心已毁"), 44, 32);
   }
 
   function drawPylon(context, citadel, structure) {
     var time = now();
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - 38;
+    var top = structure.y - structure.height / 2 - pitchedLift(38);
     renderArt(context, "pylon:" + (structure.alive ? "alive" : "dead"), structure.width, structure.height, 38, 96,
       structure.alive ? paintPylon : paintPylonDead, left, top, structure);
     if (structure.alive) {
       var orbX = structure.x;
       var orbY = top - 31;
       var orbTheme = activeTheme();
+      var pulse = 0.5 + Math.sin(time * 4.2) * 0.5;
+      // 浮空等离子球是竖直光效：billboard 保持正圆；下面的范围环仍按地面压扁。
+      billboardAt(context, orbX, orbY, function (g) {
+        g.save();
+        g.globalCompositeOperation = "lighter";
+        var gr = g.createRadialGradient(0, 0, 2, 0, 0, 28);
+        gr.addColorStop(0, "rgba(" + orbTheme.coreRgb + "," + (0.34 + pulse * 0.24).toFixed(3) + ")");
+        gr.addColorStop(1, "rgba(" + orbTheme.coreOuterRgb + ",0)");
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(0, 0, 28, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      });
       context.save();
       context.globalCompositeOperation = "lighter";
-      var pulse = 0.5 + Math.sin(time * 4.2) * 0.5;
-      var gr = context.createRadialGradient(orbX, orbY, 2, orbX, orbY, 36);
-      gr.addColorStop(0, "rgba(" + orbTheme.coreRgb + "," + (0.34 + pulse * 0.24).toFixed(3) + ")");
-      gr.addColorStop(1, "rgba(" + orbTheme.coreOuterRgb + ",0)");
-      context.fillStyle = gr;
-      context.beginPath();
-      context.arc(orbX, orbY, 36, 0, Math.PI * 2);
-      context.fill();
       context.strokeStyle = "rgba(" + orbTheme.coreOuterRgb + "," + (0.16 + pulse * 0.10).toFixed(3) + ")";
       context.lineWidth = 3;
       context.beginPath();
@@ -3123,26 +3184,31 @@
     } else {
       smoke(context, structure.x, top + structure.height * 0.6, time, 3, 0.9);
     }
-    drawBar(context, structure, structure.alive ? "#69dcff" : "#777777", structure.alive ? "供能塔" : "供能塔已毁", 34);
+    drawBar(context, structure, structure.alive ? "#69dcff" : "#777777", structure.alive ? "供能塔" : "供能塔已毁", 46, 66);
   }
 
   function drawRepairBeacon(context, structure) {
     var time = now();
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - 26;
+    var top = structure.y - structure.height / 2 - pitchedLift(26);
     renderArt(context, "beacon:" + (structure.alive ? "alive" : "dead"), structure.width, structure.height, 26, 96,
       structure.alive ? paintBeacon : paintBeaconDead, left, top, structure);
     if (structure.alive) {
+      var pulse = 0.5 + Math.sin(time * 3.4) * 0.5;
+      billboardAt(context, structure.x, top - 34, function (g) {
+        g.save();
+        g.globalCompositeOperation = "lighter";
+        var gr = g.createRadialGradient(0, 0, 2, 0, 0, 24);
+        gr.addColorStop(0, "rgba(140,250,190," + (0.24 + pulse * 0.22).toFixed(3) + ")");
+        gr.addColorStop(1, "rgba(100,230,160,0)");
+        g.fillStyle = gr;
+        g.beginPath();
+        g.arc(0, 0, 24, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      });
       context.save();
       context.globalCompositeOperation = "lighter";
-      var pulse = 0.5 + Math.sin(time * 3.4) * 0.5;
-      var gr = context.createRadialGradient(structure.x, top - 34, 2, structure.x, top - 34, 30);
-      gr.addColorStop(0, "rgba(140,250,190," + (0.24 + pulse * 0.22).toFixed(3) + ")");
-      gr.addColorStop(1, "rgba(100,230,160,0)");
-      context.fillStyle = gr;
-      context.beginPath();
-      context.arc(structure.x, top - 34, 30, 0, Math.PI * 2);
-      context.fill();
       context.strokeStyle = "rgba(140,240,185," + (0.14 + pulse * 0.12).toFixed(3) + ")";
       context.lineWidth = 2.4;
       context.beginPath();
@@ -3152,13 +3218,13 @@
     } else {
       smoke(context, structure.x, top + structure.height * 0.5, time, 2, 0.8);
     }
-    drawBar(context, structure, structure.alive ? "#8ee8b9" : "#777777", structure.alive ? "维修信标" : "维修信标已毁", 30);
+    drawBar(context, structure, structure.alive ? "#8ee8b9" : "#777777", structure.alive ? "维修信标" : "维修信标已毁", 40, 62);
   }
 
   function drawWinch(context, structure) {
     var time = now();
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - 18;
+    var top = structure.y - structure.height / 2 - pitchedLift(18);
     renderArt(context, "winch:" + (structure.alive ? "alive" : "dead"), structure.width, structure.height, 18, 32,
       structure.alive ? paintWinch : paintWinchDead, left, top, structure);
     if (structure.alive) {
@@ -3173,13 +3239,13 @@
       context.stroke();
       context.restore();
     }
-    drawBar(context, structure, structure.alive ? "#ffd166" : "#777777", structure.alive ? "绞盘" : "绞盘已毁", 8);
+    drawBar(context, structure, structure.alive ? "#ffd166" : "#777777", structure.alive ? "绞盘" : "绞盘已毁", 18, 40);
   }
 
   function drawBreach(context, structure) {
     var time = now();
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - LIFT;
+    var top = structure.y - structure.height / 2 - pitchedLift(LIFT);
     renderArt(context, "breach:" + (structure.alive ? "alive" : "dead"), structure.width, structure.height, LIFT, 28,
       structure.alive ? paintBreach : paintBreachDead, left, top, structure);
     if (structure.alive) {
@@ -3211,28 +3277,52 @@
     } else {
       smoke(context, structure.x, top + structure.height * 0.35, time, 4, 1);
     }
-    drawBar(context, structure, "#ff9d72", "西侧爆破点");
+    drawBar(context, structure, "#ff9d72", "西侧爆破点", 32, 32);
   }
 
   function drawGate(context, citadel, structure) {
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - LIFT;
+    var top = structure.y - structure.height / 2 - pitchedLift(LIFT);
     renderArt(context, "gateFrame", structure.width, structure.height, LIFT, 32, paintGateFrame, left, top, structure);
     var closed = structure.state === "closed" || structure.state === "opening";
     if (closed) {
       var progress = structure.state === "opening"
         ? clamp(1 - structure.stateTimer / structure.openDuration, 0, 1) : 0;
-      context.save();
-      context.beginPath();
-      context.rect(left + 14, top - 4, structure.width - 28, structure.height + LIFT + 8);
-      context.clip();
       var slide = progress * 20;
       var leafW = (structure.width - 28) / 2;
-      context.globalAlpha = 1 - progress * 0.3;
-      paintGateLeaf(context, left + 14 - slide, top, leafW, structure.height, 1, progress);
-      paintGateLeaf(context, left + 14 + leafW + slide, top, leafW, structure.height, -1, progress);
-      context.restore();
-      drawBar(context, structure, "#ffc46b", structure.state === "opening" ? "正门 · 开启中" : "正门", 14);
+      var pitched = Boolean(TankGame.View && TankGame.View.isPitched && TankGame.View.isPitched());
+      if (pitched) {
+        // 门扇顶面：随地面压扁，clip 只取 paintGateLeaf 的上半段（顶面）。
+        context.save();
+        context.beginPath();
+        context.rect(left + 14, top, structure.width - 28, structure.height);
+        context.clip();
+        context.globalAlpha = 1 - progress * 0.3;
+        paintGateLeaf(context, left + 14 - slide, top, leafW, structure.height, 1, progress);
+        paintGateLeaf(context, left + 14 + leafW + slide, top, leafW, structure.height, -1, progress);
+        context.restore();
+        // 门扇正面：竖直面，billboard 抵消压扁；只取 paintGateLeaf 的下半段（立面）。
+        context.save();
+        context.translate(0, top + structure.height + LIFT / TankGame.View.k);
+        context.scale(1, 1 / TankGame.View.k);
+        context.beginPath();
+        context.rect(left + 14, -LIFT, structure.width - 28, LIFT);
+        context.clip();
+        context.globalAlpha = 1 - progress * 0.3;
+        paintGateLeaf(context, left + 14 - slide, -LIFT - structure.height, leafW, structure.height, 1, progress);
+        paintGateLeaf(context, left + 14 + leafW + slide, -LIFT - structure.height, leafW, structure.height, -1, progress);
+        context.restore();
+      } else {
+        context.save();
+        context.beginPath();
+        context.rect(left + 14, top - 4, structure.width - 28, structure.height + LIFT + 8);
+        context.clip();
+        context.globalAlpha = 1 - progress * 0.3;
+        paintGateLeaf(context, left + 14 - slide, top, leafW, structure.height, 1, progress);
+        paintGateLeaf(context, left + 14 + leafW + slide, top, leafW, structure.height, -1, progress);
+        context.restore();
+      }
+      drawBar(context, structure, "#ffc46b", structure.state === "opening" ? "正门 · 开启中" : "正门", 32, 46);
     } else {
       // 开启后门洞里的引导灯呼吸
       var time = now();
@@ -3258,7 +3348,7 @@
 
   function drawWall(context, structure) {
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - LIFT;
+    var top = structure.y - structure.height / 2 - pitchedLift(LIFT);
     var key = "wall:" + (structure.id || "wall") + ":" + structure.width + "x" + structure.height;
     var seed = wallSeed(structure.id, structure.width, structure.height);
     renderArt(context, key, structure.width, structure.height, LIFT, 14, function (g, w, h) {
@@ -3268,7 +3358,7 @@
 
   function drawGenericBlock(context, structure) {
     var left = structure.x - structure.width / 2;
-    var top = structure.y - structure.height / 2 - LIFT;
+    var top = structure.y - structure.height / 2 - pitchedLift(LIFT);
     context.save();
     drawShadow(context, structure);
     context.fillStyle = "#1d3841";

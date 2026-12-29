@@ -29,7 +29,9 @@ game.updateFireHazards(0.4);
 assert.strictEqual(tank.health, 18);
 game.updateFireHazards(0.1);
 assert.strictEqual(tank.health, 18);
-tank.x += 400;
+// 远离所有火区：原来 +400 仍可能落进另一块随机火区，导致「离开火区后继续燃烧」断言偶发失败。
+tank.x = -10000;
+tank.y = -10000;
 game.updateFireHazards(2.9);
 assert.strictEqual(tank.burning, true);
 assert.strictEqual(tank.health, 6, "burn damage continues after leaving the fire");

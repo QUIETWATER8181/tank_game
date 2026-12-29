@@ -11,7 +11,11 @@ var assert = require("assert");
 var path = require("path");
 
 global.window = global;
-global.Image = function () { this.onload = null; this.onerror = null; };
+global.Image = function () {
+  this.onload = null; this.onerror = null;
+  this.complete = true; this.naturalWidth = 512; this.naturalHeight = 512;
+  this.width = 512; this.height = 512;
+};
 global.localStorage = {
   getItem: function () { return null; },
   setItem: function () {}
@@ -153,6 +157,7 @@ require(path.join(root, "js", "field-skills.js"));
 require(path.join(root, "js", "rework-config.js"));
 require(path.join(root, "js", "rework-rules.js"));
 require(path.join(root, "js", "rework-traps.js"));
+require(path.join(root, "js", "siege-art.js"));
 
 var View = TankGame.View;
 
@@ -506,15 +511,16 @@ check("2.5D 中央石台：石板按地面画，台基立面朝南", function ()
   assertGroundSquashed(floor.matrix, K, "石板地面");
 });
 
-check("2.5D 坦克遗骸：车体是立牌，地面焦土跟着地面压扁", function () {
+check("2.5D 坦克遗骸：车体顶面随地面压扁、侧壁挤出，地面焦土跟着地面压扁", function () {
   var context = makeContext("wreck");
   context.scale(1, K);
   var wreck = { x: 900, y: 640, bodyAngle: 0.4, visualScale: 1, wreckParticles: [] };
   var drawn = TankGame.Battlefield.drawWreck(context, wreck, { life: 3, variant: 0 });
   assert.strictEqual(drawn, true, "遗骸应交给 battlefield 绘制");
-  var draw = findCall(context, "drawImage");
-  assert.ok(draw, "遗骸应画出贴图");
-  assertIsotropic(draw.matrix, "遗骸车体");
+  var images = context.calls.filter(function (call) { return call.name === "drawImage"; });
+  assert.ok(images.length >= 2, "遗骸应有侧壁与顶面贴图");
+  var draw = images[images.length - 1];
+  assertGroundSquashed(draw.matrix, K, "遗骸车体顶面");
   // 贴图中心要抬到车体高度（和坦克同一套 lift 约定），否则遗骸会陷进地面
   assertClose(draw.matrix.f, (wreck.y - View.lift) * K, "遗骸贴图中心应抬到车体高度", 0.5);
   // 焦土画在遗骸自己的世界坐标上（火焰里的烟圈不在这个位置，别抓错）
@@ -525,7 +531,7 @@ check("2.5D 坦克遗骸：车体是立牌，地面焦土跟着地面压扁", fu
   assertGroundSquashed(scorch.matrix, K, "遗骸地面焦土");
 });
 
-check("2.5D 固定炮台：基座与炮塔都是立牌，接地投影压扁", function () {
+check("2.5D 固定炮台：基座与炮塔顶面随地面压扁，侧壁挤出，接地投影压扁", function () {
   var context = makeContext("turret");
   context.scale(1, K);
   var turret = {
@@ -536,7 +542,7 @@ check("2.5D 固定炮台：基座与炮塔都是立牌，接地投影压扁", fu
   assert.strictEqual(drawn, true, "炮台应交给 battlefield 绘制");
   var images = context.calls.filter(function (call) { return call.name === "drawImage"; });
   assert.ok(images.length >= 2, "基座和炮塔都应画出来（实际 " + images.length + " 次）");
-  images.forEach(function (call) { assertIsotropic(call.matrix, "炮台贴图"); });
+  images.forEach(function (call) { assertGroundSquashed(call.matrix, K, "炮台贴图"); });
   var shadow = findCall(context, "ellipse");
   assert.ok(shadow, "应有接地投影");
   assertGroundSquashed(shadow.matrix, K, "炮台接地投影");
@@ -552,6 +558,66 @@ check("炮台的炮口距离与当前模式的炮管长度对齐", function () {
   var flat = TankGame.Entities.getMuzzleDistance({ isTurret: true, visualScale: 1 });
   assertClose(flat, 46, "2D 仍用原版短炮管的 46", 0.01);
   View.setPitch(48, false);
+});
+
+check("2.5D 坦克车体 / 炮塔贴图随地面压扁，不再反向拉伸成立牌", function () {
+  var context = makeContext("tank-sprites");
+  context.scale(1, K);
+  var tank = TankGame.Entities.createTank(400, 300, "enemy");
+  tank.alive = true;
+  tank.bodyAngle = 0.5;
+  tank.turretAngle = 1.1;
+  TankGame.Entities.drawTank(context, tank);
+  var images = context.calls.filter(function (call) { return call.name === "drawImage"; });
+  assert.ok(images.length >= 2, "应画出车体与炮塔贴图");
+  images.forEach(function (call) { assertGroundSquashed(call.matrix, K, "坦克贴图"); });
+});
+
+check("命中口径：炮台基座 40px + 炮管胶囊；坦克命中圈贴合可见足迹", function () {
+  var turret = TankGame.Entities.createTank(700, 500, "enemy");
+  turret.isTurret = true;
+  turret.turretAngle = 0;
+  turret.visualScale = 1;
+  TankGame.Game.prototype.makeFixedTurret.call({}, turret);
+  assert.strictEqual(turret.radius, 40, "炮台基座半径应等于可见外接圆 40");
+  var C = TankGame.Collision;
+  assert.ok(C.segmentIntersectsTank(662, 440, 662, 560, turret, 0), "基座边缘应命中");
+  assert.ok(C.segmentIntersectsTank(762, 480, 762, 520, turret, 0), "炮管末端应命中");
+  assert.ok(!C.segmentIntersectsTank(700, 420, 700, 440, turret, 0), "基座和炮管之外不应命中");
+  var enemy = TankGame.Entities.createTank(300, 300, "enemy");
+  assert.strictEqual(TankGame.Entities.getHitRadius(enemy), 30);
+  assert.ok(TankGame.Entities.getHitRadius(enemy) > enemy.radius, "命中圈应大于旧的移动半径 23");
+  assert.ok(TankGame.Entities.getDepthY(enemy) > enemy.y, "深度排序锚在足迹南端");
+});
+
+check("机关命中圈与 M2.5 重绘后的可见足迹对齐", function () {
+  var traps = TankGame.ReworkConfig.traps;
+  assert.ok(traps.highVoltageCapacitor.hitRadius >= 40, "电容箱命中圈应覆盖 92px 宽的三罐基座");
+  assert.ok(traps.proximityMine.hitRadius >= 30, "地雷命中圈应覆盖 70px 宽的裙边");
+  assert.ok(traps.droneStation.hitRadius >= 40, "无人机站点命中圈应覆盖 92px 宽的起降坪");
+  assert.ok(traps.poisonArrowWall.hitRadius >= 30, "毒箭墙命中圈应覆盖墙面");
+});
+
+check("2.5D 城堡结构：顶面压扁、南立面保持屏幕高度、血条文字不压扁", function () {
+  var core = { id: "core", x: 600, y: 400, width: 180, height: 140, alive: true, health: 560, maxHealth: 560 };
+  var citadel = { environmentId: "futureTech", core: core };
+  var context = makeContext("structure");
+  context.scale(1, K);
+  TankGame.SiegeArt.drawStructure(context, citadel, core);
+  var images = context.calls.filter(function (call) { return call.name === "drawImage"; });
+  assert.ok(images.length >= 2, "顶面与南立面应分两块绘制");
+  assertGroundSquashed(images[0].matrix, K, "结构顶面");
+  assertIsotropic(images[1].matrix, "结构南立面");
+  var bar = context.calls.filter(function (call) {
+    return call.name === "fillRect" && Math.abs(call.args[2] - 118) < 0.01;
+  })[0];
+  assert.ok(bar, "核心血条应画出");
+  assertIsotropic(bar.matrix, "结构血条");
+  var label = context.calls.filter(function (call) {
+    return call.name === "fillText" && String(call.args[0]).indexOf("核心") === 0;
+  })[0];
+  assert.ok(label, "核心标签应画出");
+  assertIsotropic(label.matrix, "结构标签");
 });
 
 check("2D 模式不接管遗骸与炮台（仍走原版矢量画法）", function () {

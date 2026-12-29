@@ -2778,7 +2778,8 @@
     var active = state === "active";
     var color = broken ? [120, 120, 120] : CYAN;
     var hex = broken ? "#8a8a84" : (warning ? "#ffd166" : "#74e8ff");
-    groundGlow(ctx, trap.x, trap.y, def.hitRadius * 2.6, color, broken ? 0.02 : (active ? 0.22 : 0.10));
+    // 视觉光晕仍按重绘时的尺寸（≈73px），不随命中圈放大而膨胀。
+    groundGlow(ctx, trap.x, trap.y, Math.max(72, def.hitRadius * 1.8), color, broken ? 0.02 : (active ? 0.22 : 0.10));
     stateRing(ctx, trap.x, trap.y, 52, broken ? "broken" : (active ? "active" : "idle"), color, time, 0.6);
     groundShadow(ctx, trap.x, trap.y, 52, 20, 0.5);
     billboardAt(ctx, trap.x, trap.y, function (g) {
