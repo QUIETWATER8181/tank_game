@@ -12,7 +12,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const esbuild = require("esbuild");
 
 const ROOT = path.resolve(__dirname, "..", "..");
@@ -210,6 +210,17 @@ async function main() {
         manifest.sets[setKey] = set;
       }
       fs.writeFileSync(path.join(ROOT, "assets/images/tanks-prerender/manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
+      // 可选：用 Pillow 把 RGBA 图集量化为 64 色调色板 PNG（体积约 1/4，保留 alpha）。
+      // 需要指定 Python（本机没有系统 python；DSH 自带 Python 有 Pillow）：
+      //   --python=<python.exe>  或环境变量 TANK_PRERENDER_PYTHON
+      const python = args.python || process.env.TANK_PRERENDER_PYTHON;
+      if (python) {
+        for (const pitch of pitches) {
+          execFileSync(python, [path.join(TOOL_DIR, "quantize.py"), path.join(ROOT, "assets/images/tanks-prerender/futureTech-p" + pitch), "--colors=" + (args.quantize || 64)], { stdio: "inherit" });
+        }
+      } else {
+        console.log("提示：未指定 --python / TANK_PRERENDER_PYTHON，图集保持 32 位 RGBA（体积约为量化后的 4 倍）。");
+      }
       // 运行期常量（避免 file:// 下 fetch 失败）：只写元数据，不写 dataUrl
       const generated = [
         "// @generated 由 tools/prerender-tank/build.js 写入；不要手改。",
