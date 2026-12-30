@@ -22,7 +22,7 @@
   </div>
   <canvas id="stage" width="1040" height="660"></canvas>
   <div id="foot">
-    <kbd>WASD</kbd> / <kbd>方向键</kbd> 移动 · 鼠标瞄准 · <kbd>左键</kbd> / <kbd>空格</kbd> 开火 · <kbd>R</kbd> 重置 · <kbd>G</kbd> 显示锚点 / 深度线。
+    <kbd>WASD</kbd> / <kbd>方向键</kbd> 移动 · 鼠标瞄准 · <kbd>左键</kbd> / <kbd>空格</kbd> 开火 · <kbd>R</kbd> 重置 · <kbd>G</kbd> 显示锚点 / 深度线 · <kbd>T</kbd> 切换旧路径近似对照。
     本页是独立渲染试点：精灵按最终相机角度离线烘焙，运行期只做选帧 + 地面锚点 + 深度排序，没有整体压扁 / billboard / lift。主游戏默认画风与数值未动。
   </div>
 </div>
@@ -61,6 +61,30 @@
     image.src = set.atlases[name].file.replace("tools/native25d/", "");
     atlasImages[name] = image;
   });
+
+  // 旧路径 A/B 用：原始 2D 顶视贴图（只在按 T 切到「旧路径近似」时使用）。
+  var originalSprites = {};
+  ["player-hull", "player-turret", "enemy-hull", "enemy-turret"].forEach(function (name) {
+    var image = new Image();
+    image.src = "../../assets/images/tanks/" + name + ".png";
+    originalSprites[name] = image;
+  });
+  var silhouetteCache = {};
+  function silhouetteFor(name, tone) {
+    var key = name + "|" + tone;
+    if (silhouetteCache[key]) return silhouetteCache[key];
+    var image = originalSprites[name];
+    if (!image || !image.complete || !image.naturalWidth) return null;
+    var canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 256;
+    var g = canvas.getContext("2d");
+    g.drawImage(image, 0, 0, 256, 256);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = tone;
+    g.fillRect(0, 0, 256, 256);
+    silhouetteCache[key] = canvas;
+    return canvas;
+  }
 
   // ---------- 预渲染地面 / 墙 / 机关（与 P1 样张台同一套） ----------
   var tileCache = {};
@@ -270,11 +294,13 @@
   var keys = {};
   var mouse = { x: canvas.width / 2, y: canvas.height / 2, down: false };
   var showDebug = false;
+  var oldMode = false;
   window.addEventListener("keydown", function (event) {
     var key = event.key.toLowerCase();
     keys[key] = true;
     if (key === "r") reset();
     if (key === "g") showDebug = !showDebug;
+    if (key === "t") oldMode = !oldMode;
     if (key === " " || key === "arrowup" || key === "arrowdown" || key === "arrowleft" || key === "arrowright") event.preventDefault();
   });
   window.addEventListener("keyup", function (event) { keys[event.key.toLowerCase()] = false; });
@@ -477,6 +503,72 @@
   function screenX(worldX) { return worldX - camera.x; }
   function screenY(worldY) { return worldY * k - camera.y * k; }
 
+  // ---------- 旧路径近似（按 T 切换，仅用于同场景 A/B 观感对照） ----------
+  // 复刻默认旧路径：顶视贴图先随地面压扁 k，再按 16px 抬升 + 侧壁挤出；墙立面按完整屏幕高度（不乘 cos）。
+  function drawOldLayer(name, sx, sy, angle, defScale, liftPx, sidePx, filter) {
+    var image = originalSprites[name];
+    if (!image || !image.complete || !image.naturalWidth) return;
+    var tones = ["#0a100d", "#141d19", "#233029"];
+    for (var step = 0; step < 6; step += 1) {
+      var silhouette = silhouetteFor(name, tones[Math.min(2, Math.floor(step / 6 * 3))]);
+      if (!silhouette) break;
+      context.save();
+      context.translate(sx, sy - sidePx * step / 6);
+      context.scale(1, k);
+      context.rotate(angle);
+      context.scale(defScale, defScale);
+      context.drawImage(silhouette, -256, -256, 512, 512);
+      context.restore();
+    }
+    context.save();
+    context.translate(sx, sy - liftPx);
+    context.scale(1, k);
+    context.rotate(angle);
+    context.scale(defScale, defScale);
+    if (filter) context.filter = filter;
+    context.drawImage(image, -256, -256, 512, 512);
+    context.restore();
+  }
+
+  function drawOldTank(prefix, sx, sy, bodyAngle, turretAngle, hitFlash) {
+    var defScale = prefix === "player" ? 0.13 : 0.34;
+    var filter = hitFlash > 0 ? "brightness(1.75) saturate(0.45)" : null;
+    drawOldLayer(prefix + "-hull", sx, sy, bodyAngle, defScale, 16, 16, filter);
+    drawOldLayer(prefix + "-turret", sx, sy, turretAngle, defScale, 16, 10 * k, filter);
+  }
+
+  function drawOldWall(tx, ty) {
+    var sprite = wallSprite();
+    var sx = tx * TILE - camera.x;
+    var baseY = (ty + 1) * TILE * k - camera.y * k;
+    var topY = baseY - WALL_H;
+    var topH = TILE * k;
+    var srcTopH = Math.round(sprite.topH * 2);
+    context.drawImage(sprite.canvas, 0, 0, sprite.canvas.width, srcTopH, sx, topY, TILE, topH);
+    context.drawImage(sprite.canvas, 0, srcTopH, sprite.canvas.width, sprite.canvas.height - srcTopH, sx, topY + topH, TILE, WALL_H);
+  }
+
+  function drawOldFixedTurret(sx, sy) {
+    context.save();
+    context.translate(sx, sy);
+    context.scale(1, k);
+    context.fillStyle = "#16262d";
+    context.beginPath(); context.ellipse(0, 0, 39, 39, 0, 0, Math.PI * 2); context.fill();
+    context.strokeStyle = "#6fe9ff"; context.lineWidth = 3; context.stroke();
+    context.fillStyle = "#33515c";
+    context.beginPath(); context.ellipse(0, 0, 28, 28, 0, 0, Math.PI * 2); context.fill();
+    context.restore();
+    context.save();
+    context.translate(sx, sy - 8);
+    context.rotate(turret.angle);
+    context.fillStyle = "#3d545c";
+    context.fillRect(-10, -8, 74, 16);
+    context.fillStyle = "#8fb0b9";
+    context.beginPath(); context.arc(0, 0, 20, 0, Math.PI * 2); context.fill();
+    context.strokeStyle = "#0a171d"; context.lineWidth = 3; context.stroke();
+    context.restore();
+  }
+
   function drawAtlas(name, index, sx, sy, filter) {
     var image = atlasImages[name];
     if (!image || !image.complete || !image.naturalWidth) return;
@@ -562,6 +654,7 @@
       var parts = key.split(",");
       var txw = Number(parts[0]), tyw = Number(parts[1]);
       items.push({ depth: tyw * TILE + TILE, draw: function () {
+        if (oldMode) { drawOldWall(txw, tyw); return; }
         var sprite = wallSprite();
         context.drawImage(sprite.canvas, txw * TILE - camera.x, tyw * TILE * k - camera.y * k - sprite.frontH, TILE, sprite.topH + sprite.frontH);
       } });
@@ -574,6 +667,7 @@
       if (!enemy.alive) return;
       items.push({ depth: enemy.y + 21, draw: function () {
         var sx = screenX(enemy.x), sy = screenY(enemy.y);
+        if (oldMode) { drawOldTank("enemy", sx, sy, enemy.bodyAngle, enemy.turretAngle, enemy.hitFlash); return; }
         var filter = enemy.hitFlash > 0 ? "brightness(1.9) saturate(0.4)" : "none";
         drawAtlas("enemy-hull", frameIndex(enemy.bodyAngle, 32), sx, sy, filter);
         drawAtlas("enemy-turret", frameIndex(enemy.turretAngle, 32), sx, sy, filter);
@@ -582,6 +676,7 @@
     if (turret.alive) {
       items.push({ depth: turret.y + 39, draw: function () {
         var sx = screenX(turret.x), sy = screenY(turret.y);
+        if (oldMode) { drawOldFixedTurret(sx, sy); return; }
         var filter = turret.hitFlash > 0 ? "brightness(1.7) saturate(0.5)" : "none";
         drawAtlas("turret-base", 0, sx, sy, filter);
         drawAtlas("turret-gun", frameIndex(turret.angle, 32), sx, sy, filter);
@@ -590,6 +685,7 @@
     if (player.alive) {
       items.push({ depth: player.y + 16, draw: function () {
         var sx = screenX(player.x), sy = screenY(player.y);
+        if (oldMode) { drawOldTank("player", sx, sy, player.body, player.turret, player.hitFlash); return; }
         var filter = player.hitFlash > 0 ? "brightness(1.8) saturate(0.45)" : "none";
         drawAtlas("player-hull", frameIndex(player.body, 32), sx, sy, filter);
         drawAtlas("player-turret", frameIndex(player.turret, 32), sx, sy, filter);
@@ -703,6 +799,19 @@
     context.fillText("k=" + k.toFixed(3) + " · 32 向图集 · 无整体压扁", W - 224, 55);
     context.restore();
 
+    if (oldMode) {
+      context.save();
+      context.fillStyle = "rgba(96,52,18,0.88)";
+      context.fillRect(W / 2 - 205, 14, 410, 30);
+      context.strokeStyle = "rgba(255,196,86,0.65)";
+      context.strokeRect(W / 2 - 204.5, 14.5, 409, 29);
+      context.fillStyle = "#ffe2b0";
+      context.font = "bold 13px 'Microsoft YaHei', sans-serif";
+      context.textAlign = "center";
+      context.fillText("旧路径近似：顶视压扁 + 侧壁挤出 · 按 T 切回原生 2.5D", W / 2, 34);
+      context.restore();
+    }
+
     if (message && messageTimer > 0) {
       context.save();
       context.fillStyle = "rgba(4,10,12,0.78)";
@@ -750,6 +859,8 @@
     get mouse() { return mouse; },
     get kills() { return kills; },
     get keys() { return keys; },
+    get oldMode() { return oldMode; },
+    setOldMode: function (value) { oldMode = Boolean(value); },
     get elevation() { return elevation; }
   };
 }());

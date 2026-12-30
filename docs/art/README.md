@@ -32,6 +32,7 @@
 
 - `native25d-p1-e42-board.png` / `native25d-p1-e50-board.png` / `native25d-p1-e60-board.png`：2026-12-30 路线 A P1——旧 2.5D 实机（pitch 48 / 40 / 30）vs 新原生 2.5D 样张（仰角 42° / 50° / 60°），含玩家坦克 2.5× 近景；`native25d-p1-overview.png` 为三仰角速览。样张台 `tools/native25d/style-lab.html`。
 - `native25d-pilot-e42.png` / `native25d-pilot-e50.png` / `native25d-pilot-e60.png`：2026-12-30 路线 A P2 独立可玩演练场（`tools/native25d/pilot.html?e=42|50|60`）实机截图；真实移动 / 瞄准 / 开火 / 碰撞 / 深度排序，主游戏未接。
+- `native25d-pilot-ab-board.png`：演练场同场景 A/B（仰角 50°）——左旧路径近似（顶视压扁 + 挤出，炮台为示意）vs 右原生 2.5D；按 `T` 可在演练场里实时切换。
 - `prerender-3quarter-comparison-board.png`：2026-12-30 中午修订版——旧默认 48°（压扁）/ **当前默认 30°（原版画风）** / `?render=prerender` 30° 预渲染实验（默认关闭）/ 2D 平铺，同一未来科技第 1 关场景。
 - `prerender-3quarter-closeup-board.png`：同上的 3× 近景——旧 48° / 当前默认 30°（原版画风）/ 预渲染 30° 实验的玩家坦克与固定炮台。
 - `scene-refinement-board.html` / `scene-refinement-board.png`：六环境 gate 的 T5 首版 → 精修 before / after 对照，标注每个环境的地面材料 / 墙体材料 / 专属地标。
