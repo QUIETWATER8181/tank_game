@@ -2,7 +2,7 @@
 
 > **⚠️ 2026-12-30 中午修订：用户否决 P1 预渲染画风。** 用户试玩后说「你怎么还把坦克画风给改了呢」——3D 代理模型风格不接受。**P1 已默认关闭**：默认永远走原版绘制（原画风）、不下载图集；只有 `?render=prerender` 才启用预渲染实验。**P0 保留**（默认 30° + 右上角 ▾ 四档视角菜单）。下面 12-29 的预渲染对照板仅作为实验记录，不代表当前默认画风。
 >
-> **✅ 2026-12-30 下午：用户选路线 A（原生 2.5D 手绘精灵），P1 基准 + P2 演练场 + 主游戏实机试点已出。** 见 [路线A 画风与投影基准](路线A-原生2.5D-画风与投影基准.md)；对照板 [42°](native25d-p1-e42-board.png) / [50°](native25d-p1-e50-board.png) / [60°](native25d-p1-e60-board.png) / [速览](native25d-p1-overview.png)；演练场截图 [42°](native25d-pilot-e42.png) / [50°](native25d-pilot-e50.png) / [60°](native25d-pilot-e60.png)；**主游戏实机试点** `index.html?render=native25d`（单打 → 普通模式；[实机 A/B 板](native25d-game-pilot-ab-board.png)、[实机截图](native25d-game-pilot-e50.png)）。**默认仍 30° 原版画风、未铺量、未动发布包**；待用户选仰角并确认画风后扩到炮台 / 机关 / 地面预渲染 / 无尽。
+> **✅ 2026-12-30 下午：用户选路线 A（原生 2.5D 手绘精灵），P1 基准 + P2 演练场 + 主游戏实机试点已出。** 见 [路线A 画风与投影基准](路线A-原生2.5D-画风与投影基准.md)；对照板 [42°](native25d-p1-e42-board.png) / [50°](native25d-p1-e50-board.png) / [60°](native25d-p1-e60-board.png) / [速览](native25d-p1-overview.png)；演练场截图 [42°](native25d-pilot-e42.png) / [50°](native25d-pilot-e50.png) / [60°](native25d-pilot-e60.png)；**主游戏实机试点** `index.html?render=native25d`（单打 → 普通模式；`&nativeDemo=1` 注入 1 炮台 + 1 机关；[实机 A/B 板](native25d-game-pilot-ab-board.png)、[实机截图](native25d-game-pilot-e50.png)、[演练模式截图](native25d-game-native-demo-e50.png)）。**默认仍 30° 原版画风、未铺量、未动发布包**；待用户选仰角并确认画风后扩到地面预渲染 / 无尽。
 >
 > **✅ 2026-12-29 深夜（二）：2.5D 压缩观感 P0 + P1 试点。** 默认俯仰 48° → **30°**，右上角 ▾ 可选 0 / 24 / 30 / 48 四档；未来科技环境的玩家 / 普通敌坦 / 固定炮台改用 `js/three/tank-model.mjs` 离线预渲染的 32 向 3/4 精灵（24 / 30 / 48 各一套相机图集，`k = sin(elevation)`），不再把俯视贴图压扁。对照板 [整场 before/after](prerender-3quarter-comparison-board.png)、[3× 近景](prerender-3quarter-closeup-board.png)、[线上默认页（原版画风，已恢复）](screenshots/prerender-online-default30-1440x900.png)；详见 [2.5D 压缩观感执行与验收](../../交接文档-2.5D压缩观感-执行与验收.md)。**P1 画风已被用户否决、默认关闭；P0 的 30° 仍待用户确认。**
 >
@@ -35,6 +35,7 @@
 - `native25d-pilot-ab-board.png`：演练场同场景 A/B（仰角 50°）——左旧路径近似（顶视压扁 + 挤出，炮台为示意）vs 右原生 2.5D；按 `T` 可在演练场里实时切换。
 - `native25d-game-pilot-ab-board.png`：主游戏实机试点 A/B（普通模式 futureTech，固定种子同一张图；左旧 2.5D pitch 40°，右 `?render=native25d` 仰角 50°），含玩家 / 敌坦近景。
 - `native25d-game-pilot-e50.png` / `native25d-game-old-e50.png`：主游戏实机试点原始截图（旧 / 新）。
+- `native25d-game-native-demo-e50.png`：主游戏实机演练模式（`?render=native25d&nativeDemo=1`）截图：出生点附近注入 1 座固定炮台 + 1 个高压电容箱，6 类试点资产同屏。
 - `prerender-3quarter-comparison-board.png`：2026-12-30 中午修订版——旧默认 48°（压扁）/ **当前默认 30°（原版画风）** / `?render=prerender` 30° 预渲染实验（默认关闭）/ 2D 平铺，同一未来科技第 1 关场景。
 - `prerender-3quarter-closeup-board.png`：同上的 3× 近景——旧 48° / 当前默认 30°（原版画风）/ 预渲染 30° 实验的玩家坦克与固定炮台。
 - `scene-refinement-board.html` / `scene-refinement-board.png`：六环境 gate 的 T5 首版 → 精修 before / after 对照，标注每个环境的地面材料 / 墙体材料 / 专属地标。

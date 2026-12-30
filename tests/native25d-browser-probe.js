@@ -71,24 +71,24 @@
 
   // 真实渲染一次，记录图集 drawImage 的 transform
   const proto = CanvasRenderingContext2D.prototype;
-  const originalDrawImage = proto.drawImage;
-  const atlasCalls = [];
-  proto.drawImage = function (image) {
-    if (image && typeof image.src === "string" && image.src.indexOf("assets/images/native25d/") !== -1) {
-      const matrix = this.getTransform();
-      atlasCalls.push({
-        src: image.src.split("/").pop(),
-        sw: arguments[3], sh: arguments[4],
-        a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d
-      });
-    }
-    return originalDrawImage.apply(this, arguments);
+  const recordAtlasCalls = (drawFn) => {
+    const original = proto.drawImage;
+    const calls = [];
+    proto.drawImage = function (image) {
+      if (image && typeof image.src === "string" && image.src.indexOf("assets/images/native25d/") !== -1) {
+        const matrix = this.getTransform();
+        calls.push({
+          src: image.src.split("/").pop(),
+          sw: arguments[3], sh: arguments[4],
+          a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d
+        });
+      }
+      return original.apply(this, arguments);
+    };
+    try { drawFn(); } finally { proto.drawImage = original; }
+    return calls;
   };
-  try {
-    game.render(0);
-  } finally {
-    proto.drawImage = originalDrawImage;
-  }
+  const atlasCalls = recordAtlasCalls(() => game.render(0));
   expect(atlasCalls.length > 0, "实机渲染应调用 native25d 图集 drawImage");
   expect(atlasCalls.some((call) => call.src === "player-hull.png"), "应绘制玩家车体图集");
   expect(atlasCalls.some((call) => call.src === "player-turret.png"), "应绘制玩家炮塔图集");
@@ -103,6 +103,45 @@
     const fakeElite = Object.assign({}, normalEnemy, { isElite: true });
     expect(native.drawTank(game.context, fakeElite) === false, "精英应回退旧路径");
     expect(native.drawTank(game.context, normalEnemy) === true, "普通敌坦应走 native");
+  }
+
+  // 固定炮台：普通模式不刷，但绘制路径必须能在实机里接管（探针注入 1 座验证）
+  const turret = TankGame.Entities.createTank(game.player.x + 180, game.player.y, "enemy");
+  turret.environmentId = "futureTech";
+  turret.health = 120;
+  turret.maxHealth = 120;
+  turret.bulletDamage = 10;
+  turret.baseDamage = 10;
+  game.makeFixedTurret(turret);
+  turret.turretWeapon = "bullet";
+  turret.bodyAngle = Math.PI / 2;
+  turret.turretAngle = 0;
+  turret.fireCooldown = 999;
+  if (TankGame.AI && TankGame.AI.initialize) {
+    TankGame.AI.initialize(turret, game.enemies.length, Object.assign({}, game.getEnemyMode(game.getActiveLevelConfig() || {})));
+  }
+  game.enemies.push(turret);
+  expect(native.drawTank(game.context, turret) === true, "固定炮台应走 native");
+  const turretCalls = recordAtlasCalls(() => game.render(0));
+  expect(turretCalls.some((call) => call.src === "turret-base.png"), "应绘制炮台基座图集");
+  expect(turretCalls.some((call) => call.src === "turret-gun.png"), "应绘制炮台炮管图集");
+  expect(turretCalls.every((call) => Math.abs(call.a - call.d) < 0.001), "炮台图集也应为屏幕空间 transform");
+
+  // 高压电容箱：普通模式不刷机关，但绘制路径必须能在实机里接管（探针注入 1 个验证）
+  const trap = game.createTrap("highVoltageCapacitor", { x: game.player.x - 160, y: game.player.y, row: 0, column: 0 }, Math.random);
+  expect(Boolean(trap), "应能创建高压电容箱");
+  if (trap) {
+    trap.alive = true;
+    game.traps.push(trap);
+    expect(native.drawTrap(game.context, trap) === true, "高压电容箱应走 native");
+    const originalDrawTrap = native.drawTrap;
+    let trapDrawn = 0;
+    native.drawTrap = function (ctx, instance) {
+      if (instance === trap) trapDrawn += 1;
+      return originalDrawTrap.call(native, ctx, instance);
+    };
+    try { game.render(0); } finally { native.drawTrap = originalDrawTrap; }
+    expect(trapDrawn > 0, "深度队列应调用 native drawTrap");
   }
 
   // 切到 30° 应回退；回 40° 再启用
@@ -127,6 +166,8 @@
     info,
     atlasCalls: atlasCalls.length,
     atlasSources: Array.from(new Set(atlasCalls.map((call) => call.src))),
+    turretCalls: turretCalls.length,
+    turretSources: Array.from(new Set(turretCalls.map((call) => call.src))),
     enemies: game.enemies.length,
     obstacles: game.worldMap.obstacles.length,
     hasBase: Boolean(game.enemyBase),

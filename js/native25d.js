@@ -41,6 +41,7 @@
   }
   var renderMode = readParam("render") === "native25d" ? "native25d" : "classic";
   var enabledByUrl = renderMode === "native25d";
+  var demoMode = readParam("nativeDemo") === "1";
 
   function ensureLoaded() {
     if (started || !set) return;
@@ -65,7 +66,7 @@
     if (!active) text = "旧路径（试点暂停）· 按 N 切回原生2.5D";
     else if (gameRef && gameRef.selectedMode !== "normal") text = "原生2.5D 试点仅普通模式 · 当前旧路径";
     else if (TankGame.View && Math.abs((TankGame.View.pitchDeg || 0) - 40) > 0.6) text = "视角已切走 · 原生2.5D 暂停（回 40° 恢复）";
-    else text = "路线A 原生2.5D 试点 · 普通模式 · 仰角50° · 按 N 切旧路径";
+    else text = "路线A 原生2.5D 试点 · 普通模式 · 仰角50°" + (demoMode ? " · 演练模式（注入炮台/机关）" : "") + " · 按 N 切旧路径";
     if (text !== lastBadgeText) { badge.textContent = text; lastBadgeText = text; }
   }
 
@@ -296,6 +297,102 @@
     return true;
   }
 
+  // 高压电容箱（试点 1 机关）：按最终相机角度预渲染的顶面 + 南立面 + 线圈。
+  var trapCache = null;
+  function trapSprite() {
+    if (trapCache) return trapCache;
+    var s = 2;
+    var footprint = 44;
+    var bodyH = 30;
+    var w = footprint * s;
+    var topH = Math.round(footprint * K * s);
+    var frontH = Math.round(bodyH * C * s);
+    var sprite = document.createElement("canvas");
+    sprite.width = w;
+    sprite.height = topH + frontH;
+    var g = sprite.getContext("2d");
+    var y0 = topH;
+    var fg = g.createLinearGradient(0, y0, 0, y0 + frontH);
+    fg.addColorStop(0, "#3c5660"); fg.addColorStop(0.5, "#223a44"); fg.addColorStop(1, "#0c181d");
+    g.fillStyle = fg; g.fillRect(0, y0, w, frontH);
+    g.fillStyle = "rgba(255,196,86,0.85)"; g.fillRect(0, y0 + frontH * 0.5, w, 5);
+    g.fillStyle = "rgba(8,16,20,0.85)";
+    for (var i = 0; i < 5; i += 1) g.fillRect(w * 0.12 + i * w * 0.18, y0 + frontH * 0.36, w * 0.10, frontH * 0.30);
+    var tg = g.createLinearGradient(0, 0, 0, topH);
+    tg.addColorStop(0, "#3f6470"); tg.addColorStop(1, "#1b313a");
+    g.fillStyle = tg; g.fillRect(0, 0, w, topH);
+    g.strokeStyle = "rgba(140,220,225,0.35)"; g.lineWidth = 3; g.strokeRect(4, 4, w - 8, topH - 8);
+    for (var ring = 0; ring < 4; ring += 1) {
+      g.strokeStyle = ring % 2 ? "rgba(255,196,86,0.9)" : "rgba(110,236,255,0.95)";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.ellipse(w / 2, topH * 0.52 - ring * 7, w * 0.22 - ring * 3, topH * 0.14, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = "rgba(140,246,255,0.95)";
+    g.beginPath(); g.ellipse(w / 2, topH * 0.52 - 30, w * 0.08, topH * 0.05, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#081216"; g.lineWidth = 3; g.strokeRect(1, 1, w - 2, topH + frontH - 2);
+    trapCache = { canvas: sprite, topH: topH / s, frontH: frontH / s };
+    return trapCache;
+  }
+
+  function drawTrap(context, trap) {
+    if (!isEnabled() || !trap) return false;
+    if (trap.type !== "highVoltageCapacitor" || trap.alive === false || trap.broken) return false;
+    var pos = screenSpace(context, trap.x, trap.y);
+    if (!pos) return false;
+    var sprite = trapSprite();
+    context.save();
+    context.setTransform(pos.renderScale, 0, 0, pos.renderScale, 0, 0);
+    context.drawImage(sprite.canvas, pos.sx - 22, pos.sy - sprite.topH / 2, 44, sprite.topH + sprite.frontH);
+    context.restore();
+    return true;
+  }
+
+  // 可选演练模式（?render=native25d&nativeDemo=1）：普通模式本身不刷固定炮台 / 机关，
+  // 这里在玩家附近注入 1 座固定炮台 + 1 个高压电容箱，只用于试看全部试点资产；默认不注入。
+  function injectDemo() {
+    if (!demoMode || !gameRef || gameRef.selectedMode !== "normal" || !gameRef.worldMap) return;
+    var player = gameRef.player;
+    if (!player) return;
+    var offsets = [[220, 0], [0, 220], [-220, 0], [0, -220]];
+    for (var i = 0; i < offsets.length; i += 1) {
+      var tx = player.x + offsets[i][0];
+      var ty = player.y + offsets[i][1];
+      if (TankGame.Map && TankGame.Map.circleCollides && TankGame.Map.circleCollides(gameRef.worldMap, { x: tx, y: ty, radius: 40 })) continue;
+      var turret = TankGame.Entities.createTank(tx, ty, "enemy");
+      turret.environmentId = "futureTech";
+      turret.health = 120;
+      turret.maxHealth = 120;
+      turret.bulletDamage = 10;
+      turret.baseDamage = 10;
+      gameRef.makeFixedTurret(turret);
+      turret.turretWeapon = "bullet";
+      turret.bodyAngle = Math.PI / 2;
+      turret.turretAngle = Math.atan2(player.y - ty, player.x - tx);
+      turret.fireCooldown = 1.2;
+      if (TankGame.AI && TankGame.AI.initialize) {
+        TankGame.AI.initialize(turret, gameRef.enemies.length, Object.assign({}, gameRef.getEnemyMode(gameRef.getActiveLevelConfig() || {})));
+      }
+      gameRef.enemies.push(turret);
+      break;
+    }
+    var trapOffsets = [[-160, 0], [0, -160], [160, 0], [0, 160]];
+    for (var j = 0; j < trapOffsets.length; j += 1) {
+      var px = player.x + trapOffsets[j][0];
+      var py = player.y + trapOffsets[j][1];
+      if (TankGame.Map && TankGame.Map.circleCollides && TankGame.Map.circleCollides(gameRef.worldMap, { x: px, y: py, radius: 30 })) continue;
+      var trap = gameRef.createTrap("highVoltageCapacitor", {
+        x: px, y: py, row: Math.floor(py / 60), column: Math.floor(px / 60)
+      }, Math.random);
+      if (trap) {
+        trap.alive = true;
+        gameRef.traps.push(trap);
+      }
+      break;
+    }
+  }
+
   function attach(game) {
     if (!enabledByUrl || !game) return;
     gameRef = game;
@@ -318,6 +415,7 @@
             this.worldMap.endlessTheme = TankGame.Map.endlessThemes.futureTech;
           }
         }
+        injectDemo();
         return result;
       };
     }
@@ -349,6 +447,7 @@
     wallFacadeScale: wallFacadeScale,
     drawTank: drawTank,
     drawObstacle: drawObstacle,
+    drawTrap: drawTrap,
     info: function () {
       return {
         mode: renderMode,
