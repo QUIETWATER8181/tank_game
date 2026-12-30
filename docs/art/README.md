@@ -2,7 +2,7 @@
 
 > **⚠️ 2026-12-30 中午修订：用户否决 P1 预渲染画风。** 用户试玩后说「你怎么还把坦克画风给改了呢」——3D 代理模型风格不接受。**P1 已默认关闭**：默认永远走原版绘制（原画风）、不下载图集；只有 `?render=prerender` 才启用预渲染实验。**P0 保留**（默认 30° + 右上角 ▾ 四档视角菜单）。下面 12-29 的预渲染对照板仅作为实验记录，不代表当前默认画风。
 >
-> **✅ 2026-12-30 下午：用户选路线 A（原生 2.5D 手绘精灵），P1 投影/画风基准已出。** 见 [路线A 画风与投影基准](路线A-原生2.5D-画风与投影基准.md)；对照板 [42°](native25d-p1-e42-board.png) / [50°](native25d-p1-e50-board.png) / [60°](native25d-p1-e60-board.png) / [速览](native25d-p1-overview.png)。样张工艺 = 原画贴顶 + 3D 侧壁离线烘焙 + 手绘化后处理；**运行期未改、默认仍 30° 原版画风、未铺量、未动发布包**；待用户选仰角并确认画风后进 P2 小试点。
+> **✅ 2026-12-30 下午：用户选路线 A（原生 2.5D 手绘精灵），P1 投影/画风基准 + P2 独立可玩演练场已出。** 见 [路线A 画风与投影基准](路线A-原生2.5D-画风与投影基准.md)；对照板 [42°](native25d-p1-e42-board.png) / [50°](native25d-p1-e50-board.png) / [60°](native25d-p1-e60-board.png) / [速览](native25d-p1-overview.png)；演练场截图 [42°](native25d-pilot-e42.png) / [50°](native25d-pilot-e50.png) / [60°](native25d-pilot-e60.png)。样张工艺 = 原画贴顶 + 3D 侧壁离线烘焙 + 手绘化后处理；**主游戏运行期未改、默认仍 30° 原版画风、未铺量、未动发布包**；待用户选仰角并确认画风后进主游戏 P2 小试点。
 >
 > **✅ 2026-12-29 深夜（二）：2.5D 压缩观感 P0 + P1 试点。** 默认俯仰 48° → **30°**，右上角 ▾ 可选 0 / 24 / 30 / 48 四档；未来科技环境的玩家 / 普通敌坦 / 固定炮台改用 `js/three/tank-model.mjs` 离线预渲染的 32 向 3/4 精灵（24 / 30 / 48 各一套相机图集，`k = sin(elevation)`），不再把俯视贴图压扁。对照板 [整场 before/after](prerender-3quarter-comparison-board.png)、[3× 近景](prerender-3quarter-closeup-board.png)、[线上默认页（原版画风，已恢复）](screenshots/prerender-online-default30-1440x900.png)；详见 [2.5D 压缩观感执行与验收](../../交接文档-2.5D压缩观感-执行与验收.md)。**P1 画风已被用户否决、默认关闭；P0 的 30° 仍待用户确认。**
 >
@@ -31,6 +31,7 @@
 ## 1. 对照板
 
 - `native25d-p1-e42-board.png` / `native25d-p1-e50-board.png` / `native25d-p1-e60-board.png`：2026-12-30 路线 A P1——旧 2.5D 实机（pitch 48 / 40 / 30）vs 新原生 2.5D 样张（仰角 42° / 50° / 60°），含玩家坦克 2.5× 近景；`native25d-p1-overview.png` 为三仰角速览。样张台 `tools/native25d/style-lab.html`。
+- `native25d-pilot-e42.png` / `native25d-pilot-e50.png` / `native25d-pilot-e60.png`：2026-12-30 路线 A P2 独立可玩演练场（`tools/native25d/pilot.html?e=42|50|60`）实机截图；真实移动 / 瞄准 / 开火 / 碰撞 / 深度排序，主游戏未接。
 - `prerender-3quarter-comparison-board.png`：2026-12-30 中午修订版——旧默认 48°（压扁）/ **当前默认 30°（原版画风）** / `?render=prerender` 30° 预渲染实验（默认关闭）/ 2D 平铺，同一未来科技第 1 关场景。
 - `prerender-3quarter-closeup-board.png`：同上的 3× 近景——旧 48° / 当前默认 30°（原版画风）/ 预渲染 30° 实验的玩家坦克与固定炮台。
 - `scene-refinement-board.html` / `scene-refinement-board.png`：六环境 gate 的 T5 首版 → 精修 before / after 对照，标注每个环境的地面材料 / 墙体材料 / 专属地标。
