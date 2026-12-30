@@ -65,7 +65,7 @@
     "js/tank-prerender-atlas.js": "267143a1",
     "js/tank-prerender.js": "2c901de6",
     "js/native25d-atlas.js": "d9334705",
-    "js/native25d.js": "64a145d2",
+    "js/native25d.js": "ed6b09f5",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",

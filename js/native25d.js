@@ -18,8 +18,10 @@
   var images = {};
   var started = false;
   var gameRef = null;
+  var active = false;
   var wallCache = null;
   var badge = null;
+  var lastBadgeText = "";
 
   var TILE = 60;
   var ELEVATION = 50;
@@ -57,8 +59,18 @@
     return Boolean(image && image.complete && image.naturalWidth > 0);
   }
 
+  function updateBadge() {
+    if (!badge) return;
+    var text;
+    if (!active) text = "旧路径（试点暂停）· 按 N 切回原生2.5D";
+    else if (gameRef && gameRef.selectedMode !== "normal") text = "原生2.5D 试点仅普通模式 · 当前旧路径";
+    else if (TankGame.View && Math.abs((TankGame.View.pitchDeg || 0) - 40) > 0.6) text = "视角已切走 · 原生2.5D 暂停（回 40° 恢复）";
+    else text = "路线A 原生2.5D 试点 · 普通模式 · 仰角50° · 按 N 切旧路径";
+    if (text !== lastBadgeText) { badge.textContent = text; lastBadgeText = text; }
+  }
+
   function isEnabled() {
-    var ok = Boolean(enabledByUrl && set && gameRef);
+    var ok = Boolean(active && set && gameRef);
     if (ok) {
       if (gameRef.selectedMode !== "normal") ok = false;
       else if (gameRef.activeEnvironmentId !== "futureTech") ok = false;
@@ -66,8 +78,18 @@
       // 试点相机固定仰角 50°（pitch 40°）；玩家切到 2D / 24° / 30° / 48° 时回退旧路径，避免投影错配。
       else if (TankGame.View && Math.abs((TankGame.View.pitchDeg || 0) - 40) > 0.6) ok = false;
     }
-    if (badge) badge.style.display = ok ? "block" : "none";
+    updateBadge();
     return ok;
+  }
+
+  function setActive(value) {
+    active = Boolean(value);
+    updateBadge();
+  }
+
+  function toggle() {
+    active = !active;
+    updateBadge();
   }
 
   // 旧墙体渲染器默认把南立面按完整屏幕高度 h 画（billboard 式）；原生试点按 h*cos(e) 画，
@@ -277,6 +299,7 @@
   function attach(game) {
     if (!enabledByUrl || !game) return;
     gameRef = game;
+    active = true;
     // 普通模式默认没有环境；试点强制 futureTech 主题 + 与 e50 图集一致的 40° pitch（k=0.766）。
     if (!game.environmentOverride) game.environmentOverride = "futureTech";
     if (TankGame.View && TankGame.View.setPitch) TankGame.View.setPitch(40, false);
@@ -308,12 +331,21 @@
         "border:1px solid rgba(255,196,86,.5);border-radius:4px;padding:2px 10px;";
       document.body.appendChild(badge);
     }
+    window.addEventListener("keydown", function (event) {
+      if (!enabledByUrl) return;
+      var target = event.target;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (event.code === "KeyN" || (event.key && event.key.toLowerCase() === "n")) toggle();
+    });
+    updateBadge();
   }
 
   TankGame.Native25D = {
     mode: renderMode,
     attach: attach,
     isEnabled: isEnabled,
+    setActive: setActive,
+    toggle: toggle,
     wallFacadeScale: wallFacadeScale,
     drawTank: drawTank,
     drawObstacle: drawObstacle,

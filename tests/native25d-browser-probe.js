@@ -111,6 +111,16 @@
   view.setPitch(40, false);
   expect(native.isEnabled() === true, "pitch 40 时应重新启用 native");
 
+  // N 键 / setActive 切换：关闭即回旧路径，再开恢复 native
+  native.setActive(false);
+  expect(native.isEnabled() === false, "setActive(false) 后应回退旧路径");
+  native.setActive(true);
+  expect(native.isEnabled() === true, "setActive(true) 后应恢复 native");
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", key: "n" }));
+  expect(native.isEnabled() === false, "N 键应切到旧路径");
+  window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", key: "n" }));
+  expect(native.isEnabled() === true, "N 键应切回 native");
+
   return {
     passed: failures.length === 0,
     failures,
