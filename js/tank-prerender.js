@@ -4,10 +4,11 @@
 // （tools/prerender-tank/build.js），运行时只做「选帧 + 平移」，不再对俯视贴图做
 // 全局 scale(1,k) 压扁，也不再反向拉成立牌。
 //
-// 与旧渲染的 A/B：
-//   ?render=classic   强制旧渲染
-//   ?render=prerender 强制新渲染（仍需相机角度匹配、图集已加载、对象在试点范围内）
-//   ?render=auto      默认：未来科技环境的玩家 / 普通敌坦 / 固定炮台自动启用
+// 2026-12-30 用户反馈：预渲染换掉了原来的手绘坦克画风，不接受。
+// 因此**默认永远走原版绘制**（原画风）；预渲染只保留为显式实验开关：
+//   ?render=prerender 才启用新渲染（仍需相机角度匹配、图集已加载、对象在试点范围内）
+//   不带参数 / ?render=classic / ?render=auto 一律走旧渲染。
+// 默认走旧渲染时不会下载图集（preload 也直接返回）。
 //
 // 每个俯仰档位（24° / 30° / 48°）各有一套按同一相机角度出的图集：地面 k = cos(pitch)
 // 与精灵的相机仰角 sin(elevation) 严格相等，所以不会出现「地面压 0.67、坦克按 0.87 画」。
@@ -28,9 +29,9 @@
     try {
       var params = new URLSearchParams(window.location.search || "");
       var value = params.get("render");
-      if (value === "classic" || value === "prerender" || value === "auto") { return value; }
+      if (value === "prerender") { return "prerender"; }
     } catch (error) { /* 老浏览器没有 URLSearchParams */ }
-    return "auto";
+    return "classic";
   }
   var renderMode = readRenderMode();
 
@@ -214,8 +215,9 @@
     depthY: depthY,
     frameIndex: frameIndex,
     // 提前开始下载当前档位的图集（main.js 在引擎就绪 / 切换视角时调用）：
-    // 慢网络下让下载与菜单操作重叠，进入未来科技关卡时通常已就绪。
+    // 只给显式 ?render=prerender 用；默认旧渲染时不下载任何图集。
     preload: function () {
+      if (renderMode === "classic") { return null; }
       var key = setKeyFor(TankGame.View);
       if (key) { ensureLoaded(key); }
       return key;

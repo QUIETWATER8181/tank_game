@@ -61,7 +61,7 @@
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "c180d8b1",
     "js/tank-prerender-atlas.js": "267143a1",
-    "js/tank-prerender.js": "ebc45232",
+    "js/tank-prerender.js": "2c901de6",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",

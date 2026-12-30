@@ -1,9 +1,10 @@
-﻿// 预渲染 3/4 精灵（P1 试点）浏览器探针：
-// 1) 无尽未来科技默认 30°：图集自动加载、玩家 / 普通敌坦 / 固定炮台启用；
+// 预渲染 3/4 精灵（P1 实验）浏览器探针：
+// 0) 默认（无参数）与 ?render=classic：一律走原版绘制、不加载图集（2026-12-30 用户不接受 3D 代理画风后改回默认关闭）；
+// 1) 只有 ?render=prerender 才启用：无尽未来科技 30° 下玩家 / 普通敌坦 / 固定炮台从图集选帧；
 // 2) drawTank / drawTurret 真的从图集按朝向选帧绘制（记录 drawImage 的源矩形）；
 // 3) 炮口距离 / 深度锚点走新图集口径，命中半径仍是 f7401fb 的旧口径；
 // 4) 视角菜单 24 / 30 / 48 三档各自切到对应相机图集；◈ / V 的 2D↔2.5D 切换记住上次档位；
-// 5) 2D 平铺、?render=classic、其他环境（ancientRuins）不启用。
+// 5) 2D 平铺、其他环境（ancientRuins）不启用。
 (async () => {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const waitFor = async (predicate, timeoutMs, what) => {
@@ -152,12 +153,15 @@
     expect(view.pitchDeg === 30, '最后应切回默认 30');
     record = { defaultPitch, set30: setInfo('30').meta, set48: setInfo('48').camera, set24: setInfo('24').camera };
   } else {
-    expect(prerender.info().currentSet === null, 'render=classic 下 currentSet 应为 null');
-    expect(!prerender.isEnabled(player), 'render=classic 下不应启用预渲染');
-    expect(!prerender.isEnabled(normalEnemy), 'render=classic 下敌坦不应启用预渲染');
-    expect(!prerender.isEnabled(fixedTurret), 'render=classic 下炮台不应启用预渲染');
-    expect(Math.abs(TankGame.Entities.getMuzzleDistance(fixedTurret) - 62) < 0.01, 'classic 下炮台炮口距离仍为 62px');
-    record = { mode: 'classic', defaultPitch };
+    expect(prerender.info().currentSet === null, '默认 / classic 下 currentSet 应为 null');
+    expect(!prerender.isEnabled(player), '默认 / classic 下不应启用预渲染');
+    expect(!prerender.isEnabled(normalEnemy), '默认 / classic 下敌坦不应启用预渲染');
+    expect(!prerender.isEnabled(fixedTurret), '默认 / classic 下炮台不应启用预渲染');
+    expect(Math.abs(TankGame.Entities.getMuzzleDistance(fixedTurret) - 62) < 0.01, '默认 / classic 下炮台炮口距离仍为 62px');
+    expect(Math.abs(TankGame.Entities.getMuzzleDistance(player) - 44) < 0.01, '默认 / classic 下玩家炮口距离仍为 44px（原版）');
+    const atlasRequests = performance.getEntriesByType('resource').filter((item) => item.name.includes('tanks-prerender')).length;
+    expect(atlasRequests === 0, '默认 / classic 下不应下载预渲染图集，实际 ' + atlasRequests + ' 个请求');
+    record = { mode, defaultPitch, atlasRequests };
   }
 
   // ---- 其他环境不启用（把环境临时改成 ancientRuins 检查判定）

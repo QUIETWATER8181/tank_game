@@ -1,4 +1,5 @@
-"""拼 2.5D 预渲染 3/4 精灵的 before/after 对照板（docs/art）。
+"""拼 2.5D 压缩观感对照板（docs/art）：旧默认 48° / 当前默认 30°（原版画风）/
+?render=prerender 30° 实验（3/4 预渲染，默认关闭）/ 2D 平铺。
 
 用法：python tools/prerender-tank/make_board.py
 输入：docs/art/screenshots/prerender-*.png（1440×900 实机截图）
@@ -15,8 +16,8 @@ ART = ROOT / "docs" / "art"
 
 PANELS = [
     ("prerender-before-default48-classic-1440x900.png", "旧默认 48°（俯视贴图被压扁）", "#ff8e71"),
-    ("prerender-after-default30-1440x900.png", "新默认 30°（预渲染 3/4，地面 k=0.866）", "#8cf6c3"),
-    ("prerender-after-classic48-1440x900.png", "可选经典 48°（预渲染 3/4，地面 k=0.669）", "#8cf6c3"),
+    ("prerender-after-default30-1440x900.png", "当前默认 30°（原版画风，P0，地面 k=0.866）", "#8cf6c3"),
+    ("prerender-p30-experiment-1440x900.png", "?render=prerender 30°（3/4 预渲染实验，默认关闭）", "#f7d87c"),
     ("prerender-after-2d-1440x900.png", "2D 平铺（原版，不压扁）", "#d9eee4"),
 ]
 
@@ -48,11 +49,11 @@ def board():
 
 
 def closeup():
-    # 同一玩家坦克 + 固定炮台区域：旧 48 / 新 30 / 新 48 三列近景（按各截图里对象所在位置裁）
+    # 同一玩家坦克 + 固定炮台区域：旧 48（压扁）/ 当前默认 30（原版画风）/ 预渲染 30 实验 三列近景
     entries = [
         ("prerender-before-default48-classic-1440x900.png", "旧 48°", (330, 455, 470, 595), (660, 315, 820, 475)),
-        ("prerender-after-default30-1440x900.png", "新 30°", (330, 585, 470, 725), (660, 415, 820, 575)),
-        ("prerender-after-classic48-1440x900.png", "新 48°", (330, 455, 470, 595), (660, 310, 820, 470)),
+        ("prerender-after-default30-1440x900.png", "默认 30°·原版", (330, 585, 470, 725), (660, 415, 820, 575)),
+        ("prerender-p30-experiment-1440x900.png", "预渲染 30°·实验", (330, 585, 470, 725), (660, 415, 820, 575)),
     ]
     cell = 240
     bar = 34
