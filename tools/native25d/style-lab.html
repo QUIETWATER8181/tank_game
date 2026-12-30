@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>钢铁征途 · 路线A · 原生2.5D 样张台</title>
+<style>
+  html, body { margin: 0; background: #081116; color: #d7e6e2; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; }
+  #wrap { width: 860px; margin: 0 auto; padding: 14px 0 18px; }
+  #head { display: flex; align-items: baseline; gap: 14px; padding: 0 4px 10px; }
+  #head h1 { font-size: 18px; margin: 0; letter-spacing: 1px; color: #e8f1e9; }
+  #head span { font-size: 12px; color: #7fa7a4; }
+  #bar { display: flex; align-items: center; gap: 8px; padding: 0 4px 10px; font-size: 12px; }
+  #bar button { background: #12262d; color: #bfe3dc; border: 1px solid #2d5560; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  #bar button.on { background: #1e6d70; color: #fff; border-color: #58c8c2; }
+  #bar label { margin-left: 10px; color: #8fb3b0; }
+  canvas { display: block; border-radius: 6px; border: 1px solid #1d3a42; }
+  #note { padding: 8px 4px 0; font-size: 12px; color: #6f9492; line-height: 1.6; }
+  body.clean { background: #071014; }
+  body.clean #wrap { padding: 0; }
+  body.clean #head, body.clean #bar, body.clean #note { display: none; }
+  body.clean canvas { border: 0; border-radius: 0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="head">
+    <h1>钢铁征途 · 路线A「原生 2.5D 手绘精灵」</h1>
+    <span id="sub"></span>
+  </div>
+  <div id="bar">
+    <button data-e="42">42°</button>
+    <button data-e="50">50°</button>
+    <button data-e="60">60°</button>
+    <label><input id="rotate" type="checkbox" checked> 炮塔缓慢旋转</label>
+    <label><input id="debug" type="checkbox"> 显示锚点 / 深度线</label>
+  </div>
+  <canvas id="stage" width="840" height="520"></canvas>
+  <div id="note">新路径：精灵已按最终相机角度烘焙，运行期只做选帧 + 地面锚点 + 深度排序；地面 tile / 墙 / 机关同样预渲染。不再对精灵做整体压扁、不再 billboard、不再逐资产 lift。</div>
+</div>
+<script src="out/atlases/manifest.js"></script>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("stage");
+  var context = canvas.getContext("2d");
+  var manifest = window.__NATIVE25D_MANIFEST__;
+  var GAME_PPM = 12.86;          // 世界像素 / 米（与旧 2D 口径一致）
+  var ATLAS_PPM = 22;            // 出图时的 ppm
+  var SCALE = GAME_PPM / ATLAS_PPM;
+  var TILE = 60;
+  var WALL_H = 38;
+  var state = { elevation: 50, rotate: true, debug: false };
+  var images = {};               // "e50/player-hull" -> Image
+  var pending = 0;
+
+  function keyFor(elevation) { return "e" + elevation; }
+  function loadSet(elevation) {
+    var set = manifest.sets[keyFor(elevation)];
+    if (!set) return;
+    Object.keys(set.atlases).forEach(function (name) {
+      var key = keyFor(elevation) + "/" + name;
+      if (images[key]) return;
+      var info = set.atlases[name];
+      var image = new Image();
+      image.onload = function () { pending -= 1; if (pending <= 0) draw(); };
+      image.src = info.file.replace("tools/native25d/", "");
+      images[key] = image;
+      pending += 1;
+    });
+  }
+
+  // ---------- 预渲染地面 tile（按最终相机角度，60 x 60k 世界像素） ----------
+  var tileCache = {};
+  function groundTile(elevation, variant) {
+    var key = elevation + "/" + variant;
+    if (tileCache[key]) return tileCache[key];
+    var k = Math.sin(elevation * Math.PI / 180);
+    var tile = document.createElement("canvas");
+    tile.width = TILE * 2;
+    tile.height = Math.max(1, Math.round(TILE * k * 2));
+    var g = tile.getContext("2d");
+    var w = tile.width, h = tile.height;
+    g.fillStyle = variant === 0 ? "#152b34" : (variant === 1 ? "#142831" : "#17303a");
+    g.fillRect(0, 0, w, h);
+    // 面板内凹
+    g.strokeStyle = "rgba(0,0,0,0.42)";
+    g.lineWidth = 3;
+    g.strokeRect(4, 4, w - 8, h - 8);
+    g.strokeStyle = "rgba(96,168,176,0.20)";
+    g.lineWidth = 2;
+    g.strokeRect(8, 8, w - 16, h - 16);
+    // 左上受光
+    g.strokeStyle = "rgba(150,220,225,0.16)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(8, h - 8); g.lineTo(8, 8); g.lineTo(w - 8, 8);
+    g.stroke();
+    // 细电路
+    g.strokeStyle = "rgba(80,170,180,0.22)";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(w * 0.18, h * 0.30); g.lineTo(w * 0.42, h * 0.30); g.lineTo(w * 0.52, h * 0.44);
+    g.moveTo(w * 0.62, h * 0.72); g.lineTo(w * 0.86, h * 0.72);
+    g.stroke();
+    // 小通风槽
+    g.fillStyle = "rgba(6,16,20,0.55)";
+    for (var i = 0; i < 4; i += 1) g.fillRect(w * 0.62 + i * 7, h * 0.20, 4, h * 0.10);
+    g.fillStyle = "rgba(90,190,200,0.30)";
+    g.fillRect(w * 0.62, h * 0.20, 25, 2);
+    // 铆钉
+    g.fillStyle = "rgba(130,190,195,0.25)";
+    [[12, 12], [w - 12, 12], [12, h - 12], [w - 12, h - 12]].forEach(function (p) {
+      g.beginPath(); g.arc(p[0], p[1], 2.2, 0, Math.PI * 2); g.fill();
+    });
+    tileCache[key] = tile;
+    return tile;
+  }
+
+  // ---------- 预渲染墙（顶面 + 南立面） ----------
+  var wallCache = {};
+  function wallSprite(elevation) {
+    if (wallCache[elevation]) return wallCache[elevation];
+    var k = Math.sin(elevation * Math.PI / 180);
+    var c = Math.cos(elevation * Math.PI / 180);
+    var s = 2;
+    var w = TILE * s;
+    var topH = Math.round(TILE * k * s);
+    var frontH = Math.round(WALL_H * c * s);
+    var sprite = document.createElement("canvas");
+    sprite.width = w;
+    sprite.height = topH + frontH;
+    var g = sprite.getContext("2d");
+    // 顶面
+    var topGradient = g.createLinearGradient(0, 0, 0, topH);
+    topGradient.addColorStop(0, "#244650");
+    topGradient.addColorStop(0.55, "#1a343d");
+    topGradient.addColorStop(1, "#12262d");
+    g.fillStyle = topGradient;
+    g.fillRect(0, 0, w, topH);
+    g.strokeStyle = "rgba(120,200,205,0.35)";
+    g.lineWidth = 3;
+    g.strokeRect(4, 4, w - 8, topH - 8);
+    g.fillStyle = "rgba(4,12,15,0.55)";
+    g.fillRect(w * 0.12, topH * 0.36, w * 0.34, topH * 0.28);
+    g.fillRect(w * 0.54, topH * 0.36, w * 0.34, topH * 0.28);
+    g.fillStyle = "rgba(86,206,214,0.55)";
+    g.fillRect(w * 0.16, topH * 0.46, w * 0.26, 3);
+    g.fillRect(w * 0.58, topH * 0.46, w * 0.26, 3);
+    // 前立面
+    var y0 = topH;
+    var frontGradient = g.createLinearGradient(0, y0, 0, y0 + frontH);
+    frontGradient.addColorStop(0, "#3a606b");
+    frontGradient.addColorStop(0.18, "#254652");
+    frontGradient.addColorStop(0.75, "#142a32");
+    frontGradient.addColorStop(1, "#0a171c");
+    g.fillStyle = frontGradient;
+    g.fillRect(0, y0, w, frontH);
+    // 顶部青光条
+    g.fillStyle = "rgba(104,236,242,0.85)";
+    g.fillRect(w * 0.06, y0 + 4, w * 0.88, 4);
+    g.fillStyle = "rgba(104,236,242,0.18)";
+    g.fillRect(w * 0.06, y0 + 8, w * 0.88, frontH * 0.35);
+    // 竖向装甲缝
+    g.fillStyle = "rgba(0,0,0,0.35)";
+    for (var i = 1; i < 4; i += 1) g.fillRect(Math.round(w * i / 4), y0 + 10, 2, frontH - 10);
+    // 底部阴影
+    g.fillStyle = "rgba(0,0,0,0.5)";
+    g.fillRect(0, y0 + frontH - 5, w, 5);
+    // 外轮廓
+    g.strokeStyle = "#081216";
+    g.lineWidth = 3;
+    g.strokeRect(1, 1, w - 2, topH + frontH - 2);
+    wallCache[elevation] = { canvas: sprite, topH: topH / s, frontH: frontH / s };
+    return wallCache[elevation];
+  }
+
+  // ---------- 预渲染高压电容箱（1 机关样张） ----------
+  var trapCache = {};
+  function trapSprite(elevation) {
+    if (trapCache[elevation]) return trapCache[elevation];
+    var k = Math.sin(elevation * Math.PI / 180);
+    var c = Math.cos(elevation * Math.PI / 180);
+    var s = 2;
+    var footprint = 44;
+    var bodyH = 30;
+    var w = footprint * s;
+    var topH = Math.round(footprint * k * s);
+    var frontH = Math.round(bodyH * c * s);
+    var sprite = document.createElement("canvas");
+    sprite.width = w;
+    sprite.height = topH + frontH + 20;
+    var g = sprite.getContext("2d");
+    var y0 = topH;
+    // 前立面
+    var fg = g.createLinearGradient(0, y0, 0, y0 + frontH);
+    fg.addColorStop(0, "#3c5660");
+    fg.addColorStop(0.5, "#223a44");
+    fg.addColorStop(1, "#0c181d");
+    g.fillStyle = fg;
+    g.fillRect(0, y0, w, frontH);
+    g.fillStyle = "rgba(255,196,86,0.85)";
+    g.fillRect(0, y0 + frontH * 0.5, w, 5);
+    g.fillStyle = "rgba(8,16,20,0.85)";
+    for (var i = 0; i < 5; i += 1) g.fillRect(w * 0.12 + i * w * 0.18, y0 + frontH * 0.36, w * 0.10, frontH * 0.30);
+    // 顶面
+    var tg = g.createLinearGradient(0, 0, 0, topH);
+    tg.addColorStop(0, "#3f6470");
+    tg.addColorStop(1, "#1b313a");
+    g.fillStyle = tg;
+    g.fillRect(0, 0, w, topH);
+    g.strokeStyle = "rgba(140,220,225,0.35)";
+    g.lineWidth = 3;
+    g.strokeRect(4, 4, w - 8, topH - 8);
+    // 线圈 / 电容芯
+    for (var ring = 0; ring < 4; ring += 1) {
+      g.strokeStyle = ring % 2 ? "rgba(255,196,86,0.9)" : "rgba(110,236,255,0.95)";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.ellipse(w / 2, topH * 0.52 - ring * 7, w * 0.22 - ring * 3, topH * 0.14, 0, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = "rgba(140,246,255,0.95)";
+    g.beginPath();
+    g.ellipse(w / 2, topH * 0.52 - 30, w * 0.08, topH * 0.05, 0, 0, Math.PI * 2);
+    g.fill();
+    // 外轮廓
+    g.strokeStyle = "#081216";
+    g.lineWidth = 3;
+    g.strokeRect(1, 1, w - 2, topH + frontH - 2);
+    trapCache[elevation] = { canvas: sprite, topH: topH / s, frontH: frontH / s };
+    return trapCache[elevation];
+  }
+
+  // ---------- 场景 ----------
+  var scene = {
+    walls: [],
+    traps: [{ x: 214, y: 398 }],
+    tanks: [
+      { team: "player", x: 310, y: 310, body: 0, turret: -0.35, skin: "default" },
+      { team: "enemy", x: 520, y: 318, body: Math.PI, turret: Math.PI * 0.92 },
+      { team: "enemy", x: 552, y: 470, body: -Math.PI / 2, turret: -Math.PI / 2 + 0.2 }
+    ],
+    turret: { x: 676, y: 236, angle: -Math.PI * 0.28 }
+  };
+  for (var wx = 0; wx < 14; wx += 1) scene.walls.push({ x: wx * TILE, y: 0 });
+  for (var wy = 1; wy < 8; wy += 1) scene.walls.push({ x: 0, y: wy * TILE });
+  // 基地围墙转角（只作画面边界）
+  for (var wx2 = 4; wx2 < 11; wx2 += 1) scene.walls.push({ x: wx2 * TILE, y: 6 * TILE });
+
+  function frameIndex(angle, directions) {
+    var step = Math.PI * 2 / directions;
+    var index = Math.round((angle || 0) / step) % directions;
+    if (index < 0) index += directions;
+    return index;
+  }
+
+  function drawAtlas(context, elevation, name, index, screenX, screenY) {
+    var key = keyFor(elevation) + "/" + name;
+    var image = images[key];
+    var set = manifest.sets[keyFor(elevation)];
+    if (!image || !image.complete || !image.naturalWidth) return;
+    var info = set.atlases[name];
+    var sx = (index % info.cols) * info.frameW;
+    var sy = Math.floor(index / info.cols) * info.frameH;
+    context.drawImage(image, sx, sy, info.frameW, info.frameH,
+      screenX - info.anchorX * SCALE, screenY - info.anchorY * SCALE,
+      info.frameW * SCALE, info.frameH * SCALE);
+  }
+
+  function drawShadow(context, screenX, screenY, k, bodyAngle, halfLength, halfWidth) {
+    context.save();
+    context.translate(screenX, screenY);
+    context.scale(1, k);
+    context.rotate(bodyAngle || 0);
+    var gradient = context.createRadialGradient(0, 0, 2, 0, 0, halfLength);
+    gradient.addColorStop(0, "rgba(0,0,0,0.55)");
+    gradient.addColorStop(0.55, "rgba(0,0,0,0.36)");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.ellipse(0, 0, halfLength, halfWidth, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function draw() {
+    var elevation = state.elevation;
+    var k = Math.sin(elevation * Math.PI / 180);
+    var set = manifest.sets[keyFor(elevation)];
+    if (!set) return;
+    var W = canvas.width, H = canvas.height;
+    context.clearRect(0, 0, W, H);
+    // 背景
+    var bg = context.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#0a161b");
+    bg.addColorStop(1, "#071014");
+    context.fillStyle = bg;
+    context.fillRect(0, 0, W, H);
+
+    // 地面 tile
+    var cols = Math.ceil(W / TILE);
+    var rows = Math.ceil((H / k) / TILE) + 1;
+    for (var ty = 0; ty < rows; ty += 1) {
+      for (var tx = 0; tx < cols; tx += 1) {
+        var variant = (tx * 7 + ty * 13 + ((tx + ty) % 3)) % 3;
+        var tile = groundTile(elevation, variant);
+        context.drawImage(tile, tx * TILE, ty * TILE * k, TILE, TILE * k);
+      }
+    }
+
+    // 阴影
+    scene.tanks.forEach(function (tank) {
+      var halfLength = tank.team === "player" ? 34 : 36;
+      var halfWidth = tank.team === "player" ? 17 : 21;
+      drawShadow(context, tank.x, tank.y * k, k, tank.body, halfLength, halfWidth);
+    });
+    drawShadow(context, scene.turret.x, scene.turret.y * k, k, 0, 38, 38);
+    scene.traps.forEach(function (trap) {
+      drawShadow(context, trap.x, trap.y * k, k, 0, 26, 22);
+    });
+
+    // 深度排序
+    var items = [];
+    scene.walls.forEach(function (wall) {
+      items.push({ depth: wall.y + TILE, draw: function () {
+        var sprite = wallSprite(elevation);
+        context.drawImage(sprite.canvas, wall.x, wall.y * k - sprite.frontH, TILE, sprite.topH + sprite.frontH);
+      } });
+    });
+    scene.traps.forEach(function (trap) {
+      items.push({ depth: trap.y + 22, draw: function () {
+        var sprite = trapSprite(elevation);
+        context.drawImage(sprite.canvas, trap.x - 22, trap.y * k - sprite.topH / 2 - sprite.frontH + sprite.topH / 2, 44, sprite.topH + sprite.frontH);
+      } });
+    });
+    scene.tanks.forEach(function (tank) {
+      items.push({ depth: tank.y + (tank.team === "player" ? 17 : 21), draw: function () {
+        var prefix = tank.team;
+        var dirs = set.options.directions;
+        drawAtlas(context, elevation, prefix + "-hull", frameIndex(tank.body, dirs), tank.x, tank.y * k);
+        drawAtlas(context, elevation, prefix + "-turret", frameIndex(tank.turret, dirs), tank.x, tank.y * k);
+      } });
+    });
+    items.push({ depth: scene.turret.y + 40, draw: function () {
+      drawAtlas(context, elevation, "turret-base", 0, scene.turret.x, scene.turret.y * k);
+      drawAtlas(context, elevation, "turret-gun", frameIndex(scene.turret.angle, set.options.directions), scene.turret.x, scene.turret.y * k);
+    } });
+    items.sort(function (a, b) { return a.depth - b.depth; });
+    items.forEach(function (item) { item.draw(); });
+
+    // 调试：锚点 / 深度线
+    if (state.debug) {
+      context.save();
+      context.lineWidth = 1;
+      scene.tanks.forEach(function (tank) {
+        context.strokeStyle = "#7fe3d8";
+        context.beginPath();
+        context.moveTo(tank.x - 5, tank.y * k); context.lineTo(tank.x + 5, tank.y * k);
+        context.moveTo(tank.x, tank.y * k - 5); context.lineTo(tank.x, tank.y * k + 5);
+        context.stroke();
+      });
+      context.restore();
+    }
+
+    // 暗角
+    var vignette = context.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, H * 0.85);
+    vignette.addColorStop(0, "rgba(0,0,0,0)");
+    vignette.addColorStop(1, "rgba(0,0,0,0.35)");
+    context.fillStyle = vignette;
+    context.fillRect(0, 0, W, H);
+
+    document.getElementById("sub").textContent = "仰角 " + elevation + "° · k=sin(" + elevation + ")=" + k.toFixed(3) + " · 32 向图集 · 样张";
+  }
+
+  function setElevation(elevation) {
+    state.elevation = Number(elevation);
+    loadSet(state.elevation);
+    document.querySelectorAll("#bar button").forEach(function (button) {
+      button.classList.toggle("on", Number(button.dataset.e) === state.elevation);
+    });
+    draw();
+  }
+
+  document.querySelectorAll("#bar button").forEach(function (button) {
+    button.addEventListener("click", function () { setElevation(button.dataset.e); });
+  });
+  document.getElementById("rotate").addEventListener("change", function (event) {
+    state.rotate = event.target.checked;
+  });
+  document.getElementById("debug").addEventListener("change", function (event) {
+    state.debug = event.target.checked;
+    draw();
+  });
+
+  var params = new URLSearchParams(location.search);
+  var initial = Number(params.get("e") || 50);
+  if (!manifest.sets[keyFor(initial)]) initial = 50;
+  if (params.get("static") === "1") {
+    document.getElementById("rotate").checked = false;
+    state.rotate = false;
+  }
+  if (params.get("clean") === "1") document.body.classList.add("clean");
+  [42, 50, 60].forEach(function (e) { loadSet(e); });
+  setElevation(initial);
+
+  var lastTime = 0;
+  function tick(time) {
+    if (state.rotate && time - lastTime > 33) {
+      lastTime = time;
+      scene.turret.angle += 0.012;
+      scene.tanks[0].turret += 0.006;
+      draw();
+    }
+    window.requestAnimationFrame(tick);
+  }
+  window.requestAnimationFrame(tick);
+
+  window.__styleLab = {
+    setElevation: setElevation,
+    state: state,
+    draw: draw
+  };
+}());
+</script>
+</body>
+</html>

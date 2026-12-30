@@ -9,3 +9,10 @@ tools/prerender-tank/preview/
 # 本机 GitHub 推送辅助脚本（含本机网络绕行方式，不随仓库发布）
 tools/gh-push-retry.ps1
 tools/gh-api-push.js
+# 路线A 原生2.5D 出图工具：bundle 每次重建；tmp 为调参中间产物
+tools/native25d/native25d.bundle.js
+tools/native25d/tmp/
+tools/native25d/out/*.log
+# 对比板成品在 docs/art/native25d-p1-*.png；工具目录里的同名产物可随时重跑 make-boards.py 重建
+tools/native25d/out/board-*.png
+tools/native25d/out/lab-e*.png
