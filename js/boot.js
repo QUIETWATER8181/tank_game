@@ -25,6 +25,8 @@
     "js/view.js",
     "js/tank-prerender-atlas.js",
     "js/tank-prerender.js",
+    "js/native25d-atlas.js",
+    "js/native25d.js",
     "js/quality.js",
     "js/audio.js",
     "js/input.js",
@@ -62,6 +64,8 @@
     "js/view.js": "c180d8b1",
     "js/tank-prerender-atlas.js": "267143a1",
     "js/tank-prerender.js": "2c901de6",
+    "js/native25d-atlas.js": "d9334705",
+    "js/native25d.js": "2b80fa6f",
     "js/quality.js": "0707f36d",
     "js/audio.js": "b2026ae7",
     "js/input.js": "c62cf2b6",
@@ -73,7 +77,7 @@
     "js/battlefield.js": "a680ca92",
     "js/ai.js": "7caa7df0",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "7bb125e3",
+    "js/game.js": "1c5f62a9",
     "js/shop.js": "2951f184",
     "js/result.js": "060f9a10",
     "js/boss.js": "e49d1d58",
@@ -88,7 +92,7 @@
     "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "61447216",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "bd71ae5b"
+    "js/main.js": "8a432abd"
   };
   // @generated-end
 

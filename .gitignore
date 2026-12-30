@@ -17,3 +17,5 @@ tools/native25d/out/*.log
 tools/native25d/out/board-*.png
 tools/native25d/out/lab-e*.png
 tools/native25d/out/pilot-*.png
+tools/native25d/out/game-*.png
+tools/native25d/out/default-check.png

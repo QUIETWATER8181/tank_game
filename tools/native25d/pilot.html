@@ -128,24 +128,67 @@
     sprite.width = w; sprite.height = topH + frontH;
     var g = sprite.getContext("2d");
     var tg = g.createLinearGradient(0, 0, 0, topH);
-    tg.addColorStop(0, "#244650"); tg.addColorStop(0.55, "#1a343d"); tg.addColorStop(1, "#12262d");
+    tg.addColorStop(0, "#2b505b"); tg.addColorStop(0.55, "#1a343d"); tg.addColorStop(1, "#12262d");
     g.fillStyle = tg; g.fillRect(0, 0, w, topH);
+    // 顶面内凹装甲板
+    g.fillStyle = "rgba(4,12,15,0.42)";
+    g.fillRect(w * 0.09, topH * 0.15, w * 0.82, topH * 0.70);
     g.strokeStyle = "rgba(120,200,205,0.35)"; g.lineWidth = 3; g.strokeRect(4, 4, w - 8, topH - 8);
-    g.fillStyle = "rgba(4,12,15,0.55)";
-    g.fillRect(w * 0.12, topH * 0.36, w * 0.34, topH * 0.28);
-    g.fillRect(w * 0.54, topH * 0.36, w * 0.34, topH * 0.28);
-    g.fillStyle = "rgba(86,206,214,0.55)";
-    g.fillRect(w * 0.16, topH * 0.46, w * 0.26, 3);
-    g.fillRect(w * 0.58, topH * 0.46, w * 0.26, 3);
+    g.strokeStyle = "rgba(0,0,0,0.45)"; g.lineWidth = 2;
+    g.strokeRect(w * 0.11, topH * 0.19, w * 0.78, topH * 0.62);
+    g.beginPath(); g.moveTo(w * 0.5, topH * 0.19); g.lineTo(w * 0.5, topH * 0.81); g.stroke();
+    // 通风槽
+    g.fillStyle = "rgba(3,10,13,0.7)";
+    for (var v = 0; v < 4; v += 1) {
+      g.fillRect(w * 0.16, topH * 0.30 + v * 8, w * 0.22, 4);
+      g.fillRect(w * 0.62, topH * 0.30 + v * 8, w * 0.22, 4);
+    }
+    // 青色能量线
+    g.fillStyle = "rgba(104,236,242,0.72)";
+    g.fillRect(w * 0.16, topH * 0.63, w * 0.68, 3);
+    // 前缘警示条
+    g.save();
+    g.beginPath(); g.rect(w * 0.10, topH * 0.84, w * 0.80, topH * 0.11); g.clip();
+    g.fillStyle = "#c99a37"; g.fillRect(w * 0.10, topH * 0.84, w * 0.80, topH * 0.11);
+    g.fillStyle = "#1a1a16";
+    for (var hs = -20; hs < w + 20; hs += 16) {
+      g.beginPath();
+      g.moveTo(hs, topH * 0.95); g.lineTo(hs + 10, topH * 0.84); g.lineTo(hs + 18, topH * 0.84); g.lineTo(hs + 8, topH * 0.95);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+    // 铆钉
+    g.fillStyle = "rgba(170,225,230,0.35)";
+    [[w * 0.13, topH * 0.12], [w * 0.87, topH * 0.12], [w * 0.13, topH * 0.88], [w * 0.87, topH * 0.88]].forEach(function (p) {
+      g.beginPath(); g.arc(p[0], p[1], 2.6, 0, Math.PI * 2); g.fill();
+    });
+    // 南立面
     var y0 = topH;
     var fg = g.createLinearGradient(0, y0, 0, y0 + frontH);
     fg.addColorStop(0, "#3a606b"); fg.addColorStop(0.18, "#254652"); fg.addColorStop(0.75, "#142a32"); fg.addColorStop(1, "#0a171c");
     g.fillStyle = fg; g.fillRect(0, y0, w, frontH);
     g.fillStyle = "rgba(104,236,242,0.85)"; g.fillRect(w * 0.06, y0 + 4, w * 0.88, 4);
-    g.fillStyle = "rgba(104,236,242,0.18)"; g.fillRect(w * 0.06, y0 + 8, w * 0.88, frontH * 0.35);
-    g.fillStyle = "rgba(0,0,0,0.35)";
+    g.fillStyle = "rgba(104,236,242,0.16)"; g.fillRect(w * 0.06, y0 + 8, w * 0.88, frontH * 0.28);
+    g.fillStyle = "rgba(0,0,0,0.38)";
     for (var i = 1; i < 4; i += 1) g.fillRect(Math.round(w * i / 4), y0 + 10, 2, frontH - 10);
-    g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(0, y0 + frontH - 5, w, 5);
+    g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(0, y0 + frontH * 0.52, w, 3);
+    // 底部警示条
+    g.save();
+    g.beginPath(); g.rect(0, y0 + frontH - 9, w, 9); g.clip();
+    g.fillStyle = "#b8892f"; g.fillRect(0, y0 + frontH - 9, w, 9);
+    g.fillStyle = "#141410";
+    for (var fs = -20; fs < w + 20; fs += 14) {
+      g.beginPath();
+      g.moveTo(fs, y0 + frontH); g.lineTo(fs + 7, y0 + frontH - 9); g.lineTo(fs + 14, y0 + frontH - 9); g.lineTo(fs + 7, y0 + frontH);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+    // 立面铆钉
+    g.fillStyle = "rgba(180,230,235,0.35)";
+    for (var bx = 0.12; bx < 0.9; bx += 0.19) {
+      g.beginPath(); g.arc(w * bx, y0 + 15, 2.2, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(0, y0 + frontH - 3, w, 3);
     g.strokeStyle = "#081216"; g.lineWidth = 3; g.strokeRect(1, 1, w - 2, topH + frontH - 2);
     wallCache = { canvas: sprite, topH: topH / s, frontH: frontH / s };
     return wallCache;

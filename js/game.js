@@ -4428,6 +4428,7 @@ Game.prototype.collectSupply = function (supply) {
         depthItems.push({
           depth: obstacle.y + tileSize,
           draw: function () {
+            if (TankGame.Native25D && TankGame.Native25D.drawObstacle(context, obstacle)) { return; }
             if (TankGame.Battlefield) { TankGame.Battlefield.drawObstacle(context, obstacle, this.worldMap); }
             else { TankGame.Map.drawObstacle(context, obstacle, this.worldMap); }
           }.bind(this)
@@ -4435,6 +4436,7 @@ Game.prototype.collectSupply = function (supply) {
       }, this);
       var drawDepthTank = function (tank) {
         if (TankGame.Battlefield) { TankGame.Battlefield.drawTankEffects(context, tank); }
+        if (TankGame.Native25D && TankGame.Native25D.drawTank(context, tank)) { return; }
         TankGame.Entities.drawTank(context, tank);
       };
       if (this.enemyBase) {
