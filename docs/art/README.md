@@ -2,7 +2,7 @@
 
 > **⚠️ 2026-12-30 中午修订：用户否决 P1 预渲染画风。** 用户试玩后说「你怎么还把坦克画风给改了呢」——3D 代理模型风格不接受。**P1 已默认关闭**：默认永远走原版绘制（原画风）、不下载图集；只有 `?render=prerender` 才启用预渲染实验。**P0 保留**（默认 30° + 右上角 ▾ 四档视角菜单）。下面 12-29 的预渲染对照板仅作为实验记录，不代表当前默认画风。
 >
-> **✅ 2026-12-29 深夜（二）：2.5D 压缩观感 P0 + P1 试点。** 默认俯仰 48° → **30°**，右上角 ▾ 可选 0 / 24 / 30 / 48 四档；未来科技环境的玩家 / 普通敌坦 / 固定炮台改用 `js/three/tank-model.mjs` 离线预渲染的 32 向 3/4 精灵（24 / 30 / 48 各一套相机图集，`k = sin(elevation)`），不再把俯视贴图压扁。对照板 [整场 before/after](prerender-3quarter-comparison-board.png)、[3× 近景](prerender-3quarter-closeup-board.png)、[线上探针结束帧](screenshots/prerender-online-default30-1440x900.png)；详见 [2.5D 压缩观感执行与验收](../../交接文档-2.5D压缩观感-执行与验收.md)。**P1 画风已被用户否决、默认关闭；P0 的 30° 仍待用户确认。**
+> **✅ 2026-12-29 深夜（二）：2.5D 压缩观感 P0 + P1 试点。** 默认俯仰 48° → **30°**，右上角 ▾ 可选 0 / 24 / 30 / 48 四档；未来科技环境的玩家 / 普通敌坦 / 固定炮台改用 `js/three/tank-model.mjs` 离线预渲染的 32 向 3/4 精灵（24 / 30 / 48 各一套相机图集，`k = sin(elevation)`），不再把俯视贴图压扁。对照板 [整场 before/after](prerender-3quarter-comparison-board.png)、[3× 近景](prerender-3quarter-closeup-board.png)、[线上默认页（原版画风，已恢复）](screenshots/prerender-online-default30-1440x900.png)；详见 [2.5D 压缩观感执行与验收](../../交接文档-2.5D压缩观感-执行与验收.md)。**P1 画风已被用户否决、默认关闭；P0 的 30° 仍待用户确认。**
 >
 > **✅ 2026-12-29 深夜：2.5D 比例与命中修复。** 坦克 / 炮台 / 遗骸改为「地面投影顶面 + 屏幕高度侧壁」，不再把纯俯视贴图反向拉成立牌；城堡结构拆成顶面 + 南立面，血条 / 标签不再压扁；炮台命中 23 → 40px 基座 + 炮管胶囊，坦克 / 12 类机关命中圈对齐可见足迹。对照板 [before/after](projection-hitbox-before-after-board.png)、[3× 近景](projection-hitbox-closeup-board.png)、[六环境总览](screenshots/projection-hitbox-after-six-environments-board.png)。详见 [2.5D 比例与命中修复交接](../../交接文档-2.5D比例与命中修复.md)。**仍待用户试玩验收；发布包未同步。**
 >
