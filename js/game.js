@@ -4428,7 +4428,6 @@ Game.prototype.collectSupply = function (supply) {
         depthItems.push({
           depth: obstacle.y + tileSize,
           draw: function () {
-            if (TankGame.Native25D && TankGame.Native25D.drawObstacle(context, obstacle)) { return; }
             if (TankGame.Battlefield) { TankGame.Battlefield.drawObstacle(context, obstacle, this.worldMap); }
             else { TankGame.Map.drawObstacle(context, obstacle, this.worldMap); }
           }.bind(this)

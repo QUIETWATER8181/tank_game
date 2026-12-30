@@ -67,6 +67,7 @@
   expect(meta.player.halfLength > 30 && meta.player.halfLength < 33, "玩家半长应接近旧口径 31.6");
   expect(meta.enemy.halfLength > 32 && meta.enemy.halfLength < 35, "敌坦半长应接近旧口径 33.7");
   expect(meta.turret.halfLength > 38 && meta.turret.halfLength < 41, "炮台基座半径应接近 40");
+  expect(Math.abs(native.wallFacadeScale() - Math.cos(50 * Math.PI / 180)) < 0.01, "墙体立面缩放应为 cos(50°)");
 
   // 真实渲染一次，记录图集 drawImage 的 transform
   const proto = CanvasRenderingContext2D.prototype;

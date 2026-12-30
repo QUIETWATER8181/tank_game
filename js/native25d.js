@@ -70,6 +70,12 @@
     return ok;
   }
 
+  // 旧墙体渲染器默认把南立面按完整屏幕高度 h 画（billboard 式）；原生试点按 h*cos(e) 画，
+  // 顶面仍随地面压 k。墙体仍由 Battlefield 的预渲染缓存出图，这里只改立面高度。
+  function wallFacadeScale() {
+    return isEnabled() ? C : 1;
+  }
+
   function frameIndex(angle, directions) {
     var step = Math.PI * 2 / directions;
     var index = Math.round((angle || 0) / step) % directions;
@@ -308,6 +314,7 @@
     mode: renderMode,
     attach: attach,
     isEnabled: isEnabled,
+    wallFacadeScale: wallFacadeScale,
     drawTank: drawTank,
     drawObstacle: drawObstacle,
     info: function () {
