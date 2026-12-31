@@ -160,6 +160,18 @@
   window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyN", key: "n" }));
   expect(native.isEnabled() === true, "N 键应切回 native");
 
+  // 回退边界：非默认皮肤 / BOSS / 非试点机关 / 无尽模式
+  expect(native.drawTank(game.context, Object.assign({}, game.player, { skin: "futureTech" })) === false, "非默认皮肤应回退旧路径");
+  expect(native.drawTank(game.context, Object.assign({}, normalEnemy, { isBoss: true })) === false, "BOSS 应回退旧路径");
+  if (trap) {
+    expect(native.drawTrap(game.context, Object.assign({}, trap, { type: "proximityMine" })) === false, "非试点机关应回退旧路径");
+  }
+  const previousMode = game.selectedMode;
+  game.selectedMode = "endless";
+  expect(native.isEnabled() === false, "无尽模式应回退旧路径");
+  game.selectedMode = previousMode;
+  expect(native.isEnabled() === true, "回普通模式应重新启用 native");
+
   return {
     passed: failures.length === 0,
     failures,
