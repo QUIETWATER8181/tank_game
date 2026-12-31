@@ -58,7 +58,7 @@
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "de0f7421",
+    "js/config.js": "446d0bfd",
     "js/rework-config.js": "3325359a",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "c180d8b1",
@@ -67,7 +67,7 @@
     "js/native25d-atlas.js": "d9334705",
     "js/native25d.js": "5850114f",
     "js/quality.js": "0707f36d",
-    "js/audio.js": "b2026ae7",
+    "js/audio.js": "3403c23c",
     "js/input.js": "c62cf2b6",
     "js/collision.js": "f535e4cc",
     "js/entities.js": "165768af",
@@ -77,7 +77,7 @@
     "js/battlefield.js": "d2b67602",
     "js/ai.js": "7caa7df0",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "10c36d4b",
+    "js/game.js": "a96af4ab",
     "js/shop.js": "2951f184",
     "js/result.js": "060f9a10",
     "js/boss.js": "e49d1d58",

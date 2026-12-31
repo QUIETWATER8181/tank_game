@@ -25,6 +25,8 @@
     "js/view.js",
     "js/tank-prerender-atlas.js",
     "js/tank-prerender.js",
+    "js/native25d-atlas.js",
+    "js/native25d.js",
     "js/quality.js",
     "js/audio.js",
     "js/input.js",
@@ -56,24 +58,26 @@
 
   // @generated-begin 由 tools/stamp-versions.js 写入（内容哈希），不要手改
   var VERSIONS = {
-    "js/config.js": "de0f7421",
+    "js/config.js": "446d0bfd",
     "js/rework-config.js": "3325359a",
     "js/rework-rules.js": "ed7b8fc0",
     "js/view.js": "c180d8b1",
     "js/tank-prerender-atlas.js": "267143a1",
     "js/tank-prerender.js": "2c901de6",
+    "js/native25d-atlas.js": "d9334705",
+    "js/native25d.js": "5850114f",
     "js/quality.js": "0707f36d",
-    "js/audio.js": "b2026ae7",
+    "js/audio.js": "3403c23c",
     "js/input.js": "c62cf2b6",
     "js/collision.js": "f535e4cc",
     "js/entities.js": "165768af",
     "js/cinematic.js": "d1665e54",
     "js/map.js": "01adc15d",
     "js/siege-citadel.js": "395151c7",
-    "js/battlefield.js": "a680ca92",
+    "js/battlefield.js": "d2b67602",
     "js/ai.js": "7caa7df0",
     "js/effects.js": "c2ad9c70",
-    "js/game.js": "7bb125e3",
+    "js/game.js": "a96af4ab",
     "js/shop.js": "2951f184",
     "js/result.js": "060f9a10",
     "js/boss.js": "e49d1d58",
@@ -82,13 +86,13 @@
     "js/rework-traps.js": "8ceb82d1",
     "js/scene-art.js": "ace2a605",
     "js/tank-art.js": "f56f2520",
-    "js/trap-art.js": "1c45ff23",
+    "js/trap-art.js": "4f23895f",
     "js/trap-art-m25.js": "72c3c90b",
     "js/siege-art.js": "3a045c16",
     "js/rework-economy.js": "2fe0b769",
     "js/rework-evolution.js": "61447216",
     "js/rework-leaderboard.js": "0089ce88",
-    "js/main.js": "bd71ae5b"
+    "js/main.js": "8a432abd"
   };
   // @generated-end
 

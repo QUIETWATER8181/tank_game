@@ -10,6 +10,8 @@ window.__steel2dBoot = function () {
   var input = new TankGame.InputManager(canvas);
   var game = new TankGame.Game(canvas, input);
   if (TankGame.Quality) { TankGame.Quality.init(canvas); }
+  // 路线A 原生2.5D 试点：仅 ?render=native25d 时启用；默认路径不受影响。
+  if (TankGame.Native25D && TankGame.Native25D.attach) { TankGame.Native25D.attach(game); }
   var statsEnabled = false;
   try { statsEnabled = /[?&]stats=1/.test(window.location.search); } catch (error) { statsEnabled = false; }
   var statsEl = null;

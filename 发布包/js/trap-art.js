@@ -3383,7 +3383,10 @@
         (function (instance) {
           depthItems.push({
             depth: instance.y + 8,
-            draw: function () { drawTrapInstance(game, context, instance, elapsed); }
+            draw: function () {
+              if (TankGame.Native25D && TankGame.Native25D.drawTrap && TankGame.Native25D.drawTrap(context, instance)) { return; }
+              drawTrapInstance(game, context, instance, elapsed);
+            }
           });
         }(trap));
       } else {

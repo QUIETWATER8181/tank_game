@@ -1752,6 +1752,13 @@ Game.prototype.getEndlessRewardAmount = function (rewardId, level) {
     var bossMusicActive = Boolean(this._levelHasBoss) || this.selectedMode === "brave";
     var track = bossMusicActive ? Config.bossBackgroundMusic :
       (this.selectedMode === "challenge" ? Config.challengeBackgroundMusic : Config.backgroundMusic);
+    // 场景专属 BGM（2026-12-31）：环境有专属曲时覆盖模式默认选曲——无尽/爆破按层循环环境，
+    // 挑战模式随机环境；BOSS 主题仍然优先，场景曲不抢 BOSS 出场。
+    var environmentTracks = Config.environmentBackgroundMusic || {};
+    var environmentId = this.activeEnvironmentId;
+    if (!bossMusicActive && environmentId && environmentTracks[environmentId]) {
+      track = environmentTracks[environmentId];
+    }
     if (TankGame.Audio.setMusicTrack) {
       TankGame.Audio.setMusicTrack(track, false);
     }

@@ -36,4 +36,23 @@ assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.shopBackgroundMusi
 game.closeShop();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.challengeBackgroundMusic);
 
+// 场景专属 BGM（2026-12-31）：未来科技环境播专属曲；BOSS 主题优先；无专属曲的环境回退模式曲。
+game.activeEnvironmentId = "futureTech";
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.futureTech,
+  "futureTech 环境应播放场景专属曲");
+
+game._levelHasBoss = true;
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.bossBackgroundMusic,
+  "BOSS 主题优先于场景曲");
+
+game._levelHasBoss = false;
+game.activeEnvironmentId = "darkTunnel";
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.challengeBackgroundMusic,
+  "没有专属曲的环境回退到模式默认曲");
+
+game.activeEnvironmentId = null;
+
 console.log("Music track tests: PASS");

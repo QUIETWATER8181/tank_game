@@ -241,8 +241,12 @@
     if (!window.Audio) { return; }
     var connection = window.navigator && window.navigator.connection;
     if (connection && connection.saveData) { return; }
-    [TankGame.Config.backgroundMusic, TankGame.Config.challengeBackgroundMusic,
-      TankGame.Config.shopBackgroundMusic, TankGame.Config.bossBackgroundMusic].forEach(function (path) {
+    var paths = [TankGame.Config.backgroundMusic, TankGame.Config.challengeBackgroundMusic,
+      TankGame.Config.shopBackgroundMusic, TankGame.Config.bossBackgroundMusic];
+    // 场景专属曲（如未来科技「危机逼近」）也纳入按首预取。
+    var environmentTracks = TankGame.Config.environmentBackgroundMusic || {};
+    Object.keys(environmentTracks).forEach(function (environmentId) { paths.push(environmentTracks[environmentId]); });
+    paths.forEach(function (path) {
       if (!path || path === self.musicPath || self.prefetchedMusic[path]) { return; }
       var probe = new window.Audio(self.resolveMediaPath(path));
       probe.preload = "auto";

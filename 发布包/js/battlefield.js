@@ -1480,7 +1480,8 @@
     var theme = worldMap.endlessTheme;
     var env = worldMap.environmentId;
     var k = TankGame.View && TankGame.View.isPitched() ? TankGame.View.k : 1;
-    var facade = Math.round((WALL_HEIGHT[obstacle.kind] || 0) / Math.max(0.25, k));
+    var facadeScale = (TankGame.Native25D && TankGame.Native25D.wallFacadeScale) ? TankGame.Native25D.wallFacadeScale() : 1;
+    var facade = Math.round((WALL_HEIGHT[obstacle.kind] || 0) * facadeScale / Math.max(0.25, k));
     var x = obstacle.x;
     var y = obstacle.y - facade;
     ctx.save();
@@ -1728,7 +1729,8 @@
       if (TankGame.Map && TankGame.Map.drawObstacle) { TankGame.Map.drawObstacle(ctx, obstacle, worldMap); }
       return;
     }
-    var facade = Math.round(screenHeight / Math.max(0.25, k));
+    var facadeScale = (TankGame.Native25D && TankGame.Native25D.wallFacadeScale) ? TankGame.Native25D.wallFacadeScale() : 1;
+    var facade = Math.round(screenHeight * facadeScale / Math.max(0.25, k));
     var x = obstacle.x;
     var y = obstacle.y;
     var size = TILE;
@@ -1753,7 +1755,7 @@
     var westHeight = westKind ? (WALL_HEIGHT[westKind] || 0) : 0;
     var eastHeight = eastKind ? (WALL_HEIGHT[eastKind] || 0) : 0;
     // 南侧矮墙能盖住的立面高度；露出来的那一段才是本块真正要画的
-    var southCover = southHeight > 0 ? Math.round(southHeight / Math.max(0.25, k)) : 0;
+    var southCover = southHeight > 0 ? Math.round(southHeight * facadeScale / Math.max(0.25, k)) : 0;
     var facadeVisible = facade - southCover;
     // 侧面棱线：邻居比本块矮（或干脆没有邻居）时，那道棱是看得见的
     var southEdge = southOpen || southHeight < screenHeight;
