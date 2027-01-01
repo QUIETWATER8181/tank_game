@@ -42,6 +42,11 @@ game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.futureTech,
   "futureTech 环境应播放场景专属曲");
 
+game.activeEnvironmentId = "ancientRuins";
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.ancientRuins,
+  "ancientRuins 环境应播放场景专属曲");
+
 game._levelHasBoss = true;
 game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.bossBackgroundMusic,

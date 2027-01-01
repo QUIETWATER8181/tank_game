@@ -74,12 +74,13 @@ prepareLevel(game, 7);
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.strictEqual(game.countdown, 3);
 assert.strictEqual(game.cinematic, null);
-assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.backgroundMusic],
-  "非 BOSS 关不再播放 BOSS 音乐（精英不配 BOSS 主题）");
+// 第 7 关属第 2 层（ancientRuins 环境）：播放该环境的场景专属曲，依然不播 BOSS 音乐。
+assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.environmentBackgroundMusic.ancientRuins],
+  "非 BOSS 关播放环境场景曲，不播 BOSS 音乐（精英不配 BOSS 主题）");
 
 prepareLevel(game, 8);
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
-assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.backgroundMusic]);
+assert.deepStrictEqual(audioEvents.filter(function (event) { return event[0] === "music"; }).slice(-1)[0], ["music", TankGame.Config.environmentBackgroundMusic.ancientRuins]);
 
 prepareLevel(game, 6);
 var boss = game.findLevelBoss();
