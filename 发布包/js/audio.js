@@ -112,7 +112,9 @@
     // 媒体缓存号：改了 music/ 或 assets/audio/ 里的文件就把这个值换掉。
     // 2026-12-17：4 首 BGM 从 112 kbps 重编码到 96 kbps（10.41 → 8.91 MB）。
     // 2026-12-18：用户拍板「都要做」，4 首 BGM 从 112k 原件重编到 80 kbps（8.91 → 7.43 MiB）。
-    this.releaseVersion = "20261218-80k";
+    // 2027-01-02：场景曲轮换——crisis-futureTech.mp3 内容换成场景3（同名换内容，必须升号），
+    // 场景1 改名为 crisis-darkTunnel.mp3（新文件名本身无旧缓存）。
+    this.releaseVersion = "20270102-scene3";
     this.soundEffects = {};
     this.failedSoundEffects = {};
     this.activeSoundEffects = [];

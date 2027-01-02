@@ -47,13 +47,19 @@ game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.ancientRuins,
   "ancientRuins 环境应播放场景专属曲");
 
+// 2027-01-02 轮换：阴暗地道使用场景1（原未来科技曲）。
+game.activeEnvironmentId = "darkTunnel";
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.darkTunnel,
+  "darkTunnel 环境应播放场景专属曲");
+
 game._levelHasBoss = true;
 game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.bossBackgroundMusic,
   "BOSS 主题优先于场景曲");
 
 game._levelHasBoss = false;
-game.activeEnvironmentId = "darkTunnel";
+game.activeEnvironmentId = "frostOutpost";
 game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.challengeBackgroundMusic,
   "没有专属曲的环境回退到模式默认曲");

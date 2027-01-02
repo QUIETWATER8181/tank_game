@@ -20,11 +20,13 @@
     bossBackgroundMusic: "music/boss-legacy-theme.mp3",
     // 场景专属 BGM：按当前环境覆盖模式默认选曲（BOSS 主题优先级更高）。
     // 2026-12-31：未来科技「危机逼近」接入；2027-01-01：古老遗迹接入。
-    // 源曲 320 kbps 均按项目惯例重编码为 80 kbps 立体声 48 kHz。
-    // 其余环境出新曲后，在这里按环境 id 追加即可，选曲逻辑（game.js 的 updateLevelMusic）不用再改。
+    // 2027-01-02 轮换：未来科技改用场景3（crisis-futureTech.mp3 内容更换，releaseVersion 已升号）；
+    // 场景1 改投阴暗地道（crisis-darkTunnel.mp3）。
+    // 源曲 320 kbps 均按项目惯例重编码为 80 kbps 立体声 48 kHz。其余环境出新曲后按环境 id 追加即可。
     environmentBackgroundMusic: Object.freeze({
       futureTech: "music/crisis-futureTech.mp3",
-      ancientRuins: "music/crisis-ancientRuins.mp3"
+      ancientRuins: "music/crisis-ancientRuins.mp3",
+      darkTunnel: "music/crisis-darkTunnel.mp3"
     }),
     bossMeteor: Object.freeze({
       damage: 100,
