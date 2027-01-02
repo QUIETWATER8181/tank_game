@@ -22,11 +22,13 @@
     // 2026-12-31：未来科技「危机逼近」接入；2027-01-01：古老遗迹接入。
     // 2027-01-02 轮换：未来科技改用场景3（crisis-futureTech.mp3 内容更换，releaseVersion 已升号）；
     // 场景1 改投阴暗地道（crisis-darkTunnel.mp3）。
+    // 2027-01-02：禁区密所接入（场景4）。
     // 源曲 320 kbps 均按项目惯例重编码为 80 kbps 立体声 48 kHz。其余环境出新曲后按环境 id 追加即可。
     environmentBackgroundMusic: Object.freeze({
       futureTech: "music/crisis-futureTech.mp3",
       ancientRuins: "music/crisis-ancientRuins.mp3",
-      darkTunnel: "music/crisis-darkTunnel.mp3"
+      darkTunnel: "music/crisis-darkTunnel.mp3",
+      forbiddenLab: "music/crisis-forbiddenLab.mp3"
     }),
     bossMeteor: Object.freeze({
       damage: 100,

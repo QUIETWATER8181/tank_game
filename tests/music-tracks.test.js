@@ -53,6 +53,11 @@ game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.darkTunnel,
   "darkTunnel 环境应播放场景专属曲");
 
+game.activeEnvironmentId = "forbiddenLab";
+game.updateLevelMusic();
+assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.environmentBackgroundMusic.forbiddenLab,
+  "forbiddenLab 环境应播放场景专属曲");
+
 game._levelHasBoss = true;
 game.updateLevelMusic();
 assert.strictEqual(tracks[tracks.length - 1], TankGame.Config.bossBackgroundMusic,
