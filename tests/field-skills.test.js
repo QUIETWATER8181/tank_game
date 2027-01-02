@@ -41,6 +41,10 @@ function createGame(environmentId, skillId) {
   if (skillId) { game.unlockFieldSkill(skillId); }
   game.setMode("endless");
   game.start();
+  // 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖），
+  // 保持「第 1 层 = futureTech / 第 7 层 = ancientRuins」等环境相关断言的确定性。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
+  game.resetWorld(true);
   game.state = TankGame.Config.states.PLAYING;
   return game;
 }

@@ -285,4 +285,19 @@ Object.keys(skillEnvironmentPairs).forEach(function (environmentId) {
   assert.ok(rules.getEnvironmentVariant(environmentId, "elite", 0).activeSkill);
 });
 
+// 2027-01-02：无尽环境顺序按局洗牌（落地《无尽重装-开工单》待定项）。
+var baseOrder = config.endlessEnvironmentOrder;
+var orderSameA = rules.shuffledEndlessEnvironmentOrder(20270102);
+var orderSameB = rules.shuffledEndlessEnvironmentOrder(20270102);
+assert.deepStrictEqual(orderSameA, orderSameB, "同种子 → 同顺序");
+assert.deepStrictEqual(orderSameA.slice().sort(), baseOrder.slice().sort(), "洗牌是六环境的一个排列");
+assert.notStrictEqual(orderSameA, baseOrder, "返回副本，不返回原数组");
+assert.deepStrictEqual(rules.shuffledEndlessEnvironmentOrder(undefined), baseOrder, "种子缺失 → 固定顺序副本（稳定兜底）");
+assert.deepStrictEqual(rules.shuffledEndlessEnvironmentOrder("abc"), baseOrder, "非法种子 → 固定顺序副本");
+assert.notDeepStrictEqual(rules.shuffledEndlessEnvironmentOrder(1), rules.shuffledEndlessEnvironmentOrder(2), "不同种子 → 不同顺序");
+// 自定义顺序下的层映射：层 = ⌊(关-1)/6⌋+1，环境 = order[(层-1) % 6]
+assert.strictEqual(rules.getEndlessEnvironmentId(1, orderSameA), orderSameA[0], "第 1 层用洗牌顺序首位");
+assert.strictEqual(rules.getEndlessEnvironmentId(7, orderSameA), orderSameA[1], "第 2 层用洗牌顺序次位");
+assert.strictEqual(rules.getEndlessEnvironmentId(37, orderSameA), orderSameA[0], "第 37 关回到第 1 层循环");
+
 console.log("Rework rules tests: PASS");

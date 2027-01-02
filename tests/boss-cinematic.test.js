@@ -54,6 +54,9 @@ function prepareLevel(game, level) {
 }
 
 var game = createGame();
+// 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖），
+// 保持「第 2 层 = ancientRuins 场景曲」等环境相关断言的确定性。
+game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
 
 [6, 12, 18, 24, 30, 36].forEach(function (level) {
   prepareLevel(game, level);

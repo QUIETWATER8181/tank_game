@@ -40,6 +40,9 @@ function createGame(mode, level, environmentId) {
   var game = new TankGame.Game(canvas, input);
   if (environmentId) { game.environmentOverride = environmentId; }
   game.setMode(mode || "endless");
+  // 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖），
+  // 保持无 override 关卡的环境相关断言确定性。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
   if ((mode || "endless") === "endless") { game.endlessLevel = level || 1; }
   game.resetWorld(false);
   game.state = Config.states.PLAYING;

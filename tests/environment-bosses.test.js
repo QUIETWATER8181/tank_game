@@ -37,6 +37,9 @@ function createGame(mode, level) {
   };
   var game = new TankGame.Game(canvas, input);
   game.setMode(mode || "endless");
+  // 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖），
+  // 保持「第 6 关 = futureTech、第 12 关 = ancientRuins」等环境相关断言的确定性。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
   if ((mode || "endless") === "endless" || (mode || "endless") === "blast") { game.endlessLevel = level || 1; }
   if ((mode || "endless") === "challenge") { game.challengeLevel = level || 3; }
   game.resetWorld(false);

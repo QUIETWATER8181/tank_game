@@ -44,6 +44,9 @@ function createGame(level, environmentId) {
   var game = new TankGame.Game(canvas, input);
   if (environmentId) { game.environmentOverride = environmentId; }
   game.setMode("endless");
+  // 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖），
+  // 保持「第 1 关 = futureTech 固定落点」等环境相关断言的确定性。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
   game.endlessLevel = level || 1;
   game.resetWorld(false);
   game.state = Config.states.PLAYING;

@@ -187,6 +187,8 @@
     this.rewardStage = null;
     this.rewardLevel = 0;
     this.activeEnvironmentId = null;
+    // 2027-01-02：环境顺序按局洗牌（selectLevelEnvironment 懒计算），新一局清掉重洗。
+    this.endlessEnvironmentOrder = null;
   };
 
   Game.prototype.setMode = function (modeId) {
@@ -362,7 +364,12 @@
   Game.prototype.selectLevelEnvironment = function () {
     if (this.environmentOverride) { return this.environmentOverride; }
     if (this.selectedMode === "endless" || this.selectedMode === "blast") {
-      return Rules.getEndlessEnvironmentId(this.endlessLevel);
+      // 2027-01-02：环境顺序按本局种子洗牌（落地《无尽重装-开工单》待定项）：
+      // 同局内稳定（resetEndlessRun 清掉），种子缺失时回退固定顺序（测试/直调稳定）。
+      if (!this.endlessEnvironmentOrder) {
+        this.endlessEnvironmentOrder = Rules.shuffledEndlessEnvironmentOrder(this.mapRunSeed);
+      }
+      return Rules.getEndlessEnvironmentId(this.endlessLevel, this.endlessEnvironmentOrder);
     }
     if (this.selectedMode === "challenge") {
       if (!this.challengeEnvironmentId) {

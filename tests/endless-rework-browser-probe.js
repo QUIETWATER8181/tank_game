@@ -44,6 +44,10 @@
   await waitFor(() => text('modeValue') === '无尽', 5000, '选中无尽模式');
   document.getElementById('startButton').click();
   await waitFor(() => game.selectedMode === 'endless' && game.endlessLevel === 1 && quotaEnemies().length === 4, 8000, '无尽第 1 关开局');
+  // 2027-01-02：环境顺序按本局种子洗牌；探针固定为默认固定顺序（洗牌由单测覆盖），
+  // 保持「第 1 层 = futureTech / 第 7 层 = ancientRuins」断言的确定性。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
+  game.resetWorld(true);
   assert(game.state !== 'FIELD_ROLL', '新规则不再进入旧 FIELD_ROLL 轮盘');
   assert(quotaEnemies().every((enemy) => enemy.spawnRole === 'normal' && enemy.health === 100 && enemy.bulletDamage === 20), '第 1 层第 1 关应为 4 辆 100/20 普通敌坦');
   assert(game.enemyBase && game.enemyBase.health === 560 && game.enemies.some((enemy) => enemy.spawnRole === 'baseTurret'), '无尽第 1 关含基地 560HP 与 1 座炮台');

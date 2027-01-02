@@ -45,6 +45,8 @@ function createGame() {
 
 function startEndless(game, level) {
   game.setMode("endless");
+  // 2027-01-02：环境顺序按本局种子洗牌；测试固定为默认固定顺序（洗牌由 rework-rules 单测覆盖）。
+  game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
   game.endlessLevel = level || 1;
   game.resetWorld(false);
   game.state = Config.states.PLAYING;

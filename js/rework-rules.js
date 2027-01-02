@@ -45,6 +45,29 @@
     return sequence[(layer - 1) % sequence.length];
   }
 
+  // 2027-01-02：无尽环境顺序由「固定循环」改为「按局种子洗牌」（落地《无尽重装-开工单》待定项）。
+  // 纯函数：同种子同顺序；种子非法返回固定顺序的副本（测试与直调的稳定兜底）。
+  // 带种子 Fisher-Yates + mulberry32 系 RNG（与 map.js createRng 同款），不改入参。
+  function shuffledEndlessEnvironmentOrder(seed) {
+    var base = config.endlessEnvironmentOrder.slice();
+    if (base.length < 2 || !Number.isFinite(Number(seed))) { return base; }
+    var value = Number(seed) >>> 0;
+    var next = function () {
+      value += 0x6D2B79F5;
+      var result = value;
+      result = Math.imul(result ^ result >>> 15, result | 1);
+      result ^= result + Math.imul(result ^ result >>> 7, result | 61);
+      return ((result ^ result >>> 14) >>> 0) / 4294967296;
+    };
+    for (var index = base.length - 1; index > 0; index -= 1) {
+      var swapIndex = Math.floor(next() * (index + 1));
+      var held = base[index];
+      base[index] = base[swapIndex];
+      base[swapIndex] = held;
+    }
+    return base;
+  }
+
   function getEliteQuota(stage) {
     var quota = config.endless.quotas[positiveInt(stage)] || config.endless.quotas[1];
     return { normalElite: quota.normalElite, environmentElite: quota.environmentElite, boss: quota.boss };
@@ -350,6 +373,7 @@
     getEndlessLayer: getEndlessLayer,
     getEndlessStage: getEndlessStage,
     getEndlessEnvironmentId: getEndlessEnvironmentId,
+    shuffledEndlessEnvironmentOrder: shuffledEndlessEnvironmentOrder,
     getEliteQuota: getEliteQuota,
     getEndlessLevelConfig: getEndlessLevelConfig,
     getChallengeLevelConfig: getChallengeLevelConfig,

@@ -83,6 +83,17 @@ function assertNormals(game, count, health, damage, speed, reaction, fire, aim, 
 var game = createGame();
 game.setMode("endless");
 game.start();
+// 2027-01-02：无尽环境顺序按本局种子洗牌——先验证洗牌性质，再固定为默认固定顺序，
+// 保持后续「未来科技城堡 / 第 2 层古老遗迹」等环境相关断言的确定性（洗牌行为由 rework-rules 单测覆盖）。
+var shuffledOrder = game.endlessEnvironmentOrder;
+assert.ok(Array.isArray(shuffledOrder) && shuffledOrder.length === TankGame.ReworkConfig.endlessEnvironmentOrder.length,
+  "环境顺序是六环境的洗牌数组");
+assert.deepStrictEqual(shuffledOrder.slice().sort(), TankGame.ReworkConfig.endlessEnvironmentOrder.slice().sort(),
+  "洗牌是六环境的一个排列");
+game.resetWorld(true);
+assert.strictEqual(game.endlessEnvironmentOrder, shuffledOrder, "同局内顺序稳定不重洗");
+game.endlessEnvironmentOrder = TankGame.ReworkConfig.endlessEnvironmentOrder.slice();
+game.resetWorld(true);
 assert.strictEqual(game.selectedMode, "endless");
 assert.strictEqual(game.state, TankGame.Config.states.COUNTDOWN);
 assert.strictEqual(game.lives, 1);

@@ -283,6 +283,8 @@
       var environmentId = options.environmentId;
       var rework = TankGame.ReworkConfig;
       if (!ENDLESS_THEMES[environmentId]) {
+        // 回退路径：未传环境（测试/直调）时按固定顺序循环。
+        // 主流程传入的是 selectLevelEnvironment 按局洗好的 environmentId（2027-01-02），不走这里。
         var order = rework && rework.endlessEnvironmentOrder ? rework.endlessEnvironmentOrder : ["futureTech"];
         var layer = Math.floor((level - 1) / (rework && rework.endless ? rework.endless.levelsPerEnvironment : 6));
         environmentId = order[layer % order.length] || "futureTech";
